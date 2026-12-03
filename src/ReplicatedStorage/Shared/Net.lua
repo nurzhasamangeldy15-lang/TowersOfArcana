@@ -1,0 +1,43 @@
+--!strict
+
+local Types = require(script.Parent.Types)
+type RemoteSpec = Types.RemoteSpec
+
+local Net = {}
+
+Net.FolderName = "Remotes"
+
+--[[
+	ClientToServer entries are RemoteFunctions. The server returns ActionResult.
+	ServerToClient entries are RemoteEvents. Payloads are snapshots, never grants.
+]]
+local specs: { RemoteSpec } = {
+	{ name = "ProfileSnapshot", kind = "Event", direction = "ServerToClient" },
+	{ name = "RequestEquip", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestSell", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestCast", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestTowerStart", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestTowerLeave", kind = "Function", direction = "ClientToServer" },
+	{ name = "TowerState", kind = "Event", direction = "ServerToClient" },
+	{ name = "RequestQuestAccept", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestQuestTurnIn", kind = "Function", direction = "ClientToServer" },
+	{ name = "QuestState", kind = "Event", direction = "ServerToClient" },
+	{ name = "RequestAchievementClaim", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestTradeInvite", kind = "Function", direction = "ClientToServer" },
+	{ name = "TradeAction", kind = "Function", direction = "ClientToServer" },
+	{ name = "TradeState", kind = "Event", direction = "ServerToClient" },
+	{ name = "BossState", kind = "Event", direction = "ServerToClient" },
+}
+
+Net.Specs = specs
+
+function Net.Get(name: string): RemoteSpec?
+	for _, spec in specs do
+		if spec.name == name then
+			return spec
+		end
+	end
+	return nil
+end
+
+return Net
