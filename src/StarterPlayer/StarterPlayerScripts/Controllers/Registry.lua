@@ -5,12 +5,12 @@ export type Controller = {
 }
 
 local Controllers: { Controller } = {
-	require(script.LoadoutController) :: Controller,
-	require(script.TowerController) :: Controller,
-	require(script.QuestController) :: Controller,
-	require(script.AchievementController) :: Controller,
-	require(script.TradeController) :: Controller,
-	require(script.BossController) :: Controller,
+	require(script.Parent.LoadoutController) :: Controller,
+	require(script.Parent.TowerController) :: Controller,
+	require(script.Parent.QuestController) :: Controller,
+	require(script.Parent.AchievementController) :: Controller,
+	require(script.Parent.TradeController) :: Controller,
+	require(script.Parent.BossController) :: Controller,
 }
 
 return Controllers

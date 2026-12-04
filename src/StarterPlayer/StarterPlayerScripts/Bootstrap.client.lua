@@ -3,7 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 
-local Controllers = require(script.Controllers.Registry)
+local Controllers = require(script.Parent.Controllers.Registry)
 
 local remotes = ReplicatedStorage:WaitForChild(Net.FolderName)
 if not remotes:IsA("Folder") then
