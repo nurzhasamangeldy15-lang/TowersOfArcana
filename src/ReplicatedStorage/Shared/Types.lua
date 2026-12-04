@@ -20,6 +20,10 @@ export type ErrorCode =
 	"not_ready"
 	| "not_implemented"
 	| "bad_item"
+	| "bad_module"
+	| "bad_slot"
+	| "not_unlocked"
+	| "already_unlocked"
 	| "bound"
 	| "too_far"
 	| "not_leader"
@@ -38,6 +42,7 @@ export type ActionResult = {
 	error: ErrorCode?,
 }
 
+-- Real inventory items only (consumables, materials, rare non-module items). Modules are not items.
 export type Item = {
 	guid: string,
 	defId: string,
@@ -45,6 +50,7 @@ export type Item = {
 	count: number,
 }
 
+-- Equipped module IDs per slot (referencing unlockedModules / Config.Modules, not item GUIDs).
 export type Loadout = {
 	core: string?,
 	offense: string?,
@@ -77,6 +83,7 @@ export type Profile = {
 	arcana: number,
 	shards: { [string]: number },
 	inventory: { Item },
+	unlockedModules: { [string]: boolean }, -- moduleId -> true; permanent, non-tradable unlocks
 	loadout: Loadout,
 	towers: { [string]: TowerRecord },
 	quests: { [string]: QuestRecord },
