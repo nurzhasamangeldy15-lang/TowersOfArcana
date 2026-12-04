@@ -1,6 +1,7 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Signal = require(script.Parent.Parent.Internal.Signal)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -14,6 +15,8 @@ type GrantReason = Types.GrantReason
 type Loadout = Types.Loadout
 
 local STARTER_MODULE_ID = "cinder_spark"
+local DEBUG_TEST_LEVEL = 5
+local DEBUG_TEST_MODULES = { "ash_lance", "kiln_ward" }
 
 local started = false
 
@@ -70,6 +73,25 @@ function ModuleService:Start()
 				return { ok = false, error = "bad_module" }
 			end
 			return ModuleService:Equip(player, slot, moduleId)
+		end
+	end
+
+	if RunService:IsStudio() then
+		local requestDebugGrant = folder:FindFirstChild("RequestDebugGrant")
+		if requestDebugGrant and requestDebugGrant:IsA("RemoteFunction") then
+			requestDebugGrant.OnServerInvoke = function(player: Player): ActionResult
+				local levelResult = PlayerDataService:SetMinimumLevelForDebug(player, DEBUG_TEST_LEVEL)
+				if not levelResult.ok then
+					return levelResult
+				end
+				for _, moduleId in DEBUG_TEST_MODULES do
+					local unlockResult = ModuleService:Unlock(player, moduleId, "debug")
+					if not unlockResult.ok and unlockResult.error ~= "already_unlocked" then
+						return unlockResult
+					end
+				end
+				return { ok = true }
+			end
 		end
 	end
 end

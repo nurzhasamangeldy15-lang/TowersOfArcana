@@ -12,11 +12,16 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 
 type ActionResult = Types.ActionResult
+type CombatSnapshot = Types.CombatSnapshot
+type EffectKind = Types.EffectKind
 type Loadout = Types.Loadout
+type ModuleDef = Types.ModuleDef
 
 type PlayerCombatState = {
 	focus: number,
 	lastFocusAt: number,
+	shieldAmount: number,
+	shieldExpiresAt: number,
 	cooldowns: { [string]: number },
 }
 
@@ -28,7 +33,25 @@ type TrainingDummy = {
 	model: Model?,
 }
 
-local SUPPORTED_ABILITY_ID = "cinder_spark"
+type CastContext = {
+	player: Player,
+	state: PlayerCombatState,
+	def: ModuleDef,
+	now: number,
+	dummy: TrainingDummy?,
+}
+
+local SUPPORTED_ABILITIES: { [string]: boolean } = {
+	cinder_spark = true,
+	ash_lance = true,
+	kiln_ward = true,
+}
+
+local TARGETED_EFFECTS: { [string]: boolean } = {
+	projectile = true,
+	line = true,
+}
+
 local DEFAULT_DUMMY_ID = "training_dummy"
 local DEFAULT_DUMMY_NAME = "TrainingDummy"
 local DEFAULT_DUMMY_MAX_HEALTH = 100
@@ -37,6 +60,8 @@ local DEFAULT_DUMMY_POSITION = Vector3.new(0, 3, -15)
 local MAX_FOCUS = 100
 local FOCUS_REGEN_PER_SECOND = 10
 local CAST_RANGE = 45
+local DEFAULT_SHIELD_AMOUNT = 40
+local DEFAULT_SHIELD_DURATION = 6
 
 local playerStates: { [Player]: PlayerCombatState } = {}
 local dummies: { [string]: TrainingDummy } = {}
@@ -69,6 +94,8 @@ local function ensurePlayerState(player: Player, now: number): PlayerCombatState
 		state = {
 			focus = MAX_FOCUS,
 			lastFocusAt = now,
+			shieldAmount = 0,
+			shieldExpiresAt = 0,
 			cooldowns = {},
 		}
 		playerStates[player] = state
@@ -83,6 +110,46 @@ local function recomputeFocus(state: PlayerCombatState, now: number): number
 		state.lastFocusAt = now
 	end
 	return state.focus
+end
+
+local function recomputeShield(state: PlayerCombatState, now: number): (number, number)
+	if state.shieldExpiresAt <= now or state.shieldAmount <= 0 then
+		state.shieldAmount = 0
+		state.shieldExpiresAt = 0
+		return 0, 0
+	end
+	return state.shieldAmount, state.shieldExpiresAt - now
+end
+
+local function pushCombatState(player: Player, state: PlayerCombatState, now: number)
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	if not folder then
+		return
+	end
+	local remote = folder:FindFirstChild("CombatState")
+	if not remote or not remote:IsA("RemoteEvent") then
+		return
+	end
+
+	local focus = recomputeFocus(state, now)
+	local shield, shieldRemaining = recomputeShield(state, now)
+	local cooldowns: { [string]: number } = {}
+	for abilityId, expiresAt in state.cooldowns do
+		local remaining = expiresAt - now
+		if remaining > 0 then
+			cooldowns[abilityId] = remaining
+		end
+	end
+
+	local snapshot: CombatSnapshot = {
+		focus = focus,
+		maxFocus = MAX_FOCUS,
+		focusRegen = FOCUS_REGEN_PER_SECOND,
+		shield = shield,
+		shieldRemaining = shieldRemaining,
+		cooldowns = cooldowns,
+	}
+	remote:FireClient(player, snapshot)
 end
 
 local function syncDummyAttributes(dummy: TrainingDummy)
@@ -181,6 +248,38 @@ local function resolveTargetDummy(origin: Vector3, targetId: string?): (Training
 	return nearest, nil
 end
 
+local function applyDummyDamage(context: CastContext)
+	local dummy = context.dummy
+	if not dummy then
+		return
+	end
+	local damage = context.def.effect.damage or 0
+	local applied = math.min(dummy.health, math.max(0, damage))
+	dummy.health -= applied
+	syncDummyAttributes(dummy)
+	CombatService.DamageDealt:Fire(context.player, dummy.id, applied, context.def.effect.element)
+
+	if dummy.health <= 0 then
+		CombatService.EnemyDefeated:Fire(context.player, dummy.id)
+		dummy.health = dummy.maxHealth
+		syncDummyAttributes(dummy)
+	end
+end
+
+local function applySelfShield(context: CastContext)
+	local effect = context.def.effect
+	local amount = effect.shield or DEFAULT_SHIELD_AMOUNT
+	local duration = effect.duration or DEFAULT_SHIELD_DURATION
+	context.state.shieldAmount = amount
+	context.state.shieldExpiresAt = context.now + duration
+end
+
+local EFFECT_HANDLERS: { [EffectKind]: (CastContext) -> () } = {
+	projectile = applyDummyDamage,
+	line = applyDummyDamage,
+	shield = applySelfShield,
+}
+
 function CombatService:Init() end
 
 function CombatService:Start()
@@ -215,7 +314,9 @@ function CombatService:Start()
 end
 
 function CombatService:OnPlayerReady(player: Player)
-	ensurePlayerState(player, os.clock())
+	local now = os.clock()
+	local state = ensurePlayerState(player, now)
+	pushCombatState(player, state, now)
 end
 
 function CombatService:GetFocus(player: Player): number
@@ -224,6 +325,27 @@ function CombatService:GetFocus(player: Player): number
 		return 0
 	end
 	return recomputeFocus(state, os.clock())
+end
+
+function CombatService:GetShield(player: Player): number
+	local state = playerStates[player]
+	if not state then
+		return 0
+	end
+	local amount = recomputeShield(state, os.clock())
+	return amount
+end
+
+function CombatService:GetCooldownRemaining(player: Player, abilityId: string): number
+	local state = playerStates[player]
+	if not state then
+		return 0
+	end
+	local expiresAt = state.cooldowns[abilityId]
+	if not expiresAt then
+		return 0
+	end
+	return math.max(0, expiresAt - os.clock())
 end
 
 function CombatService:GetDummyHealth(dummyId: string): (number?, number?)
@@ -240,12 +362,16 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 		return { ok = false, error = "not_ready" }
 	end
 
-	if typeof(abilityId) ~= "string" or abilityId ~= SUPPORTED_ABILITY_ID then
+	if typeof(abilityId) ~= "string" or not SUPPORTED_ABILITIES[abilityId] then
 		return { ok = false, error = "bad_module" }
 	end
 	local def = Modules[abilityId]
 	if not def then
 		return { ok = false, error = "bad_module" }
+	end
+	local handler = EFFECT_HANDLERS[def.effect.kind]
+	if not handler then
+		return { ok = false, error = "not_implemented" }
 	end
 
 	if not ModuleService:HasModule(player, abilityId) then
@@ -268,9 +394,13 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 		return { ok = false, error = "not_ready" }
 	end
 
-	local dummy, targetErr = resolveTargetDummy(rootPart.Position, targetId)
-	if not dummy then
-		return { ok = false, error = targetErr or "no_target" }
+	local dummy: TrainingDummy? = nil
+	if TARGETED_EFFECTS[def.effect.kind] then
+		local resolved, targetErr = resolveTargetDummy(rootPart.Position, targetId)
+		if not resolved then
+			return { ok = false, error = targetErr or "no_target" }
+		end
+		dummy = resolved
 	end
 
 	local now = os.clock()
@@ -289,17 +419,14 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	state.lastFocusAt = now
 	state.cooldowns[abilityId] = now + def.cooldown
 
-	local damage = def.effect.damage or 0
-	local applied = math.min(dummy.health, math.max(0, damage))
-	dummy.health -= applied
-	syncDummyAttributes(dummy)
-	CombatService.DamageDealt:Fire(player, dummy.id, applied, def.effect.element)
-
-	if dummy.health <= 0 then
-		CombatService.EnemyDefeated:Fire(player, dummy.id)
-		dummy.health = dummy.maxHealth
-		syncDummyAttributes(dummy)
-	end
+	handler({
+		player = player,
+		state = state,
+		def = def,
+		now = now,
+		dummy = dummy,
+	})
+	pushCombatState(player, state, now)
 
 	return { ok = true }
 end

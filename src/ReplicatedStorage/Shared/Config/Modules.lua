@@ -30,7 +30,7 @@ local Modules: { [string]: ModuleDef } = {
 		rarity = "rare",
 		focusCost = 25,
 		cooldown = 12,
-		effect = { kind = "shield", element = "ember" },
+		effect = { kind = "shield", element = "ember", shield = 40, duration = 6 },
 	},
 }
 

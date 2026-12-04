@@ -623,6 +623,25 @@ function PlayerDataService:SetLoadoutSlot(player: Player, slot: string, moduleId
 	return { ok = true }
 end
 
+function PlayerDataService:SetMinimumLevelForDebug(player: Player, minLevel: number): ActionResult
+	if not IS_STUDIO then
+		return { ok = false, error = "not_implemented" }
+	end
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if not isInteger(minLevel, 1, MAX_LEVEL) then
+		return { ok = false, error = "bad_item" }
+	end
+	if session.profile.level >= minLevel then
+		return { ok = true }
+	end
+	session.profile.level = minLevel
+	push(player, session.profile)
+	return { ok = true }
+end
+
 local function bootPlayer(player: Player)
 	local loaded = PlayerDataService:Load(player)
 	if loaded and onReady then

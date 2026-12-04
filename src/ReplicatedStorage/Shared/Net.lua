@@ -16,6 +16,8 @@ local specs: { RemoteSpec } = {
 	{ name = "RequestEquip", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestSell", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestCast", kind = "Function", direction = "ClientToServer" },
+	{ name = "CombatState", kind = "Event", direction = "ServerToClient" },
+	{ name = "RequestDebugGrant", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestTowerStart", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestTowerLeave", kind = "Function", direction = "ClientToServer" },
 	{ name = "TowerState", kind = "Event", direction = "ServerToClient" },

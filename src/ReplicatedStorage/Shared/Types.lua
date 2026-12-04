@@ -110,6 +110,17 @@ export type EffectDef = {
 	element: ElementId?,
 	damage: number?,
 	healing: number?,
+	shield: number?,
+	duration: number?,
+}
+
+export type CombatSnapshot = {
+	focus: number,
+	maxFocus: number,
+	focusRegen: number,
+	shield: number,
+	shieldRemaining: number,
+	cooldowns: { [string]: number },
 }
 
 export type ModuleDef = {

@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
@@ -13,8 +14,11 @@ local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
+type CombatSnapshot = Types.CombatSnapshot
 type Loadout = Types.Loadout
 type Profile = Types.Profile
+
+local TEST_CAST_ABILITIES = { "cinder_spark", "ash_lance", "kiln_ward" }
 
 local LoadoutController = {
 	Latest = nil :: Profile?,
@@ -90,8 +94,10 @@ end
 
 function LoadoutController.Start(remotes: Folder)
 	local snapshot = remotes:WaitForChild("ProfileSnapshot") :: RemoteEvent
+	local combatStateRemote = remotes:WaitForChild("CombatState") :: RemoteEvent
 	local requestEquip = remotes:WaitForChild("RequestEquip") :: RemoteFunction
 	local requestCast = remotes:WaitForChild("RequestCast") :: RemoteFunction
+	local requestDebugGrant = remotes:WaitForChild("RequestDebugGrant") :: RemoteFunction
 
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
@@ -125,17 +131,59 @@ function LoadoutController.Start(remotes: Folder)
 	makeLabel(panel, "Towers Of Arcana (Test UI)", 24, 1)
 	local statusLabel = makeLabel(panel, "Status: waiting for profile...", 22, 2)
 	local dummyLabel = makeLabel(panel, "Dummy HP: --", 22, 3)
+	local combatLabel = makeLabel(panel, "Focus: -- | Shield: 0", 22, 4)
 
-	makeLabel(panel, "Equipped Modules:", 22, 4)
-	local equippedList = makeSectionList(panel, 5)
+	makeLabel(panel, "Equipped Modules:", 22, 5)
+	local equippedList = makeSectionList(panel, 6)
 
-	makeLabel(panel, "Unlocked Modules:", 22, 6)
-	local unlockedList = makeSectionList(panel, 7)
+	makeLabel(panel, "Unlocked Modules:", 22, 7)
+	local unlockedList = makeSectionList(panel, 8)
 
-	local castButton = makeButton(panel, "Cast cinder_spark", UDim2.new(1, 0, 0, 32), 8)
+	makeLabel(panel, "Cast Test:", 22, 9)
+	local castList = makeSectionList(panel, 10)
+
+	local castButtons: { [string]: TextButton } = {}
+	local latestCombat: CombatSnapshot? = nil
+	local combatReceivedAt = 0
 
 	local function setStatus(text: string)
 		statusLabel.Text = " Status: " .. text
+	end
+
+	local function refreshCombatDisplay()
+		local state = latestCombat
+		if not state then
+			return
+		end
+		local elapsed = math.max(0, os.clock() - combatReceivedAt)
+		local displayFocus = math.min(state.maxFocus, state.focus + elapsed * state.focusRegen)
+		local shieldRemaining = math.max(0, state.shieldRemaining - elapsed)
+		local displayShield = if shieldRemaining > 0 then state.shield else 0
+
+		if displayShield > 0 then
+			combatLabel.Text = string.format(
+				" Focus: %d / %d | Shield: %d (%.1fs)",
+				math.floor(displayFocus),
+				state.maxFocus,
+				displayShield,
+				shieldRemaining
+			)
+		else
+			combatLabel.Text = string.format(" Focus: %d / %d | Shield: 0", math.floor(displayFocus), state.maxFocus)
+		end
+
+		for abilityId, button in castButtons do
+			local def = Modules[abilityId]
+			local label = if def then def.name else abilityId
+			local cost = if def then def.focusCost else 0
+			local baseCooldown = if def then def.cooldown else 0
+			local remaining = math.max(0, (state.cooldowns[abilityId] or 0) - elapsed)
+			if remaining > 0 then
+				button.Text = string.format("Cast %s (%dF, %.1fs)", label, cost, remaining)
+			else
+				button.Text = string.format("Cast %s (%dF, %.1fs CD)", label, cost, baseCooldown)
+			end
+		end
 	end
 
 	local function bindDummy(instance: Instance)
@@ -177,21 +225,67 @@ function LoadoutController.Start(remotes: Folder)
 		end)
 	end
 
-	castButton.MouseButton1Click:Connect(function()
-		task.spawn(function()
-			local ok, result = pcall(function(): ActionResult
-				return requestCast:InvokeServer("cinder_spark")
+	for index, abilityId in TEST_CAST_ABILITIES do
+		local def = Modules[abilityId]
+		local label = if def then def.name else abilityId
+		local cost = if def then def.focusCost else 0
+		local cooldown = if def then def.cooldown else 0
+		local button = makeButton(
+			castList,
+			string.format("Cast %s (%dF, %.1fs CD)", label, cost, cooldown),
+			UDim2.new(1, 0, 0, 28),
+			index
+		)
+		castButtons[abilityId] = button
+		button.MouseButton1Click:Connect(function()
+			task.spawn(function()
+				local ok, result = pcall(function(): ActionResult
+					return requestCast:InvokeServer(abilityId)
+				end)
+				if not ok then
+					setStatus("cast call failed")
+					return
+				end
+				if result.ok then
+					setStatus("cast " .. abilityId .. " ok")
+				else
+					setStatus("cast error: " .. tostring(result.error))
+				end
 			end)
-			if not ok then
-				setStatus("cast call failed")
-				return
-			end
-			if result.ok then
-				setStatus("cast cinder_spark ok")
-			else
-				setStatus("cast error: " .. tostring(result.error))
-			end
 		end)
+	end
+
+	if RunService:IsStudio() then
+		local debugButton = makeButton(panel, "Studio: Unlock Test Modules (Lv 5)", UDim2.new(1, 0, 0, 28), 11)
+		debugButton.MouseButton1Click:Connect(function()
+			task.spawn(function()
+				local ok, result = pcall(function(): ActionResult
+					return requestDebugGrant:InvokeServer()
+				end)
+				if not ok then
+					setStatus("debug grant call failed")
+					return
+				end
+				if result.ok then
+					setStatus("unlocked ash_lance + kiln_ward (Lv 5+)")
+				else
+					setStatus("debug grant error: " .. tostring(result.error))
+				end
+			end)
+		end)
+	end
+
+	combatStateRemote.OnClientEvent:Connect(function(state: CombatSnapshot)
+		latestCombat = state
+		combatReceivedAt = os.clock()
+		refreshCombatDisplay()
+	end)
+
+	task.spawn(function()
+		while screenGui.Parent do
+			refreshCombatDisplay()
+			task.wait(0.2)
+		end
 	end)
 
 	local function rebuild(profile: Profile)
