@@ -4,9 +4,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
+sharedFolder:WaitForChild("Types")
+local configFolder = sharedFolder:WaitForChild("Config")
+
 local Types = require(ReplicatedStorage.Shared.Types)
-local Modules = require(ReplicatedStorage.Shared.Config.Modules)
-local Levels = require(ReplicatedStorage.Shared.Config.Levels)
+local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
+local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
 type Loadout = Types.Loadout

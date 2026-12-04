@@ -1,9 +1,16 @@
 --!strict
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Net = require(ReplicatedStorage.Shared.Net)
+local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(sharedFolder:WaitForChild("Net") :: ModuleScript)
 
-local Controllers = require(script.Parent.Controllers.Registry)
+local playerScripts = script.Parent
+if not playerScripts then
+	error("PlayerScripts parent missing")
+end
+
+local controllersFolder = playerScripts:WaitForChild("Controllers")
+local Controllers = require(controllersFolder:WaitForChild("Registry") :: ModuleScript)
 
 local remotes = ReplicatedStorage:WaitForChild(Net.FolderName)
 if not remotes:IsA("Folder") then
