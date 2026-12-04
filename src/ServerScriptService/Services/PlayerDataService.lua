@@ -7,11 +7,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 
 type ActionResult = Types.ActionResult
 type GrantReason = Types.GrantReason
 type Profile = Types.Profile
 type Item = Types.Item
+type Loadout = Types.Loadout
 
 type Envelope = {
 	schemaVersion: number,
@@ -28,7 +30,7 @@ type Session = {
 
 type LoadOutcome = "ok" | "locked" | "corrupt" | "cancelled"
 
-local SCHEMA_VERSION = 1
+local SCHEMA_VERSION = 2
 local STORE_NAME = "TowersOfArcana_Profile_v1"
 local AUTOSAVE_SECONDS = 60
 local LOCK_TTL_SECONDS = 180
@@ -38,6 +40,14 @@ local MAX_CURRENCY = 1e15
 
 local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
 local ELEMENTS = { "ember", "tide", "stone", "gale", "arcane" }
+local SLOT_ORDER = { "core", "offense", "defense", "utility", "signature" }
+local VALID_SLOTS: { [string]: boolean } = {
+	core = true,
+	offense = true,
+	defense = true,
+	utility = true,
+	signature = true,
+}
 
 local store = DataStoreService:GetDataStore(STORE_NAME)
 local sessions: { [Player]: Session } = {}
@@ -68,6 +78,35 @@ local function keyFor(player: Player): string
 	return "player_" .. tostring(player.UserId)
 end
 
+local function getLoadoutSlot(loadout: Loadout, slot: string): string?
+	if slot == "core" then
+		return loadout.core
+	elseif slot == "offense" then
+		return loadout.offense
+	elseif slot == "defense" then
+		return loadout.defense
+	elseif slot == "utility" then
+		return loadout.utility
+	elseif slot == "signature" then
+		return loadout.signature
+	end
+	return nil
+end
+
+local function writeLoadoutSlot(loadout: Loadout, slot: string, moduleId: string?)
+	if slot == "core" then
+		loadout.core = moduleId
+	elseif slot == "offense" then
+		loadout.offense = moduleId
+	elseif slot == "defense" then
+		loadout.defense = moduleId
+	elseif slot == "utility" then
+		loadout.utility = moduleId
+	elseif slot == "signature" then
+		loadout.signature = moduleId
+	end
+end
+
 function PlayerDataService.CreateDefaultProfile(): Profile
 	return {
 		schemaVersion = SCHEMA_VERSION,
@@ -82,6 +121,7 @@ function PlayerDataService.CreateDefaultProfile(): Profile
 			arcane = 0,
 		},
 		inventory = {},
+		unlockedModules = {},
 		loadout = {},
 		towers = {},
 		quests = {},
@@ -158,9 +198,11 @@ local function reconcile(saved: any): Profile?
 	if typeof(saved) ~= "table" then
 		return nil
 	end
-	if saved.schemaVersion ~= nil and saved.schemaVersion ~= SCHEMA_VERSION then
+	local savedVersion = saved.schemaVersion
+	if savedVersion ~= nil and savedVersion ~= 1 and savedVersion ~= SCHEMA_VERSION then
 		return nil
 	end
+	local isLegacyV1 = savedVersion == nil or savedVersion == 1
 	if not isInteger(saved.level, 1, MAX_LEVEL) or not isInteger(saved.xp, 0, MAX_CURRENCY) then
 		return nil
 	end
@@ -187,23 +229,56 @@ local function reconcile(saved: any): Profile?
 		end
 	end
 
-	local inventory = readItems(saved.inventory)
-	if not inventory then
+	local rawInventory = readItems(saved.inventory)
+	if not rawInventory then
 		return nil
 	end
-	profile.inventory = inventory
+
+	local guidToModuleId: { [string]: string } = {}
+	local filteredInventory: { Item } = {}
+	for _, item in rawInventory do
+		if Modules[item.defId] ~= nil then
+			-- Migrate legacy module items (and guard v2 inventory) into permanent unlocks.
+			profile.unlockedModules[item.defId] = true
+			if isLegacyV1 then
+				guidToModuleId[item.guid] = item.defId
+			end
+		else
+			table.insert(filteredInventory, item)
+		end
+	end
+	profile.inventory = filteredInventory
+
+	if saved.unlockedModules ~= nil then
+		local savedUnlocked = readStringMap(saved.unlockedModules)
+		if not savedUnlocked then
+			return nil
+		end
+		for moduleId, unlocked in savedUnlocked do
+			if unlocked and moduleId ~= "" and Modules[moduleId] ~= nil then
+				profile.unlockedModules[moduleId] = true
+			end
+		end
+	elseif not isLegacyV1 then
+		return nil
+	end
 
 	if saved.loadout == nil then
 		profile.loadout = {}
 	elseif typeof(saved.loadout) ~= "table" then
 		return nil
 	else
-		for _, slot in { "core", "offense", "defense", "utility", "signature" } do
-			local guid = saved.loadout[slot]
-			if guid ~= nil and typeof(guid) ~= "string" then
-				return nil
+		for _, slot in SLOT_ORDER do
+			local entry = saved.loadout[slot]
+			if entry ~= nil then
+				if typeof(entry) ~= "string" then
+					return nil
+				end
+				local resolvedId = if isLegacyV1 and guidToModuleId[entry] then guidToModuleId[entry] else entry
+				if profile.unlockedModules[resolvedId] then
+					writeLoadoutSlot(profile.loadout, slot, resolvedId)
+				end
 			end
-			profile.loadout[slot] = guid
 		end
 	end
 
@@ -481,6 +556,57 @@ function PlayerDataService:AddShards(player: Player, elementId: string, amount: 
 		return { ok = false, error = "bad_item" }
 	end
 	session.profile.shards[elementId] += amount
+	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:HasModule(player: Player, moduleId: string): boolean
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return false
+	end
+	if typeof(moduleId) ~= "string" or moduleId == "" then
+		return false
+	end
+	return session.profile.unlockedModules[moduleId] == true
+end
+
+function PlayerDataService:UnlockModule(player: Player, moduleId: string, _reason: GrantReason): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if typeof(moduleId) ~= "string" or moduleId == "" or Modules[moduleId] == nil then
+		return { ok = false, error = "bad_module" }
+	end
+	if session.profile.unlockedModules[moduleId] then
+		return { ok = false, error = "already_unlocked" }
+	end
+	session.profile.unlockedModules[moduleId] = true
+	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:SetLoadoutSlot(player: Player, slot: string, moduleId: string?): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if typeof(slot) ~= "string" or not VALID_SLOTS[slot] then
+		return { ok = false, error = "bad_slot" }
+	end
+	if moduleId ~= nil then
+		if typeof(moduleId) ~= "string" or moduleId == "" or Modules[moduleId] == nil then
+			return { ok = false, error = "bad_module" }
+		end
+		if not session.profile.unlockedModules[moduleId] then
+			return { ok = false, error = "not_unlocked" }
+		end
+	end
+	if getLoadoutSlot(session.profile.loadout, slot) == moduleId then
+		return { ok = true }
+	end
+	writeLoadoutSlot(session.profile.loadout, slot, moduleId)
 	push(player, session.profile)
 	return { ok = true }
 end
