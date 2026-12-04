@@ -4,6 +4,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -38,6 +39,7 @@ local MAX_ATTEMPTS = 4
 local MAX_LEVEL = 9999
 local MAX_CURRENCY = 1e15
 
+local IS_STUDIO = RunService:IsStudio()
 local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
 local ELEMENTS = { "ember", "tide", "stone", "gale", "arcane" }
 local SLOT_ORDER = { "core", "offense", "defense", "utility", "signature" }
@@ -52,6 +54,7 @@ local VALID_SLOTS: { [string]: boolean } = {
 local store = DataStoreService:GetDataStore(STORE_NAME)
 local sessions: { [Player]: Session } = {}
 local loading: { [Player]: boolean } = {}
+local releasing: { [Player]: boolean } = {}
 local onReady: ((player: Player) -> ())? = nil
 local started = false
 
@@ -448,8 +451,11 @@ function PlayerDataService:Load(player: Player): boolean
 		local expires = old.lockExpiresAt
 		local held = typeof(owner) == "string" and owner ~= SESSION_ID and typeof(expires) == "number" and expires > now
 		if held then
-			outcome = "locked"
-			return nil
+			if not IS_STUDIO then
+				outcome = "locked"
+				return nil
+			end
+			warn("[PlayerDataService] Studio overriding stale lock for", player.UserId)
 		end
 		local profile = reconcile(old.profile)
 		if not profile then
@@ -514,7 +520,13 @@ function PlayerDataService:Release(player: Player)
 	end
 	sessions[player] = nil
 	if session.lockHeld then
-		commit(player, session, true)
+		if IS_STUDIO then
+			releasing[player] = true
+			commit(player, session, true)
+			releasing[player] = nil
+		else
+			commit(player, session, true)
+		end
 	end
 end
 
@@ -632,6 +644,12 @@ function PlayerDataService:Start()
 	game:BindToClose(function()
 		for _, player in Players:GetPlayers() do
 			PlayerDataService:Release(player)
+		end
+		if IS_STUDIO then
+			local deadline = os.clock() + 5
+			while next(releasing) ~= nil and os.clock() < deadline do
+				task.wait()
+			end
 		end
 	end)
 
