@@ -26,6 +26,7 @@ type Session = {
 	profile: Profile,
 	saving: boolean,
 	lockHeld: boolean,
+	isNew: boolean,
 }
 
 type LoadOutcome = "ok" | "locked" | "corrupt" | "cancelled"
@@ -408,6 +409,11 @@ function PlayerDataService:IsReady(player: Player): boolean
 	return session ~= nil and session.lockHeld
 end
 
+function PlayerDataService:IsNewProfile(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil and session.lockHeld and session.isNew
+end
+
 function PlayerDataService:GetProfile(player: Player): Profile?
 	local session = sessions[player]
 	if not session or not session.lockHeld then
@@ -429,10 +435,12 @@ function PlayerDataService:Load(player: Player): boolean
 	loading[player] = true
 
 	local outcome: LoadOutcome = "cancelled"
+	local isNewProfile = false
 	local ok, result = updateStore(keyFor(player), function(old: any): Envelope?
 		local now = os.time()
 		if old == nil then
 			outcome = "ok"
+			isNewProfile = true
 			return {
 				schemaVersion = SCHEMA_VERSION,
 				lockJobId = SESSION_ID,
@@ -440,6 +448,7 @@ function PlayerDataService:Load(player: Player): boolean
 				profile = PlayerDataService.CreateDefaultProfile(),
 			}
 		end
+		isNewProfile = false
 		if typeof(old) ~= "table" then
 			outcome = "corrupt"
 			return nil
@@ -479,7 +488,7 @@ function PlayerDataService:Load(player: Player): boolean
 	end
 
 	if not player.Parent then
-		local abandoned: Session = { profile = committed, saving = false, lockHeld = true }
+		local abandoned: Session = { profile = committed, saving = false, lockHeld = true, isNew = isNewProfile }
 		commit(player, abandoned, true)
 		loading[player] = nil
 		return false
@@ -489,6 +498,7 @@ function PlayerDataService:Load(player: Player): boolean
 		profile = committed,
 		saving = false,
 		lockHeld = true,
+		isNew = isNewProfile,
 	}
 	loading[player] = nil
 	push(player, committed)

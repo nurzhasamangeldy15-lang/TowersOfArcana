@@ -13,6 +13,8 @@ type ActionResult = Types.ActionResult
 type GrantReason = Types.GrantReason
 type Loadout = Types.Loadout
 
+local STARTER_MODULE_ID = "cinder_spark"
+
 local started = false
 
 local ModuleService = {
@@ -72,7 +74,11 @@ function ModuleService:Start()
 	end
 end
 
-function ModuleService:OnPlayerReady(_player: Player) end
+function ModuleService:OnPlayerReady(player: Player)
+	if PlayerDataService:IsNewProfile(player) then
+		ModuleService:Unlock(player, STARTER_MODULE_ID, "starter")
+	end
+end
 
 function ModuleService:HasModule(player: Player, moduleId: string): boolean
 	return PlayerDataService:HasModule(player, moduleId)

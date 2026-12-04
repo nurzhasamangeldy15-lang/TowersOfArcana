@@ -35,6 +35,7 @@ export type GrantReason =
 	| "achievement_claim"
 	| "trade_commit"
 	| "vendor_sell"
+	| "starter"
 	| "debug"
 
 export type ActionResult = {
