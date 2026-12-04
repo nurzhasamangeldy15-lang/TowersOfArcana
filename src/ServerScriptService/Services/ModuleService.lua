@@ -75,7 +75,7 @@ function ModuleService:Start()
 end
 
 function ModuleService:OnPlayerReady(player: Player)
-	if PlayerDataService:IsNewProfile(player) then
+	if not ModuleService:HasModule(player, STARTER_MODULE_ID) then
 		ModuleService:Unlock(player, STARTER_MODULE_ID, "starter")
 	end
 end
