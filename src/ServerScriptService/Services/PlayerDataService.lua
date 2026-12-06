@@ -8,13 +8,24 @@ local RunService = game:GetService("RunService")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
+local Levels = require(ReplicatedStorage.Shared.Config.Levels)
+local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local Towers = require(ReplicatedStorage.Shared.Config.Towers)
 
 type ActionResult = Types.ActionResult
+type ErrorCode = Types.ErrorCode
 type GrantReason = Types.GrantReason
+type MasteryBook = Types.MasteryBook
+type MasteryCategoryId = Types.MasteryCategoryId
+type ModulesBook = Types.ModulesBook
 type Profile = Types.Profile
 type Item = Types.Item
 type Loadout = Types.Loadout
+type SpellBook = Types.SpellBook
+type SpellRecipe = Types.SpellRecipe
 
 type Envelope = {
 	schemaVersion: number,
@@ -27,15 +38,17 @@ type Session = {
 	profile: Profile,
 	saving: boolean,
 	lockHeld: boolean,
+	localOnly: boolean?,
 }
 
 type LoadOutcome = "ok" | "locked" | "corrupt" | "cancelled"
 
-local SCHEMA_VERSION = 2
+local SCHEMA_VERSION = 5
 local STORE_NAME = "TowersOfArcana_Profile_v1"
 local AUTOSAVE_SECONDS = 60
 local LOCK_TTL_SECONDS = 180
 local MAX_ATTEMPTS = 4
+local STUDIO_LOAD_TIMEOUT_SECONDS = 5
 local MAX_LEVEL = 9999
 local MAX_CURRENCY = 1e15
 
@@ -49,6 +62,15 @@ local VALID_SLOTS: { [string]: boolean } = {
 	defense = true,
 	utility = true,
 	signature = true,
+}
+local VALID_SPELL_SLOTS: { [string]: boolean } = {
+	primary = true,
+	defense = true,
+}
+local LEGACY_COMPONENT_UNLOCKS: { [string]: { string } } = {
+	cinder_spark = { "mod_projectile", "elem_ember" },
+	ash_lance = { "mod_explosion", "elem_ember" },
+	kiln_ward = { "mod_ward", "elem_ember" },
 }
 
 local store = DataStoreService:GetDataStore(STORE_NAME)
@@ -110,7 +132,142 @@ local function writeLoadoutSlot(loadout: Loadout, slot: string, moduleId: string
 	end
 end
 
+local function getSpellSlot(spells: SpellBook, spellSlot: string): SpellRecipe?
+	if spellSlot == "primary" then
+		return spells.primary
+	elseif spellSlot == "defense" then
+		return spells.defense
+	end
+	return nil
+end
+
+local function writeSpellSlot(spells: SpellBook, spellSlot: string, recipe: SpellRecipe?)
+	if spellSlot == "primary" then
+		spells.primary = recipe
+	elseif spellSlot == "defense" then
+		spells.defense = recipe
+	end
+end
+
+local function mapCompileError(err: string?): ErrorCode
+	if err == "locked_element" then
+		return "locked_floor"
+	elseif err == "invalid_delivery" or err == "invalid_element" or err == "invalid_augment" then
+		return "bad_module"
+	end
+	return "invalid_recipe"
+end
+
+local function isModuleAvailable(
+	id: string,
+	unlockedModules: { [string]: boolean },
+	bypassProgression: boolean?
+): boolean
+	if unlockedModules[id] == true then
+		return true
+	end
+	if bypassProgression and ModuleRegistry.Get(id) ~= nil then
+		return true
+	end
+	return false
+end
+
+local function syncModulesBook(profile: Profile)
+	if typeof(profile.modules) ~= "table" then
+		profile.modules = ModuleRegistry.CreateDefaultModulesBook()
+	end
+	for _, def in ModuleRegistry.GetAll() do
+		local bucketMap = ModuleRegistry.GetProfileBucket(profile.modules, def.bucket)
+		if bucketMap then
+			local unlocked = profile.unlockedModules[def.moduleId] == true
+				or bucketMap[def.id] == true
+				or def.starter == true
+			bucketMap[def.id] = unlocked
+			if unlocked then
+				profile.unlockedModules[def.moduleId] = true
+			end
+		end
+	end
+end
+
+local function validateAndNormalizeRecipe(
+	raw: any,
+	unlockedModules: { [string]: boolean },
+	playerLevel: number,
+	spellSlot: string,
+	bypassProgression: boolean?
+): (SpellRecipe?, ErrorCode?)
+	if typeof(raw) ~= "table" then
+		return nil, "invalid_recipe"
+	end
+	if typeof(raw.delivery) ~= "string" or raw.delivery == "" then
+		return nil, "bad_module"
+	end
+	if typeof(raw.element) ~= "string" or raw.element == "" then
+		return nil, "bad_module"
+	end
+	if Modules[raw.delivery] == nil or Modules[raw.element] == nil then
+		return nil, "bad_module"
+	end
+
+	local augments: { string } = {}
+	if raw.augments ~= nil then
+		if typeof(raw.augments) ~= "table" then
+			return nil, "invalid_recipe"
+		end
+		for _, augId in raw.augments do
+			if typeof(augId) ~= "string" or augId == "" or Modules[augId] == nil then
+				return nil, "bad_module"
+			end
+			table.insert(augments, augId)
+		end
+	end
+
+	if not isModuleAvailable(raw.delivery, unlockedModules, bypassProgression) or not isModuleAvailable(raw.element, unlockedModules, bypassProgression) then
+		return nil, "not_unlocked"
+	end
+	for _, augId in augments do
+		if not isModuleAvailable(augId, unlockedModules, bypassProgression) then
+			return nil, "not_unlocked"
+		end
+	end
+
+	local compiledRes = SpellCompiler.Compile({
+		delivery = raw.delivery,
+		element = raw.element,
+		augments = augments,
+	}, {
+		playerLevel = playerLevel,
+		ignoreProgression = bypassProgression,
+	})
+	if not compiledRes.ok or not compiledRes.spell then
+		return nil, mapCompileError(compiledRes.error)
+	end
+
+	local compiled = compiledRes.spell
+	if spellSlot == "primary" and compiled.targeting == "self" then
+		return nil, "invalid_recipe"
+	end
+	if spellSlot == "defense" and compiled.targeting ~= "self" then
+		return nil, "invalid_recipe"
+	end
+
+	return {
+		delivery = compiled.delivery,
+		element = compiled.elementModule,
+		augments = compiled.augments,
+	},
+		nil
+end
+
 function PlayerDataService.CreateDefaultProfile(): Profile
+	local unlockedModules: { [string]: boolean } = {}
+	for _, def in ModuleRegistry.GetAll() do
+		if def.starter then
+			unlockedModules[def.moduleId] = true
+		end
+	end
+
 	return {
 		schemaVersion = SCHEMA_VERSION,
 		level = 1,
@@ -124,8 +281,11 @@ function PlayerDataService.CreateDefaultProfile(): Profile
 			arcane = 0,
 		},
 		inventory = {},
-		unlockedModules = {},
+		unlockedModules = unlockedModules,
+		modules = ModuleRegistry.CreateDefaultModulesBook(),
 		loadout = {},
+		spells = {},
+		mastery = Mastery.CreateDefaultBook(),
 		towers = {},
 		quests = {},
 		dailies = {
@@ -202,7 +362,14 @@ local function reconcile(saved: any): Profile?
 		return nil
 	end
 	local savedVersion = saved.schemaVersion
-	if savedVersion ~= nil and savedVersion ~= 1 and savedVersion ~= SCHEMA_VERSION then
+	if
+		savedVersion ~= nil
+		and savedVersion ~= 1
+		and savedVersion ~= 2
+		and savedVersion ~= 3
+		and savedVersion ~= 4
+		and savedVersion ~= SCHEMA_VERSION
+	then
 		return nil
 	end
 	local isLegacyV1 = savedVersion == nil or savedVersion == 1
@@ -285,6 +452,93 @@ local function reconcile(saved: any): Profile?
 		end
 	end
 
+	-- Mirror legacy module unlocks into modular spell components without removing legacy IDs
+	for legacyId, componentIds in LEGACY_COMPONENT_UNLOCKS do
+		if profile.unlockedModules[legacyId] then
+			for _, componentId in componentIds do
+				if Modules[componentId] ~= nil then
+					profile.unlockedModules[componentId] = true
+				end
+			end
+		end
+	end
+
+	-- Merge structured profile.modules unlocks (v5+) and keep unlockedModules <-> modules in sync
+	if saved.modules ~= nil then
+		if typeof(saved.modules) ~= "table" then
+			return nil
+		end
+		for _, def in ModuleRegistry.GetAll() do
+			local savedBucket = saved.modules[def.bucket]
+			if savedBucket ~= nil then
+				if typeof(savedBucket) ~= "table" then
+					return nil
+				end
+				if savedBucket[def.id] == true then
+					profile.unlockedModules[def.moduleId] = true
+				end
+			end
+		end
+	end
+	syncModulesBook(profile)
+
+	local bypassProgression = ModuleRegistry.IsDevUnlockAll()
+
+	if saved.spells ~= nil then
+		if typeof(saved.spells) ~= "table" then
+			return nil
+		end
+		for spellSlot in VALID_SPELL_SLOTS do
+			local rawRecipe = saved.spells[spellSlot]
+			if rawRecipe ~= nil then
+				if typeof(rawRecipe) ~= "table" then
+					return nil
+				end
+				local normalized = validateAndNormalizeRecipe(
+					rawRecipe,
+					profile.unlockedModules,
+					profile.level,
+					spellSlot,
+					bypassProgression
+				)
+				if normalized then
+					writeSpellSlot(profile.spells, spellSlot, normalized)
+				end
+			end
+		end
+	else
+		-- Upgrade v1/v2 saves cleanly into initial SpellRecipe entries
+		if profile.unlockedModules.mod_projectile and profile.unlockedModules.elem_ember then
+			local primaryAugments: { string } = {}
+			if profile.loadout.offense == "ash_lance" and profile.unlockedModules.mod_explosion then
+				table.insert(primaryAugments, "mod_explosion")
+			end
+			local primary = validateAndNormalizeRecipe({
+				delivery = "mod_projectile",
+				element = "elem_ember",
+				augments = primaryAugments,
+			}, profile.unlockedModules, profile.level, "primary")
+			if primary then
+				profile.spells.primary = primary
+			end
+		end
+
+		if
+			(profile.loadout.defense == "kiln_ward" or (profile.unlockedModules.kiln_ward and profile.level >= 5))
+			and profile.unlockedModules.mod_ward
+			and profile.unlockedModules.elem_ember
+		then
+			local defense = validateAndNormalizeRecipe({
+				delivery = "mod_ward",
+				element = "elem_ember",
+				augments = {},
+			}, profile.unlockedModules, profile.level, "defense")
+			if defense then
+				profile.spells.defense = defense
+			end
+		end
+	end
+
 	if typeof(saved.towers) ~= "table" or typeof(saved.quests) ~= "table" or typeof(saved.achievements) ~= "table" then
 		return nil
 	end
@@ -326,6 +580,28 @@ local function reconcile(saved: any): Profile?
 		return nil
 	end
 	profile.seenBosses = seen
+
+	if saved.mastery ~= nil then
+		if typeof(saved.mastery) ~= "table" then
+			return nil
+		end
+		for _, categoryId in Mastery.Order do
+			local rawEntry = saved.mastery[categoryId]
+			if rawEntry ~= nil then
+				if typeof(rawEntry) ~= "table" then
+					return nil
+				end
+				if not isInteger(rawEntry.xp, 0, MAX_CURRENCY) or not isInteger(rawEntry.rank, 0, Mastery.MaxRank) then
+					return nil
+				end
+				profile.mastery[categoryId] = {
+					xp = rawEntry.xp,
+					rank = rawEntry.rank,
+				}
+			end
+		end
+	end
+
 	return profile
 end
 
@@ -357,7 +633,61 @@ local function updateStore(key: string, transform: (any) -> Envelope?): (boolean
 	return false, lastError
 end
 
+local function updateStoreStudio(
+	key: string,
+	transform: (any) -> Envelope?,
+	onTimeout: () -> ()
+): (boolean, boolean, any)
+	local finished = false
+	local timedOut = false
+	local ok = false
+	local res: any = nil
+	local waiter = coroutine.running()
+
+	task.spawn(function()
+		local callOk, callRes = pcall(function()
+			return store:UpdateAsync(key, transform)
+		end)
+		if finished then
+			return
+		end
+		finished = true
+		ok = callOk
+		res = callRes
+		if coroutine.status(waiter) == "suspended" then
+			task.spawn(waiter)
+		end
+	end)
+
+	local timeoutThread = task.delay(STUDIO_LOAD_TIMEOUT_SECONDS, function()
+		if finished then
+			return
+		end
+		finished = true
+		timedOut = true
+		onTimeout()
+		if coroutine.status(waiter) == "suspended" then
+			task.spawn(waiter)
+		end
+	end)
+
+	if not finished then
+		coroutine.yield()
+	end
+	if not timedOut then
+		task.cancel(timeoutThread)
+	end
+
+	return timedOut, ok, res
+end
+
 local function commit(player: Player, session: Session, releaseLock: boolean): boolean
+	if session.localOnly then
+		if releaseLock then
+			session.lockHeld = false
+		end
+		return true
+	end
 	while session.saving do
 		task.wait()
 	end
@@ -432,7 +762,12 @@ function PlayerDataService:Load(player: Player): boolean
 	loading[player] = true
 
 	local outcome: LoadOutcome = "cancelled"
-	local ok, result = updateStore(keyFor(player), function(old: any): Envelope?
+	local aborted = false
+	local function transform(old: any): Envelope?
+		if aborted then
+			outcome = "cancelled"
+			return nil
+		end
 		local now = os.time()
 		if old == nil then
 			outcome = "ok"
@@ -469,7 +804,42 @@ function PlayerDataService:Load(player: Player): boolean
 		envelope.lockExpiresAt = now + LOCK_TTL_SECONDS
 		envelope.profile = profile
 		return envelope
-	end)
+	end
+
+	local timedOut = false
+	local ok: boolean
+	local result: any
+	if IS_STUDIO then
+		timedOut, ok, result = updateStoreStudio(keyFor(player), transform, function()
+			aborted = true
+		end)
+	else
+		ok, result = updateStore(keyFor(player), transform)
+	end
+
+	if IS_STUDIO and (timedOut or not ok) then
+		if not player.Parent then
+			loading[player] = nil
+			return false
+		end
+		warn(
+			string.format(
+				"[PlayerDataService] Studio DataStore %s for %d; using local in-memory profile",
+				if timedOut then string.format("timed out after %ds", STUDIO_LOAD_TIMEOUT_SECONDS) else tostring(result),
+				player.UserId
+			)
+		)
+		local fallback = PlayerDataService.CreateDefaultProfile()
+		sessions[player] = {
+			profile = fallback,
+			saving = false,
+			lockHeld = true,
+			localOnly = true,
+		}
+		loading[player] = nil
+		push(player, fallback)
+		return true
+	end
 
 	if not ok or outcome ~= "ok" or typeof(result) ~= "table" then
 		loading[player] = nil
@@ -572,6 +942,78 @@ function PlayerDataService:AddShards(player: Player, elementId: string, amount: 
 	return { ok = true }
 end
 
+function PlayerDataService:AddXP(player: Player, amount: number, _reason: GrantReason): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if not isInteger(amount, 1, MAX_CURRENCY) or session.profile.xp + amount > MAX_CURRENCY then
+		return { ok = false, error = "bad_item" }
+	end
+	session.profile.xp += amount
+	while session.profile.level < Levels.cap and session.profile.xp >= Levels.xpPerLevel do
+		session.profile.xp -= Levels.xpPerLevel
+		session.profile.level += 1
+	end
+	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:RecordTowerClear(
+	player: Player,
+	towerId: string,
+	floorNumber: number,
+	floorId: string
+): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if typeof(towerId) ~= "string" or Towers[towerId] == nil then
+		return { ok = false, error = "bad_item" }
+	end
+	if not isInteger(floorNumber, 1, 1000) or typeof(floorId) ~= "string" or floorId == "" then
+		return { ok = false, error = "bad_item" }
+	end
+	local record = session.profile.towers[towerId]
+	if not record then
+		record = {
+			bestFloor = 0,
+			clears = {},
+			pity = 0,
+		}
+		session.profile.towers[towerId] = record
+	end
+	if floorNumber > record.bestFloor then
+		record.bestFloor = floorNumber
+	end
+	record.clears[floorId] = (record.clears[floorId] or 0) + 1
+	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:HasOwnedModule(player: Player, idOrModuleId: string): boolean
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return false
+	end
+	if typeof(idOrModuleId) ~= "string" or idOrModuleId == "" then
+		return false
+	end
+	local def = ModuleRegistry.Get(idOrModuleId)
+	local targetId = if def then def.moduleId else idOrModuleId
+	if session.profile.unlockedModules[targetId] == true then
+		return true
+	end
+	if def and session.profile.modules then
+		local bucketMap = ModuleRegistry.GetProfileBucket(session.profile.modules, def.bucket)
+		if bucketMap and bucketMap[def.id] == true then
+			return true
+		end
+	end
+	return false
+end
+
 function PlayerDataService:HasModule(player: Player, moduleId: string): boolean
 	local session = sessions[player]
 	if not session or not session.lockHeld then
@@ -580,7 +1022,10 @@ function PlayerDataService:HasModule(player: Player, moduleId: string): boolean
 	if typeof(moduleId) ~= "string" or moduleId == "" then
 		return false
 	end
-	return session.profile.unlockedModules[moduleId] == true
+	if ModuleRegistry.IsDevUnlockAll() and ModuleRegistry.Get(moduleId) ~= nil then
+		return true
+	end
+	return PlayerDataService:HasOwnedModule(player, moduleId)
 end
 
 function PlayerDataService:UnlockModule(player: Player, moduleId: string, _reason: GrantReason): ActionResult
@@ -588,13 +1033,19 @@ function PlayerDataService:UnlockModule(player: Player, moduleId: string, _reaso
 	if not session or not session.lockHeld then
 		return { ok = false, error = "not_ready" }
 	end
-	if typeof(moduleId) ~= "string" or moduleId == "" or Modules[moduleId] == nil then
+	if typeof(moduleId) ~= "string" or moduleId == "" then
 		return { ok = false, error = "bad_module" }
 	end
-	if session.profile.unlockedModules[moduleId] then
+	local def = ModuleRegistry.Get(moduleId)
+	local targetId = if def then def.moduleId else moduleId
+	if Modules[targetId] == nil then
+		return { ok = false, error = "bad_module" }
+	end
+	if session.profile.unlockedModules[targetId] then
 		return { ok = false, error = "already_unlocked" }
 	end
-	session.profile.unlockedModules[moduleId] = true
+	session.profile.unlockedModules[targetId] = true
+	syncModulesBook(session.profile)
 	push(player, session.profile)
 	return { ok = true }
 end
@@ -622,6 +1073,140 @@ function PlayerDataService:SetLoadoutSlot(player: Player, slot: string, moduleId
 	push(player, session.profile)
 	return { ok = true }
 end
+
+function PlayerDataService:SetSpellRecipe(player: Player, spellSlot: string, recipe: SpellRecipe?): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if typeof(spellSlot) ~= "string" or not VALID_SPELL_SLOTS[spellSlot] then
+		return { ok = false, error = "bad_slot" }
+	end
+
+	local nextRecipe: SpellRecipe? = nil
+	if recipe ~= nil then
+		local normalized, err = validateAndNormalizeRecipe(
+			recipe,
+			session.profile.unlockedModules,
+			session.profile.level,
+			spellSlot,
+			ModuleRegistry.IsDevUnlockAll()
+		)
+		if not normalized then
+			return { ok = false, error = err or "invalid_recipe" }
+		end
+		nextRecipe = normalized
+	end
+
+	local current = getSpellSlot(session.profile.spells, spellSlot)
+	if current == nil and nextRecipe == nil then
+		return { ok = true }
+	end
+
+	writeSpellSlot(session.profile.spells, spellSlot, nextRecipe)
+	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:AddMasteryXPBatch(player: Player, awards: { [MasteryCategoryId]: number }): boolean
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return false
+	end
+	if not session.profile.mastery then
+		session.profile.mastery = Mastery.CreateDefaultBook()
+	end
+
+	local changed = false
+	for categoryId, amount in awards do
+		if Mastery.Categories[categoryId] ~= nil and typeof(amount) == "number" and amount > 0 then
+			local delta = math.floor(amount)
+			if delta > 0 then
+				local entry = session.profile.mastery[categoryId]
+				if not entry then
+					entry = { xp = 0, rank = 0 }
+					session.profile.mastery[categoryId] = entry
+				end
+				local nextXp = math.min(MAX_CURRENCY, entry.xp + delta)
+				if nextXp ~= entry.xp then
+					entry.xp = nextXp
+					changed = true
+				end
+			end
+		end
+	end
+
+	if changed then
+		push(player, session.profile)
+	end
+	return changed
+end
+
+function PlayerDataService:RankUpMastery(player: Player, categoryId: string): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	if typeof(categoryId) ~= "string" then
+		return { ok = false, error = "bad_item" }
+	end
+	local def = Mastery.Categories[categoryId :: MasteryCategoryId]
+	if not def then
+		return { ok = false, error = "bad_item" }
+	end
+
+	if not session.profile.mastery then
+		session.profile.mastery = Mastery.CreateDefaultBook()
+	end
+	local catId = categoryId :: MasteryCategoryId
+	local record = session.profile.mastery[catId]
+	if not record then
+		record = { xp = 0, rank = 0 }
+		session.profile.mastery[catId] = record
+	end
+
+	local req = Mastery.GetNextRequirement(record.rank)
+	if not req then
+		return { ok = false, error = "max_rank" }
+	end
+	if record.xp < req.xpRequired then
+		return { ok = false, error = "not_enough_xp" }
+	end
+
+	local totalShards = Mastery.GetTotalShards(session.profile.shards)
+	if totalShards < req.shardCost then
+		return { ok = false, error = "not_enough_shards" }
+	end
+
+	local remaining = req.shardCost
+	local spendOrder: { string } = {}
+	if def.preferredShardElement then
+		table.insert(spendOrder, def.preferredShardElement)
+	end
+	for _, elemId in Mastery.ShardSpendOrder do
+		if elemId ~= def.preferredShardElement then
+			table.insert(spendOrder, elemId)
+		end
+	end
+
+	for _, elemId in spendOrder do
+		if remaining <= 0 then
+			break
+		end
+		local have = session.profile.shards[elemId] or 0
+		if have > 0 then
+			local take = math.min(have, remaining)
+			session.profile.shards[elemId] = have - take
+			remaining -= take
+		end
+	end
+
+	record.rank = req.rank
+	push(player, session.profile)
+	return { ok = true }
+end
+
+PlayerDataService.ReconcileProfile = reconcile
 
 function PlayerDataService:SetMinimumLevelForDebug(player: Player, minLevel: number): ActionResult
 	if not IS_STUDIO then

@@ -4,10 +4,44 @@ local Types = require(script.Parent.Parent.Types)
 type EnemyDef = Types.EnemyDef
 
 local Enemies: { [string]: EnemyDef } = {
-	ember_wisp = { name = "Ember Wisp", element = "ember", boss = false },
+	ember_wisp = {
+		name = "Ember Wisp",
+		element = "ember",
+		boss = false,
+		maxHealth = 60,
+		damage = 8,
+		xpReward = 10,
+	},
+	ash_crawler = {
+		name = "Ash Crawler",
+		element = "ember",
+		boss = false,
+		maxHealth = 120,
+		damage = 15,
+		xpReward = 20,
+	},
+	fire_imp = {
+		name = "Fire Imp",
+		element = "ember",
+		boss = false,
+		maxHealth = 200,
+		damage = 25,
+		xpReward = 30,
+	},
 	ash_brute = { name = "Ash Brute", element = "ember", boss = false },
 	ash_caster = { name = "Ash Caster", element = "ember", boss = false },
-	cindermote = { name = "Cindermote", element = "ember", boss = true },
+	cindermote = {
+		name = "Cindermote",
+		element = "ember",
+		boss = true,
+		maxHealth = 1500,
+		damage = 40,
+		attackInterval = 1.5,
+		phase2Threshold = 0.5,
+		phase2Damage = 60,
+		phase2AttackInterval = 0.85,
+		xpReward = 150,
+	},
 	hollow_pyre = { name = "Hollow Pyre", element = "ember", boss = true },
 }
 

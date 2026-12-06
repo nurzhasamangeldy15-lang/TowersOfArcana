@@ -10,62 +10,195 @@ sharedFolder:WaitForChild("Types")
 local configFolder = sharedFolder:WaitForChild("Config")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local SpellCompiler = require(sharedFolder:WaitForChild("SpellCompiler") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
+local SpellBuilderController = require(script.Parent:WaitForChild("SpellBuilderController"))
+local MasteryController = require(script.Parent:WaitForChild("MasteryController"))
 
 type ActionResult = Types.ActionResult
 type CombatSnapshot = Types.CombatSnapshot
-type Loadout = Types.Loadout
 type Profile = Types.Profile
+type SpellRecipe = Types.SpellRecipe
+type SpellSlotId = Types.SpellSlotId
 
-local TEST_CAST_ABILITIES = { "cinder_spark", "ash_lance", "kiln_ward" }
+local SPELL_CAST_SLOTS: { SpellSlotId } = { "primary", "defense" }
+
+local COLORS = {
+	panelBg = Color3.fromRGB(16, 15, 22),
+	panelStroke = Color3.fromRGB(84, 76, 114),
+	headerBg = Color3.fromRGB(28, 25, 40),
+	rowBg = Color3.fromRGB(26, 25, 36),
+	scrollBar = Color3.fromRGB(110, 98, 148),
+	titleText = Color3.fromRGB(234, 214, 168),
+	sectionText = Color3.fromRGB(188, 174, 224),
+	textPrimary = Color3.fromRGB(235, 234, 242),
+	textMuted = Color3.fromRGB(142, 140, 158),
+
+	equipBtn = Color3.fromRGB(46, 108, 204),
+	equippedBtn = Color3.fromRGB(40, 52, 74),
+	castBtn = Color3.fromRGB(196, 78, 42),
+	castCooldownBtn = Color3.fromRGB(92, 52, 48),
+	unequipBtn = Color3.fromRGB(82, 84, 96),
+	debugBtn = Color3.fromRGB(118, 62, 178),
+
+	hpTrack = Color3.fromRGB(44, 22, 28),
+	hpFill = Color3.fromRGB(196, 54, 58),
+	playerHpTrack = Color3.fromRGB(22, 42, 30),
+	playerHpFill = Color3.fromRGB(66, 188, 98),
+	focusTrack = Color3.fromRGB(22, 32, 48),
+	focusFill = Color3.fromRGB(54, 148, 218),
+	xpTrack = Color3.fromRGB(38, 32, 18),
+	xpFill = Color3.fromRGB(216, 170, 54),
+	xpGainText = Color3.fromRGB(145, 232, 155),
+	levelUpText = Color3.fromRGB(255, 214, 92),
+	shieldActiveBg = Color3.fromRGB(28, 54, 72),
+	shieldActiveText = Color3.fromRGB(134, 226, 255),
+	enemyNameText = Color3.fromRGB(255, 208, 148),
+}
+
+local RARITY_COLORS: { [Rarity]: Color3 } = {
+	common = Color3.fromRGB(172, 176, 186),
+	rare = Color3.fromRGB(84, 160, 255),
+	epic = Color3.fromRGB(180, 104, 248),
+	legendary = Color3.fromRGB(246, 152, 54),
+}
 
 local LoadoutController = {
 	Latest = nil :: Profile?,
 }
 
-local function getLoadoutSlot(loadout: Loadout, slot: string): string?
-	if slot == "core" then
-		return loadout.core
-	elseif slot == "offense" then
-		return loadout.offense
-	elseif slot == "defense" then
-		return loadout.defense
-	elseif slot == "utility" then
-		return loadout.utility
-	elseif slot == "signature" then
-		return loadout.signature
-	end
-	return nil
+local function getModuleDisplayName(moduleId: string): string
+	local def = Modules[moduleId]
+	return if def then def.name else moduleId
 end
 
-local function makeLabel(parent: Instance, text: string, height: number, layoutOrder: number): TextLabel
+local function formatRecipeParts(recipe: SpellRecipe): string
+	local parts = {
+		getModuleDisplayName(recipe.delivery),
+		getModuleDisplayName(recipe.element),
+	}
+	if recipe.augments then
+		for _, augId in recipe.augments do
+			table.insert(parts, getModuleDisplayName(augId))
+		end
+	end
+	return table.concat(parts, " + ")
+end
+
+local function addCorner(instance: GuiObject, radius: number)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = instance
+end
+
+local function addStroke(instance: GuiObject, color: Color3, thickness: number, transparency: number?)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = thickness
+	stroke.Transparency = transparency or 0
+	stroke.Parent = instance
+end
+
+local function makeLabel(
+	parent: Instance,
+	text: string,
+	height: number,
+	layoutOrder: number,
+	bgColor: Color3?,
+	textColor: Color3?
+): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.new(1, 0, 0, height)
-	label.BackgroundColor3 = Color3.fromRGB(40, 40, 46)
+	label.BackgroundColor3 = bgColor or COLORS.rowBg
+	label.BackgroundTransparency = if bgColor then 0.2 else 0.35
 	label.BorderSizePixel = 0
-	label.Font = Enum.Font.SourceSans
-	label.TextSize = 15
-	label.TextColor3 = Color3.fromRGB(235, 235, 235)
+	label.Font = Enum.Font.Gotham
+	label.TextSize = 12
+	label.TextColor3 = textColor or COLORS.textPrimary
 	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Text = " " .. text
+	label.TextTruncate = Enum.TextTruncate.AtEnd
+	label.Text = "  " .. text
 	label.LayoutOrder = layoutOrder
 	label.Parent = parent
+	addCorner(label, 5)
 	return label
 end
 
-local function makeButton(parent: Instance, text: string, size: UDim2, layoutOrder: number): TextButton
+local function makeSectionHeader(parent: Instance, text: string, layoutOrder: number): TextLabel
+	local header = Instance.new("TextLabel")
+	header.Size = UDim2.new(1, 0, 0, 17)
+	header.BackgroundColor3 = COLORS.headerBg
+	header.BackgroundTransparency = 0.25
+	header.BorderSizePixel = 0
+	header.Font = Enum.Font.GothamBold
+	header.TextSize = 11
+	header.TextColor3 = COLORS.sectionText
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.Text = "  " .. string.upper(text)
+	header.LayoutOrder = layoutOrder
+	header.Parent = parent
+	addCorner(header, 4)
+	return header
+end
+
+local function makeButton(parent: Instance, text: string, size: UDim2, layoutOrder: number, bgColor: Color3): TextButton
 	local button = Instance.new("TextButton")
 	button.Size = size
-	button.BackgroundColor3 = Color3.fromRGB(65, 65, 75)
-	button.BorderSizePixel = 1
-	button.Font = Enum.Font.SourceSansBold
-	button.TextSize = 15
+	button.BackgroundColor3 = bgColor
+	button.BorderSizePixel = 0
+	button.AutoButtonColor = true
+	button.Font = Enum.Font.GothamBold
+	button.TextSize = 11
 	button.TextColor3 = Color3.fromRGB(255, 255, 255)
 	button.Text = text
 	button.LayoutOrder = layoutOrder
 	button.Parent = parent
+	addCorner(button, 5)
 	return button
+end
+
+local function makeBar(
+	parent: Instance,
+	initialText: string,
+	height: number,
+	layoutOrder: number,
+	trackColor: Color3,
+	fillColor: Color3
+): (Frame, TextLabel)
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, 0, 0, height)
+	track.BackgroundColor3 = trackColor
+	track.BackgroundTransparency = 0.15
+	track.BorderSizePixel = 0
+	track.ClipsDescendants = true
+	track.LayoutOrder = layoutOrder
+	track.Parent = parent
+	addCorner(track, 5)
+	addStroke(track, Color3.fromRGB(65, 62, 86), 1, 0.45)
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(0, 1)
+	fill.BackgroundColor3 = fillColor
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 1
+	fill.Parent = track
+	addCorner(fill, 5)
+
+	local textLabel = Instance.new("TextLabel")
+	textLabel.Name = "ValueLabel"
+	textLabel.Size = UDim2.fromScale(1, 1)
+	textLabel.BackgroundTransparency = 1
+	textLabel.Font = Enum.Font.GothamBold
+	textLabel.TextSize = 11
+	textLabel.TextColor3 = Color3.fromRGB(245, 245, 250)
+	textLabel.TextXAlignment = Enum.TextXAlignment.Left
+	textLabel.Text = "  " .. initialText
+	textLabel.ZIndex = 2
+	textLabel.Parent = track
+
+	return fill, textLabel
 end
 
 local function makeSectionList(parent: Instance, layoutOrder: number): Frame
@@ -78,24 +211,146 @@ local function makeSectionList(parent: Instance, layoutOrder: number): Frame
 
 	local list = Instance.new("UIListLayout")
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, 4)
+	list.Padding = UDim.new(0, 3)
 	list.Parent = container
 
 	return container
 end
 
-local function clearRows(container: Frame)
+local function makeScrollList(parent: Instance, height: number, layoutOrder: number): ScrollingFrame
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Size = UDim2.new(1, 0, 0, height)
+	scroll.CanvasSize = UDim2.fromOffset(0, 0)
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroll.ScrollBarThickness = 4
+	scroll.ScrollBarImageColor3 = COLORS.scrollBar
+	scroll.BackgroundColor3 = COLORS.panelBg
+	scroll.BackgroundTransparency = 0.55
+	scroll.BorderSizePixel = 0
+	scroll.LayoutOrder = layoutOrder
+	scroll.Parent = parent
+	addCorner(scroll, 5)
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 2)
+	pad.PaddingBottom = UDim.new(0, 2)
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.Parent = scroll
+
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 3)
+	list.Parent = scroll
+
+	return scroll
+end
+
+local function clearRows(container: Instance)
 	for _, child in container:GetChildren() do
-		if not child:IsA("UIListLayout") then
+		if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
 			child:Destroy()
 		end
 	end
 end
 
+local function attachEnemyBillboard(model: Model)
+	if model:GetAttribute("IsBoss") == true then
+		return
+	end
+	if model:FindFirstChild("EnemyHealthBillboard") then
+		return
+	end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "EnemyHealthBillboard"
+	billboard.Size = UDim2.fromOffset(140, 38)
+	billboard.StudsOffset = Vector3.new(0, 3.2, 0)
+	billboard.AlwaysOnTop = true
+	billboard.MaxDistance = 80
+	billboard.Adornee = model.PrimaryPart or model
+	billboard.Parent = model
+
+	local box = Instance.new("Frame")
+	box.Size = UDim2.fromScale(1, 1)
+	box.BackgroundColor3 = COLORS.panelBg
+	box.BackgroundTransparency = 0.2
+	box.BorderSizePixel = 0
+	box.Parent = billboard
+	addCorner(box, 6)
+	addStroke(box, COLORS.panelStroke, 1, 0.3)
+
+	local boxPad = Instance.new("UIPadding")
+	boxPad.PaddingTop = UDim.new(0, 3)
+	boxPad.PaddingBottom = UDim.new(0, 4)
+	boxPad.PaddingLeft = UDim.new(0, 5)
+	boxPad.PaddingRight = UDim.new(0, 5)
+	boxPad.Parent = box
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Size = UDim2.new(1, 0, 0, 14)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextSize = 11
+	nameLabel.TextColor3 = COLORS.enemyNameText
+	nameLabel.Text = "Ember Wisp"
+	nameLabel.Parent = box
+
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, 0, 0, 14)
+	track.Position = UDim2.new(0, 0, 1, -14)
+	track.BackgroundColor3 = COLORS.hpTrack
+	track.BorderSizePixel = 0
+	track.ClipsDescendants = true
+	track.Parent = box
+	addCorner(track, 4)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = COLORS.hpFill
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 1
+	fill.Parent = track
+	addCorner(fill, 4)
+
+	local hpText = Instance.new("TextLabel")
+	hpText.Size = UDim2.fromScale(1, 1)
+	hpText.BackgroundTransparency = 1
+	hpText.Font = Enum.Font.GothamBold
+	hpText.TextSize = 10
+	hpText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hpText.Text = "-- / --"
+	hpText.ZIndex = 2
+	hpText.Parent = track
+
+	local function refresh()
+		local enemyName = model:GetAttribute("Name")
+		if typeof(enemyName) == "string" and enemyName ~= "" then
+			nameLabel.Text = enemyName
+		end
+		local hp = model:GetAttribute("Health")
+		local maxHp = model:GetAttribute("MaxHealth")
+		if typeof(hp) == "number" and typeof(maxHp) == "number" then
+			local ratio = if maxHp > 0 then math.clamp(hp / maxHp, 0, 1) else 0
+			fill.Size = UDim2.fromScale(ratio, 1)
+			hpText.Text = string.format("%d / %d", hp, maxHp)
+		end
+	end
+
+	model:GetPropertyChangedSignal("PrimaryPart"):Connect(function()
+		if billboard.Parent then
+			billboard.Adornee = model.PrimaryPart or model
+		end
+	end)
+	model:GetAttributeChangedSignal("Name"):Connect(refresh)
+	model:GetAttributeChangedSignal("Health"):Connect(refresh)
+	model:GetAttributeChangedSignal("MaxHealth"):Connect(refresh)
+	refresh()
+end
+
 function LoadoutController.Start(remotes: Folder)
 	local snapshot = remotes:WaitForChild("ProfileSnapshot") :: RemoteEvent
 	local combatStateRemote = remotes:WaitForChild("CombatState") :: RemoteEvent
-	local requestEquip = remotes:WaitForChild("RequestEquip") :: RemoteFunction
 	local requestCast = remotes:WaitForChild("RequestCast") :: RemoteFunction
 	local requestDebugGrant = remotes:WaitForChild("RequestDebugGrant") :: RemoteFunction
 
@@ -109,12 +364,15 @@ function LoadoutController.Start(remotes: Folder)
 
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
-	panel.Size = UDim2.fromOffset(320, 0)
+	panel.Size = UDim2.fromOffset(268, 0)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.Position = UDim2.fromOffset(16, 16)
-	panel.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
-	panel.BorderSizePixel = 1
+	panel.Position = UDim2.fromOffset(12, 12)
+	panel.BackgroundColor3 = COLORS.panelBg
+	panel.BackgroundTransparency = 0.16
+	panel.BorderSizePixel = 0
 	panel.Parent = screenGui
+	addCorner(panel, 8)
+	addStroke(panel, COLORS.panelStroke, 1, 0.2)
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 8)
@@ -125,29 +383,142 @@ function LoadoutController.Start(remotes: Folder)
 
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, 4)
 	layout.Parent = panel
 
-	makeLabel(panel, "Towers Of Arcana (Test UI)", 24, 1)
-	local statusLabel = makeLabel(panel, "Status: waiting for profile...", 22, 2)
-	local dummyLabel = makeLabel(panel, "Dummy HP: --", 22, 3)
-	local combatLabel = makeLabel(panel, "Focus: -- | Shield: 0", 22, 4)
+	local titleLabel = makeLabel(panel, "Player HUD", 22, 1, COLORS.headerBg, COLORS.titleText)
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.TextSize = 12
 
-	makeLabel(panel, "Equipped Modules:", 22, 5)
-	local equippedList = makeSectionList(panel, 6)
+	local statsRow = Instance.new("Frame")
+	statsRow.Size = UDim2.new(1, 0, 0, 20)
+	statsRow.BackgroundTransparency = 1
+	statsRow.LayoutOrder = 2
+	statsRow.Parent = panel
 
-	makeLabel(panel, "Unlocked Modules:", 22, 7)
-	local unlockedList = makeSectionList(panel, 8)
+	local levelLabel = makeLabel(statsRow, "Lv --", 20, 1, COLORS.rowBg, COLORS.titleText)
+	levelLabel.Size = UDim2.new(0.42, -2, 1, 0)
+	levelLabel.Font = Enum.Font.GothamBold
 
-	makeLabel(panel, "Cast Test:", 22, 9)
-	local castList = makeSectionList(panel, 10)
+	local shieldLabel = makeLabel(statsRow, "Shield: Off", 20, 2, COLORS.rowBg, COLORS.textMuted)
+	shieldLabel.Size = UDim2.new(0.58, -2, 1, 0)
+	shieldLabel.Position = UDim2.new(0.42, 2, 0, 0)
+
+	local xpFill, xpLabel = makeBar(panel, "XP: --", 17, 3, COLORS.xpTrack, COLORS.xpFill)
+	local playerHpFill, playerHpLabel = makeBar(panel, "HP: --", 17, 4, COLORS.playerHpTrack, COLORS.playerHpFill)
+	local focusFill, focusLabel = makeBar(panel, "Focus: --", 17, 5, COLORS.focusTrack, COLORS.focusFill)
+	local dummyFill, dummyLabel = makeBar(panel, "Dummy HP: --", 16, 6, COLORS.hpTrack, COLORS.hpFill)
+	if dummyFill.Parent and dummyFill.Parent:IsA("GuiObject") then
+		dummyFill.Parent.Visible = false
+	end
+
+	makeSectionHeader(panel, "Active Spells", 7)
+	local spellsList = makeSectionList(panel, 8)
+
+	local navRow = Instance.new("Frame")
+	navRow.Size = UDim2.new(1, 0, 0, 24)
+	navRow.BackgroundTransparency = 1
+	navRow.LayoutOrder = 9
+	navRow.Parent = panel
+
+	local spellBuilderButton =
+		makeButton(navRow, "Spell Builder", UDim2.new(0.54, -2, 1, 0), 1, COLORS.equipBtn)
+	local masteryButton =
+		makeButton(navRow, "Mastery", UDim2.new(0.46, -2, 1, 0), 2, COLORS.debugBtn)
+	masteryButton.Position = UDim2.new(0.54, 2, 0, 0)
+
+	-- Compact floating notification area outside the main panel
+	local notificationArea = Instance.new("Frame")
+	notificationArea.Name = "NotificationArea"
+	notificationArea.Size = UDim2.fromOffset(260, 0)
+	notificationArea.AutomaticSize = Enum.AutomaticSize.Y
+	notificationArea.Position = UDim2.new(0.5, -130, 0, 12)
+	notificationArea.BackgroundTransparency = 1
+	notificationArea.Parent = screenGui
+
+	local notifyLayout = Instance.new("UIListLayout")
+	notifyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	notifyLayout.Padding = UDim.new(0, 3)
+	notifyLayout.Parent = notificationArea
+
+	local statusLabel = makeLabel(notificationArea, "Waiting for profile...", 20, 1, COLORS.panelBg, COLORS.textMuted)
+	statusLabel.BackgroundTransparency = 0.22
+	statusLabel.TextXAlignment = Enum.TextXAlignment.Center
+	statusLabel.Text = "Waiting for profile..."
+	addStroke(statusLabel, COLORS.panelStroke, 1, 0.35)
+
+	local progressionNoticeLabel =
+		makeLabel(notificationArea, "", 20, 2, COLORS.panelBg, COLORS.xpGainText)
+	progressionNoticeLabel.BackgroundTransparency = 0.22
+	progressionNoticeLabel.Font = Enum.Font.GothamBold
+	progressionNoticeLabel.TextXAlignment = Enum.TextXAlignment.Center
+	progressionNoticeLabel.Visible = false
+	addStroke(progressionNoticeLabel, COLORS.panelStroke, 1, 0.35)
 
 	local castButtons: { [string]: TextButton } = {}
 	local latestCombat: CombatSnapshot? = nil
 	local combatReceivedAt = 0
+	local statusSerial = 0
+	local noticeSerial = 0
 
-	local function setStatus(text: string)
-		statusLabel.Text = " Status: " .. text
+	local function setStatus(text: string, color: Color3?)
+		statusSerial += 1
+		local currentSerial = statusSerial
+		statusLabel.Text = text
+		statusLabel.TextColor3 = color or COLORS.textPrimary
+		statusLabel.Visible = true
+		task.delay(4, function()
+			if statusSerial == currentSerial and statusLabel.Parent then
+				statusLabel.TextColor3 = COLORS.textMuted
+			end
+		end)
+	end
+
+	local function showProgressionNotice(text: string, color: Color3)
+		noticeSerial += 1
+		local currentSerial = noticeSerial
+		progressionNoticeLabel.Text = text
+		progressionNoticeLabel.TextColor3 = color
+		progressionNoticeLabel.Visible = true
+		task.delay(4, function()
+			if noticeSerial == currentSerial and progressionNoticeLabel.Parent then
+				progressionNoticeLabel.Visible = false
+			end
+		end)
+	end
+
+	local function refreshProgression(profile: Profile, previous: Profile?)
+		levelLabel.Text = string.format("  Lv %d / %d", profile.level, Levels.cap)
+		if profile.level >= Levels.cap then
+			xpFill.Size = UDim2.fromScale(1, 1)
+			xpLabel.Text = string.format("  XP: %d (MAX)", profile.xp)
+		else
+			local xpPerLevel = Levels.xpPerLevel
+			local ratio = if xpPerLevel > 0 then math.clamp(profile.xp / xpPerLevel, 0, 1) else 0
+			xpFill.Size = UDim2.fromScale(ratio, 1)
+			xpLabel.Text = string.format("  XP: %d / %d", profile.xp, xpPerLevel)
+		end
+
+		if not previous then
+			return
+		end
+
+		local leveledUp = profile.level > previous.level
+		local xpPerLevel = Levels.xpPerLevel
+		local gainedXP = (profile.level - previous.level) * xpPerLevel + (profile.xp - previous.xp)
+
+		if leveledUp then
+			if gainedXP > 0 and (profile.level - previous.level == 1 or profile.xp ~= previous.xp) then
+				showProgressionNotice(
+					string.format("LEVEL UP! Level %d (+%d XP)", profile.level, gainedXP),
+					COLORS.levelUpText
+				)
+			else
+				showProgressionNotice(string.format("LEVEL UP! Reached Level %d", profile.level), COLORS.levelUpText)
+			end
+		elseif gainedXP > 0 then
+			showProgressionNotice(string.format("+%d XP", gainedXP), COLORS.xpGainText)
+		end
 	end
 
 	local function refreshCombatDisplay()
@@ -155,46 +526,100 @@ function LoadoutController.Start(remotes: Folder)
 		if not state then
 			return
 		end
-		local elapsed = math.max(0, os.clock() - combatReceivedAt)
-		local displayFocus = math.min(state.maxFocus, state.focus + elapsed * state.focusRegen)
-		local shieldRemaining = math.max(0, state.shieldRemaining - elapsed)
-		local displayShield = if shieldRemaining > 0 then state.shield else 0
-
-		if displayShield > 0 then
-			combatLabel.Text = string.format(
-				" Focus: %d / %d | Shield: %d (%.1fs)",
-				math.floor(displayFocus),
-				state.maxFocus,
-				displayShield,
-				shieldRemaining
-			)
+		local hpRatio = if state.maxHealth > 0 then math.clamp(state.health / state.maxHealth, 0, 1) else 0
+		playerHpFill.Size = UDim2.fromScale(hpRatio, 1)
+		playerHpFill.BackgroundColor3 = if hpRatio <= 0.35 then COLORS.hpFill else COLORS.playerHpFill
+		if state.health <= 0 then
+			playerHpLabel.Text = string.format("  HP: 0 / %d (Respawning...)", state.maxHealth)
 		else
-			combatLabel.Text = string.format(" Focus: %d / %d | Shield: 0", math.floor(displayFocus), state.maxFocus)
+			playerHpLabel.Text = string.format("  HP: %d / %d", math.floor(state.health), state.maxHealth)
 		end
 
-		for abilityId, button in castButtons do
-			local def = Modules[abilityId]
-			local label = if def then def.name else abilityId
-			local cost = if def then def.focusCost else 0
-			local baseCooldown = if def then def.cooldown else 0
-			local remaining = math.max(0, (state.cooldowns[abilityId] or 0) - elapsed)
+		local elapsed = math.max(0, os.clock() - combatReceivedAt)
+		local displayFocus = math.min(state.maxFocus, state.focus + elapsed * state.focusRegen)
+		local focusRatio = if state.maxFocus > 0 then math.clamp(displayFocus / state.maxFocus, 0, 1) else 0
+		focusFill.Size = UDim2.fromScale(focusRatio, 1)
+		focusLabel.Text = string.format("  Focus: %d / %d", math.floor(displayFocus), state.maxFocus)
+
+		local shieldRemaining = math.max(0, state.shieldRemaining - elapsed)
+		local displayShield = if shieldRemaining > 0 then state.shield else 0
+		if displayShield > 0 then
+			shieldLabel.BackgroundColor3 = COLORS.shieldActiveBg
+			shieldLabel.TextColor3 = COLORS.shieldActiveText
+			shieldLabel.Text = string.format("  Shield: %d (%.1fs)", displayShield, shieldRemaining)
+		else
+			shieldLabel.BackgroundColor3 = COLORS.rowBg
+			shieldLabel.TextColor3 = COLORS.textMuted
+			shieldLabel.Text = "  Shield: Off"
+		end
+
+		for _, slot in SPELL_CAST_SLOTS do
+			local button = castButtons[slot]
+			if not button then
+				continue
+			end
+			local profile = LoadoutController.Latest
+			local recipe = if profile and profile.spells
+				then (if slot == "defense" then profile.spells.defense else profile.spells.primary)
+				else nil
+
+			if slot == "defense" and profile and profile.level < 5 then
+				button.Text = "Defense Spell (Unlocks Lv 5)"
+				button.BackgroundColor3 = COLORS.equippedBtn
+				button.TextColor3 = COLORS.textMuted
+				button.Active = false
+				button.AutoButtonColor = false
+				continue
+			end
+
+			if not recipe then
+				button.Text = (if slot == "defense" then "Defense" else "Primary") .. ": Craft in Spell Builder"
+				button.BackgroundColor3 = COLORS.equippedBtn
+				button.TextColor3 = COLORS.textMuted
+				button.Active = false
+				button.AutoButtonColor = false
+				continue
+			end
+
+			button.Active = true
+			button.AutoButtonColor = true
+			button.TextColor3 = Color3.fromRGB(255, 255, 255)
+
+			local label = if slot == "defense" then "Defense Spell" else "Primary Spell"
+			local cost = 0
+			local baseCooldown = 0
+			local compiledRes = SpellCompiler.Compile(recipe, {
+				playerLevel = if profile then profile.level else 1,
+				mastery = if profile then profile.mastery else nil,
+			})
+			if compiledRes.ok and compiledRes.spell then
+				label = compiledRes.spell.displayName
+				cost = compiledRes.spell.focusCost
+				baseCooldown = compiledRes.spell.cooldown
+			end
+
+			local remaining = math.max(0, (state.cooldowns[slot] or 0) - elapsed)
 			if remaining > 0 then
-				button.Text = string.format("Cast %s (%dF, %.1fs)", label, cost, remaining)
+				button.Text = string.format("Cast %s (%dF | %.1fs)", label, cost, remaining)
+				button.BackgroundColor3 = COLORS.castCooldownBtn
 			else
-				button.Text = string.format("Cast %s (%dF, %.1fs CD)", label, cost, baseCooldown)
+				button.Text = string.format("Cast %s (%dF | %.1fs)", label, cost, baseCooldown)
+				button.BackgroundColor3 = COLORS.castBtn
 			end
 		end
 	end
 
-	local function bindDummy(instance: Instance)
-		if not instance:IsA("Model") or instance.Name ~= "TrainingDummy" then
-			return
+	local function bindDummy(instance: Model)
+		if dummyFill.Parent and dummyFill.Parent:IsA("GuiObject") then
+			dummyFill.Parent.Visible = true
 		end
 		local function refreshDummy()
 			local hp = instance:GetAttribute("Health")
 			local maxHp = instance:GetAttribute("MaxHealth")
 			if typeof(hp) == "number" and typeof(maxHp) == "number" then
-				dummyLabel.Text = string.format(" Dummy HP: %d / %d", hp, maxHp)
+				local ratio = if maxHp > 0 then math.clamp(hp / maxHp, 0, 1) else 0
+				dummyFill.Size = UDim2.fromScale(ratio, 1)
+				dummyLabel.Text = string.format("  Dummy HP: %d / %d", hp, maxHp)
 			end
 		end
 		refreshDummy()
@@ -202,74 +627,154 @@ function LoadoutController.Start(remotes: Folder)
 		instance:GetAttributeChangedSignal("MaxHealth"):Connect(refreshDummy)
 	end
 
-	local existingDummy = Workspace:FindFirstChild("TrainingDummy")
-	if existingDummy then
-		bindDummy(existingDummy)
-	end
-	Workspace.ChildAdded:Connect(bindDummy)
-
-	local function invokeEquip(slot: string, moduleId: string?)
-		task.spawn(function()
-			local ok, result = pcall(function(): ActionResult
-				return requestEquip:InvokeServer(slot, moduleId)
+	local function inspectWorldChild(instance: Instance)
+		if not instance:IsA("Model") then
+			return
+		end
+		if instance.Name == "TrainingDummy" then
+			bindDummy(instance)
+		elseif instance:GetAttribute("IsBoss") == true then
+			return
+		elseif instance:GetAttribute("EnemyId") ~= nil or instance.Name == "EmberWisp" then
+			attachEnemyBillboard(instance)
+		else
+			instance:GetAttributeChangedSignal("EnemyId"):Connect(function()
+				if instance:GetAttribute("EnemyId") ~= nil and instance:GetAttribute("IsBoss") ~= true then
+					attachEnemyBillboard(instance)
+				end
 			end)
-			if not ok then
-				setStatus("equip call failed")
-				return
-			end
-			if result.ok then
-				setStatus(if moduleId then ("equipped " .. moduleId .. " -> " .. slot) else ("cleared " .. slot))
-			else
-				setStatus("equip error: " .. tostring(result.error))
-			end
-		end)
+		end
 	end
 
-	for index, abilityId in TEST_CAST_ABILITIES do
-		local def = Modules[abilityId]
-		local label = if def then def.name else abilityId
-		local cost = if def then def.focusCost else 0
-		local cooldown = if def then def.cooldown else 0
+	for _, child in Workspace:GetChildren() do
+		inspectWorldChild(child)
+	end
+	Workspace.ChildAdded:Connect(inspectWorldChild)
+
+	local recipeSummaryLabels: { [string]: TextLabel } = {}
+
+	for index, slot in SPELL_CAST_SLOTS do
+		local slotFrame = Instance.new("Frame")
+		slotFrame.Size = UDim2.new(1, 0, 0, 0)
+		slotFrame.AutomaticSize = Enum.AutomaticSize.Y
+		slotFrame.BackgroundTransparency = 1
+		slotFrame.LayoutOrder = index
+		slotFrame.Parent = spellsList
+
+		local slotLayout = Instance.new("UIListLayout")
+		slotLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		slotLayout.Padding = UDim.new(0, 2)
+		slotLayout.Parent = slotFrame
+
+		local defaultTitle = if slot == "defense" then "Defense Spell" else "Primary Spell"
+		local summaryLabel = makeLabel(slotFrame, defaultTitle, 17, 1, COLORS.rowBg, COLORS.textMuted)
+		summaryLabel.TextSize = 10
+		recipeSummaryLabels[slot] = summaryLabel
+
 		local button = makeButton(
-			castList,
-			string.format("Cast %s (%dF, %.1fs CD)", label, cost, cooldown),
-			UDim2.new(1, 0, 0, 28),
-			index
+			slotFrame,
+			"Cast " .. defaultTitle,
+			UDim2.new(1, 0, 0, 22),
+			2,
+			COLORS.castBtn
 		)
-		castButtons[abilityId] = button
+		castButtons[slot] = button
 		button.MouseButton1Click:Connect(function()
 			task.spawn(function()
 				local ok, result = pcall(function(): ActionResult
-					return requestCast:InvokeServer(abilityId)
+					return requestCast:InvokeServer(slot)
 				end)
 				if not ok then
-					setStatus("cast call failed")
+					setStatus("Cast failed", Color3.fromRGB(240, 120, 120))
 					return
 				end
 				if result.ok then
-					setStatus("cast " .. abilityId .. " ok")
+					setStatus("Cast ok", Color3.fromRGB(145, 225, 165))
 				else
-					setStatus("cast error: " .. tostring(result.error))
+					setStatus("Cast error: " .. tostring(result.error), Color3.fromRGB(240, 150, 120))
 				end
 			end)
 		end)
 	end
 
+	local function updateSpellBuilderButton(open: boolean)
+		spellBuilderButton.Text = if open then "Close Builder" else "Spell Builder"
+		spellBuilderButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.equipBtn
+		if open and MasteryController.IsOpen() then
+			MasteryController.SetOpen(false)
+		end
+	end
+
+	local function updateMasteryButton(open: boolean)
+		masteryButton.Text = if open then "Close Mastery" else "Mastery"
+		masteryButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.debugBtn
+		if open and SpellBuilderController.IsOpen() then
+			SpellBuilderController.SetOpen(false)
+		end
+	end
+
+	spellBuilderButton.MouseButton1Click:Connect(function()
+		SpellBuilderController.Toggle()
+	end)
+	masteryButton.MouseButton1Click:Connect(function()
+		MasteryController.Toggle()
+	end)
+	SpellBuilderController.OnVisibilityChanged(updateSpellBuilderButton)
+	MasteryController.OnVisibilityChanged(updateMasteryButton)
+	updateSpellBuilderButton(SpellBuilderController.IsOpen())
+	updateMasteryButton(MasteryController.IsOpen())
+
 	if RunService:IsStudio() then
-		local debugButton = makeButton(panel, "Studio: Unlock Test Modules (Lv 5)", UDim2.new(1, 0, 0, 28), 11)
+		local debugExpanded = false
+		local debugToggleButton =
+			makeButton(panel, "Debug Tools  [+]", UDim2.new(1, 0, 0, 20), 10, COLORS.headerBg)
+		debugToggleButton.TextColor3 = COLORS.sectionText
+		debugToggleButton.TextXAlignment = Enum.TextXAlignment.Left
+		debugToggleButton.Text = "  Debug Tools  [+]"
+
+		local debugBody = makeSectionList(panel, 11)
+		debugBody.Visible = false
+
+		debugToggleButton.MouseButton1Click:Connect(function()
+			debugExpanded = not debugExpanded
+			debugBody.Visible = debugExpanded
+			debugToggleButton.Text = if debugExpanded then "  Debug Tools  [-]" else "  Debug Tools  [+]"
+		end)
+
+		local debugCastButton =
+			makeButton(debugBody, "Debug: Arcane Delete (99999)", UDim2.new(1, 0, 0, 22), 1, COLORS.castBtn)
+		debugCastButton.MouseButton1Click:Connect(function()
+			task.spawn(function()
+				local ok, result = pcall(function(): ActionResult
+					return requestCast:InvokeServer("arcane_delete")
+				end)
+				if not ok then
+					setStatus("Arcane Delete call failed", Color3.fromRGB(240, 120, 120))
+					return
+				end
+				if result.ok then
+					setStatus("Arcane Delete cast ok", Color3.fromRGB(255, 214, 92))
+				else
+					setStatus("Arcane Delete error: " .. tostring(result.error), Color3.fromRGB(240, 150, 120))
+				end
+			end)
+		end)
+
+		local debugButton =
+			makeButton(debugBody, "Unlock Test Modules (Lv 12)", UDim2.new(1, 0, 0, 22), 2, COLORS.debugBtn)
 		debugButton.MouseButton1Click:Connect(function()
 			task.spawn(function()
 				local ok, result = pcall(function(): ActionResult
 					return requestDebugGrant:InvokeServer()
 				end)
 				if not ok then
-					setStatus("debug grant call failed")
+					setStatus("Debug grant failed", Color3.fromRGB(240, 120, 120))
 					return
 				end
 				if result.ok then
-					setStatus("unlocked ash_lance + kiln_ward (Lv 5+)")
+					setStatus("Unlocked All Test Components (Lv 12)", Color3.fromRGB(195, 160, 255))
 				else
-					setStatus("debug grant error: " .. tostring(result.error))
+					setStatus("Debug grant error: " .. tostring(result.error), Color3.fromRGB(240, 150, 120))
 				end
 			end)
 		end)
@@ -289,90 +794,43 @@ function LoadoutController.Start(remotes: Folder)
 	end)
 
 	local function rebuild(profile: Profile)
-		clearRows(equippedList)
-		clearRows(unlockedList)
-
-		for index, slotSpec in Levels.slots do
-			local slot = slotSpec.slot
-			local equippedId = getLoadoutSlot(profile.loadout, slot)
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 24)
-			row.BackgroundTransparency = 1
-			row.LayoutOrder = index
-			row.Parent = equippedList
-
-			local display = "[empty]"
-			if equippedId then
-				local def = Modules[equippedId]
-				display = if def then (def.name .. " (" .. equippedId .. ")") else equippedId
+		for _, slot in SPELL_CAST_SLOTS do
+			local summaryLabel = recipeSummaryLabels[slot]
+			if not summaryLabel then
+				continue
 			end
+			local titlePrefix = if slot == "defense" then "Defense: " else "Primary: "
+			local recipe = if profile.spells
+				then (if slot == "defense" then profile.spells.defense else profile.spells.primary)
+				else nil
 
-			local textLabel = makeLabel(row, slot .. ": " .. display, 24, 1)
-			if equippedId then
-				textLabel.Size = UDim2.new(1, -68, 1, 0)
-				local unequipButton = makeButton(row, "Unequip", UDim2.fromOffset(64, 24), 2)
-				unequipButton.Position = UDim2.new(1, -64, 0, 0)
-				unequipButton.MouseButton1Click:Connect(function()
-					invokeEquip(slot, nil)
-				end)
+			if slot == "defense" and profile.level < 5 then
+				summaryLabel.Text = "  " .. titlePrefix .. "Locked (Lv 5)"
+				summaryLabel.TextColor3 = COLORS.textMuted
+			elseif recipe then
+				summaryLabel.Text = "  " .. titlePrefix .. formatRecipeParts(recipe)
+				summaryLabel.TextColor3 = COLORS.titleText
+			else
+				summaryLabel.Text = "  " .. titlePrefix .. "Craft in Spell Builder"
+				summaryLabel.TextColor3 = COLORS.textMuted
 			end
 		end
-
-		local unlockedIds: { string } = {}
-		for moduleId, unlocked in profile.unlockedModules do
-			if unlocked then
-				table.insert(unlockedIds, moduleId)
-			end
-		end
-		table.sort(unlockedIds)
-
-		if #unlockedIds == 0 then
-			makeLabel(unlockedList, "(none)", 24, 1)
-			return
-		end
-
-		for index, moduleId in unlockedIds do
-			local def = Modules[moduleId]
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 24)
-			row.BackgroundTransparency = 1
-			row.LayoutOrder = index
-			row.Parent = unlockedList
-
-			local labelText = if def then (def.name .. " [" .. def.slot .. "]") else moduleId
-			local label = makeLabel(row, labelText, 24, 1)
-
-			if def then
-				local targetSlot = def.slot
-				local alreadyEquipped = getLoadoutSlot(profile.loadout, targetSlot) == moduleId
-				label.Size = UDim2.new(1, -76, 1, 0)
-				local equipButton = makeButton(
-					row,
-					if alreadyEquipped then "Equipped" else "Equip",
-					UDim2.fromOffset(72, 24),
-					2
-				)
-				equipButton.Position = UDim2.new(1, -72, 0, 0)
-				equipButton.Active = not alreadyEquipped
-				if not alreadyEquipped then
-					equipButton.MouseButton1Click:Connect(function()
-						invokeEquip(targetSlot, moduleId)
-					end)
-				end
-			end
-		end
+		refreshCombatDisplay()
 	end
 
 	snapshot.OnClientEvent:Connect(function(profile: Profile)
-		local isFirstSnapshot = LoadoutController.Latest == nil
+		local previous = LoadoutController.Latest
+		local isFirstSnapshot = previous == nil
 		LoadoutController.Latest = profile
 		if isFirstSnapshot then
-			setStatus("profile ready (Lv " .. tostring(profile.level) .. ")")
+			setStatus("Profile ready (Lv " .. tostring(profile.level) .. ")", COLORS.textPrimary)
 		end
+		refreshProgression(profile, previous)
 		rebuild(profile)
 	end)
 
 	if LoadoutController.Latest then
+		refreshProgression(LoadoutController.Latest, nil)
 		rebuild(LoadoutController.Latest)
 	end
 end

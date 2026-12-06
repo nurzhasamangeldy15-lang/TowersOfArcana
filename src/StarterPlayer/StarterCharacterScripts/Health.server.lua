@@ -1,0 +1,3 @@
+--!strict
+-- Overrides Roblox's default character Health script.
+-- CombatService is the sole server authority for player health and regeneration.

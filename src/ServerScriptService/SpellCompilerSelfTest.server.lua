@@ -1,0 +1,467 @@
+--!strict
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+if not RunService:IsStudio() then
+	return
+end
+
+local Modules = require(ReplicatedStorage.Shared.Config.Modules)
+local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+local passed = 0
+local failed = 0
+
+local function check(name: string, condition: boolean, detail: string?)
+	if condition then
+		passed += 1
+	else
+		failed += 1
+		warn("[SpellCompilerSelfTest] FAIL:", name, detail or "")
+	end
+end
+
+-- 1. Projectile + Ember = Cinder Spark
+do
+	local res = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = {},
+	})
+	local s = res.spell
+	check("cinder_spark_ok", res.ok and s ~= nil)
+	if s then
+		check("cinder_spark_name", s.displayName == "Cinder Spark", s.displayName)
+		check(
+			"cinder_spark_stats",
+			s.damage == 14 and s.focusCost == 0 and s.cooldown == 0.5 and s.range == 45 and s.projectileSpeed == 135
+		)
+		check("cinder_spark_targeting", s.targeting == "single" and s.targetCount == 1 and s.aoeRadius == 0)
+	end
+end
+
+-- 2. Projectile + Ember + Explosion = Fire Burst
+do
+	local res = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_explosion" },
+	})
+	local s = res.spell
+	check("fire_burst_ok", res.ok and s ~= nil)
+	if s then
+		check("fire_burst_name", s.displayName == "Fire Burst", s.displayName)
+		check("fire_burst_targeting", s.targeting == "area" and s.aoeRadius == 18)
+		check("fire_burst_stats", s.damage == 31 and s.focusCost == 20 and s.cooldown == 2.0)
+	end
+end
+
+-- 3. Projectile + Ember + Split = Ember Volley
+do
+	local res = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_split" },
+	})
+	local s = res.spell
+	check("ember_volley_ok", res.ok and s ~= nil)
+	if s then
+		check("ember_volley_name", s.displayName == "Ember Volley", s.displayName)
+		check("ember_volley_targeting", s.targeting == "multi" and s.targetCount == 3)
+		check("ember_volley_stats", s.damage == 12 and s.focusCost == 15 and s.cooldown == 1.0)
+	end
+end
+
+-- 4. Order-independent multi-augment compilation
+do
+	local a = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_split", "mod_explosion" },
+	})
+	local b = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_explosion", "mod_split" },
+	})
+	check(
+		"multi_augment_order_invariant",
+		a.ok
+			and b.ok
+			and a.spell ~= nil
+			and b.spell ~= nil
+			and a.spell.recipeKey == b.spell.recipeKey
+			and a.spell.displayName == "Meteor Volley"
+			and a.spell.targeting == "multi_area"
+	)
+end
+
+-- 5. Ward + Ember = Kiln Ward
+do
+	local res = SpellCompiler.Compile({
+		delivery = "mod_ward",
+		element = "elem_ember",
+		augments = {},
+	})
+	local s = res.spell
+	check("ward_ok", res.ok and s ~= nil)
+	if s then
+		check("ward_name", s.displayName == "Kiln Ward", s.displayName)
+		check("ward_stats", s.targeting == "self" and s.shield == 50 and s.duration == 6 and s.focusCost == 25)
+	end
+end
+
+-- 5b. Expanded components: mod_beam, elem_wind, mod_chain (Balance Pass V1)
+do
+	local emberBeam = SpellCompiler.Compile({
+		delivery = "mod_beam",
+		element = "elem_ember",
+		augments = {},
+	}, { playerLevel = 1 })
+	check("ember_beam_ok", emberBeam.ok and emberBeam.spell ~= nil)
+	if emberBeam.spell then
+		check("ember_beam_name", emberBeam.spell.displayName == "Ember Beam", emberBeam.spell.displayName)
+		check(
+			"ember_beam_stats",
+			emberBeam.spell.targeting == "line"
+				and emberBeam.spell.deliveryMode == "line"
+				and emberBeam.spell.damage == 48
+				and emberBeam.spell.focusCost == 22
+				and emberBeam.spell.cooldown == 1.2
+				and emberBeam.spell.range == 55
+		)
+	end
+
+	local galeShot = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_wind",
+		augments = {},
+	}, { playerLevel = 12 })
+	check("gale_shot_ok", galeShot.ok and galeShot.spell ~= nil)
+	if galeShot.spell then
+		check("gale_shot_name", galeShot.spell.displayName == "Gale Shot", galeShot.spell.displayName)
+		check(
+			"gale_shot_stats",
+			galeShot.spell.targeting == "single"
+				and galeShot.spell.element == "gale"
+				and galeShot.spell.damage == 10
+				and galeShot.spell.cooldown == 0.4
+				and galeShot.spell.range == 60
+				and galeShot.spell.projectileSpeed == 196
+		)
+	end
+
+	local galeLockedLow = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_wind",
+		augments = {},
+	}, { playerLevel = 5 })
+	check("gale_locked_before_lv12", not galeLockedLow.ok and galeLockedLow.error == "locked_element")
+
+	local stormArc = SpellCompiler.Compile({
+		delivery = "mod_beam",
+		element = "elem_wind",
+		augments = { "mod_chain" },
+	}, { playerLevel = 12 })
+	check("storm_arc_ok", stormArc.ok and stormArc.spell ~= nil)
+	if stormArc.spell then
+		check("storm_arc_name", stormArc.spell.displayName == "Storm Arc", stormArc.spell.displayName)
+		check(
+			"storm_arc_stats",
+			stormArc.spell.targeting == "line_chain"
+				and stormArc.spell.deliveryMode == "line"
+				and stormArc.spell.chainCount == 3
+				and stormArc.spell.chainRange == 32
+				and stormArc.spell.range == 75
+				and stormArc.spell.damage == 39
+				and stormArc.spell.focusCost == 35
+				and stormArc.spell.cooldown == 1.44
+				and stormArc.spell.chainFalloff ~= nil
+				and stormArc.spell.chainFalloff[1] == 1.0
+				and stormArc.spell.chainFalloff[2] == 0.7
+				and stormArc.spell.chainFalloff[3] == 0.5
+				and stormArc.spell.chainFalloff[4] == 0.3
+		)
+	end
+
+	local zephyrWard = SpellCompiler.Compile({
+		delivery = "mod_ward",
+		element = "elem_wind",
+		augments = {},
+	}, { playerLevel = 12 })
+	check("zephyr_ward_ok", zephyrWard.ok and zephyrWard.spell ~= nil)
+	if zephyrWard.spell then
+		check("zephyr_ward_name", zephyrWard.spell.displayName == "Zephyr Ward", zephyrWard.spell.displayName)
+		check("zephyr_ward_stats", zephyrWard.spell.targeting == "self" and zephyrWard.spell.cooldown == 9.6 and zephyrWard.spell.shield == 50)
+	end
+
+	local badWardChain = SpellCompiler.Compile({
+		delivery = "mod_ward",
+		element = "elem_wind",
+		augments = { "mod_chain" },
+	}, { playerLevel = 12 })
+	check("reject_ward_chain", not badWardChain.ok and badWardChain.error == "incompatible_component")
+end
+
+-- 6. Validation guards
+do
+	local badWardAug = SpellCompiler.Compile({
+		delivery = "mod_ward",
+		element = "elem_ember",
+		augments = { "mod_explosion" },
+	})
+	check("reject_ward_augment", not badWardAug.ok and badWardAug.error == "incompatible_component")
+
+	local dupAug = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_explosion", "mod_explosion" },
+	})
+	check("reject_duplicate_augment", not dupAug.ok and dupAug.error == "duplicate_augment")
+
+	local wrongRole = SpellCompiler.Compile({
+		delivery = "elem_ember",
+		element = "elem_ember",
+		augments = {},
+	})
+	check("reject_wrong_role", not wrongRole.ok and wrongRole.error == "invalid_delivery")
+
+	local overCap = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_explosion", "mod_split" },
+	}, { playerLevel = 1 })
+	check("reject_augment_over_level_cap", not overCap.ok and overCap.error == "too_many_augments")
+end
+
+-- 7. Legacy modules preserved
+check(
+	"legacy_modules_preserved",
+	Modules.cinder_spark ~= nil and Modules.ash_lance ~= nil and Modules.kiln_ward ~= nil
+)
+
+-- 8. Profile v2 -> v4 SpellRecipe + Mastery migration preserves progression & unlocks
+do
+	local defaultProfile = PlayerDataService.CreateDefaultProfile()
+	check(
+		"default_profile_has_spells_and_mastery",
+		defaultProfile.schemaVersion == 4
+			and typeof(defaultProfile.spells) == "table"
+			and typeof(defaultProfile.mastery) == "table"
+			and defaultProfile.mastery.projectile ~= nil
+			and defaultProfile.mastery.wind ~= nil
+	)
+
+	local legacyV2 = PlayerDataService.CreateDefaultProfile()
+	legacyV2.schemaVersion = 2
+	legacyV2.level = 5
+	legacyV2.xp = 45
+	legacyV2.arcana = 240
+	legacyV2.shards.ember = 18
+	legacyV2.towers = { cinder_ascent = { bestFloor = 4, clears = { cinder_4 = 1 }, pity = 0 } }
+	legacyV2.unlockedModules = {
+		cinder_spark = true,
+		ash_lance = true,
+		kiln_ward = true,
+	}
+	legacyV2.loadout = {
+		core = "cinder_spark",
+		offense = "ash_lance",
+		defense = "kiln_ward",
+	}
+	legacyV2.spells = nil :: any
+	legacyV2.mastery = nil :: any
+
+	local migrated = PlayerDataService.ReconcileProfile(legacyV2)
+	check("v2_migrated_not_nil", migrated ~= nil)
+	if migrated then
+		check("v2_preserves_progression", migrated.level == 5 and migrated.xp == 45 and migrated.arcana == 240)
+		check("v2_preserves_legacy_unlocks", migrated.unlockedModules.cinder_spark and migrated.unlockedModules.ash_lance and migrated.unlockedModules.kiln_ward)
+		check(
+			"v2_grants_mapped_components",
+			migrated.unlockedModules.mod_projectile
+				and migrated.unlockedModules.elem_ember
+				and migrated.unlockedModules.mod_explosion
+				and migrated.unlockedModules.mod_ward
+		)
+		check("v2_preserves_loadout", migrated.loadout.core == "cinder_spark" and migrated.loadout.offense == "ash_lance" and migrated.loadout.defense == "kiln_ward")
+		check(
+			"v2_migrates_primary_recipe",
+			migrated.spells.primary ~= nil
+				and migrated.spells.primary.delivery == "mod_projectile"
+				and migrated.spells.primary.element == "elem_ember"
+				and migrated.spells.primary.augments ~= nil
+				and migrated.spells.primary.augments[1] == "mod_explosion"
+		)
+		check(
+			"v2_migrates_defense_recipe",
+			migrated.spells.defense ~= nil
+				and migrated.spells.defense.delivery == "mod_ward"
+				and migrated.spells.defense.element == "elem_ember"
+		)
+		check(
+			"v2_initializes_mastery_book",
+			migrated.mastery ~= nil
+				and migrated.mastery.projectile.rank == 0
+				and migrated.mastery.beam.rank == 0
+				and migrated.mastery.ward.rank == 0
+				and migrated.mastery.ember.rank == 0
+				and migrated.mastery.wind.rank == 0
+		)
+	end
+end
+
+-- 9. Mastery rank bonuses integrate cleanly into SpellCompiler
+do
+	local masteryBook = Mastery.CreateDefaultBook()
+	masteryBook.projectile = { xp = 1500, rank = 3 }
+	masteryBook.ember = { xp = 1500, rank = 3 }
+	masteryBook.ward = { xp = 500, rank = 2 }
+	masteryBook.wind = { xp = 1500, rank = 3 }
+
+	local emberProj = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = {},
+	}, { playerLevel = 12, mastery = masteryBook })
+	check("mastery_proj_ember_ok", emberProj.ok and emberProj.spell ~= nil)
+	if emberProj.spell then
+		check(
+			"mastery_proj_ember_bonuses",
+			emberProj.spell.damage == 21 and emberProj.spell.range == 55 and emberProj.spell.focusCost == 0
+		)
+	end
+
+	local rankWard = SpellCompiler.Compile({
+		delivery = "mod_ward",
+		element = "elem_ember",
+		augments = {},
+	}, { playerLevel = 12, mastery = masteryBook })
+	check("mastery_ward_ok", rankWard.ok and rankWard.spell ~= nil)
+	if rankWard.spell then
+		check(
+			"mastery_ward_bonuses",
+			rankWard.spell.shield == 66 and rankWard.spell.duration == 8 and rankWard.spell.wardRadius == 9
+		)
+	end
+
+	local windArc = SpellCompiler.Compile({
+		delivery = "mod_beam",
+		element = "elem_wind",
+		augments = { "mod_chain" },
+	}, { playerLevel = 12, mastery = masteryBook })
+	check("mastery_wind_arc_ok", windArc.ok and windArc.spell ~= nil)
+	if windArc.spell then
+		check("mastery_wind_bonuses", windArc.spell.range == 90 and windArc.spell.chainRange == 42)
+	end
+end
+
+-- 10. Stone Element (elem_stone) compilation & named recipes
+do
+	local lockedStone = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+		augments = {},
+	}, { playerLevel = 7 })
+	check("stone_locked_before_lv8", not lockedStone.ok and lockedStone.error == "locked_element")
+
+	local boulderShot = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+		augments = {},
+	}, { playerLevel = 8 })
+	check("boulder_shot_ok", boulderShot.ok and boulderShot.spell ~= nil)
+	if boulderShot.spell then
+		check("boulder_shot_name", boulderShot.spell.displayName == "Boulder Shot", boulderShot.spell.displayName)
+		check(
+			"boulder_shot_stats",
+			boulderShot.spell.element == "stone"
+				and boulderShot.spell.damage == 17
+				and boulderShot.spell.focusCost == 6
+				and boulderShot.spell.cooldown == 0.63
+				and boulderShot.spell.range == 35
+				and boulderShot.spell.projectileSpeed == 88
+		)
+	end
+
+	local seismicRay = SpellCompiler.Compile({
+		delivery = "mod_beam",
+		element = "elem_stone",
+		augments = {},
+	}, { playerLevel = 8 })
+	check("seismic_ray_ok", seismicRay.ok and seismicRay.spell ~= nil)
+	if seismicRay.spell then
+		check("seismic_ray_name", seismicRay.spell.displayName == "Seismic Ray", seismicRay.spell.displayName)
+		check(
+			"seismic_ray_stats",
+			seismicRay.spell.damage == 58
+				and seismicRay.spell.focusCost == 28
+				and seismicRay.spell.cooldown == 1.5
+				and seismicRay.spell.range == 45
+		)
+	end
+
+	local bastionWard = SpellCompiler.Compile({
+		delivery = "mod_ward",
+		element = "elem_stone",
+		augments = {},
+	}, { playerLevel = 8 })
+	check("bastion_ward_ok", bastionWard.ok and bastionWard.spell ~= nil)
+	if bastionWard.spell then
+		check("bastion_ward_name", bastionWard.spell.displayName == "Bastion Ward", bastionWard.spell.displayName)
+		check(
+			"bastion_ward_stats",
+			bastionWard.spell.shield == 70
+				and bastionWard.spell.duration == 8
+				and bastionWard.spell.focusCost == 31
+				and bastionWard.spell.cooldown == 15.0
+		)
+	end
+
+	local shatterVolley = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+		augments = { "mod_split" },
+	}, { playerLevel = 8 })
+	check("shatter_volley_ok", shatterVolley.ok and shatterVolley.spell ~= nil)
+	if shatterVolley.spell then
+		check("shatter_volley_name", shatterVolley.spell.displayName == "Shatter Volley", shatterVolley.spell.displayName)
+		check(
+			"shatter_volley_stats",
+			shatterVolley.spell.damage == 14 and shatterVolley.spell.targetCount == 3 and shatterVolley.spell.focusCost == 21
+		)
+	end
+
+	local tremorArc = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+		augments = { "mod_chain" },
+	}, { playerLevel = 8 })
+	check("tremor_arc_ok", tremorArc.ok and tremorArc.spell ~= nil)
+	if tremorArc.spell then
+		check("tremor_arc_name", tremorArc.spell.displayName == "Tremor Arc", tremorArc.spell.displayName)
+		check(
+			"tremor_arc_stats",
+			tremorArc.spell.damage == 26 and tremorArc.spell.chainCount == 3 and tremorArc.spell.chainRange == 16
+		)
+	end
+
+	local quakeBurst = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+		augments = { "mod_explosion" },
+	}, { playerLevel = 8 })
+	check("quake_burst_ok", quakeBurst.ok and quakeBurst.spell ~= nil)
+	if quakeBurst.spell then
+		check("quake_burst_name", quakeBurst.spell.displayName == "Quake Burst", quakeBurst.spell.displayName)
+		check(
+			"quake_burst_stats",
+			quakeBurst.spell.damage == 38 and quakeBurst.spell.aoeRadius == 18 and quakeBurst.spell.cooldown == 2.5
+		)
+	end
+end
+
+print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

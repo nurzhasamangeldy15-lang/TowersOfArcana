@@ -11,6 +11,23 @@ export type ElementId = "ember" | "tide" | "stone" | "gale" | "arcane"
 export type SlotId = "core" | "offense" | "defense" | "utility" | "signature"
 export type Rarity = "common" | "rare" | "epic" | "legendary"
 export type EffectKind = "projectile" | "line" | "heal" | "shield" | "burn" | "impulse"
+export type ComponentKind = "delivery" | "element" | "augment"
+export type SpellDeliveryMode = "self" | "single" | "line"
+export type SpellTargeting =
+	"self"
+	| "single"
+	| "multi"
+	| "area"
+	| "multi_area"
+	| "line"
+	| "chain"
+	| "line_multi"
+	| "line_area"
+	| "line_chain"
+	| "chain_area"
+	| "multi_chain"
+	| "line_multi_area"
+	| "custom"
 export type QuestKind = "main" | "side" | "daily" | "bounty"
 export type QuestState = "active" | "completed" | "turnedIn"
 export type ObjectiveKind = "talk" | "defeat" | "floor" | "equip" | "shard" | "trade" | "boss_damage"
@@ -28,9 +45,17 @@ export type ErrorCode =
 	| "on_cooldown"
 	| "no_focus"
 	| "no_target"
+	| "in_run"
+	| "not_in_run"
+	| "locked_floor"
 	| "bound"
 	| "too_far"
+	| "safe_zone"
+	| "invalid_recipe"
 	| "not_leader"
+	| "not_enough_xp"
+	| "not_enough_shards"
+	| "max_rank"
 
 export type GrantReason =
 	"floor_clear"
@@ -39,6 +64,7 @@ export type GrantReason =
 	| "achievement_claim"
 	| "trade_commit"
 	| "vendor_sell"
+	| "enemy_defeat"
 	| "starter"
 	| "debug"
 
@@ -81,6 +107,34 @@ export type AchievementRecord = {
 	claimed: boolean,
 }
 
+export type SpellRecipe = {
+	delivery: string,
+	element: string,
+	augments: { string }?,
+}
+
+export type SpellSlotId = "primary" | "defense"
+
+export type SpellBook = {
+	primary: SpellRecipe?,
+	defense: SpellRecipe?,
+}
+
+export type MasteryCategoryId = "projectile" | "beam" | "ward" | "ember" | "wind"
+
+export type MasteryRecord = {
+	xp: number,
+	rank: number,
+}
+
+export type MasteryBook = { [MasteryCategoryId]: MasteryRecord }
+
+export type ModulesBook = {
+	deliveries: { [string]: boolean },
+	elements: { [string]: boolean },
+	augments: { [string]: boolean },
+}
+
 export type Profile = {
 	schemaVersion: number,
 	level: number,
@@ -89,7 +143,10 @@ export type Profile = {
 	shards: { [string]: number },
 	inventory: { Item },
 	unlockedModules: { [string]: boolean }, -- moduleId -> true; permanent, non-tradable unlocks
+	modules: ModulesBook,
 	loadout: Loadout,
+	spells: SpellBook,
+	mastery: MasteryBook,
 	towers: { [string]: TowerRecord },
 	quests: { [string]: QuestRecord },
 	dailies: {
@@ -115,12 +172,101 @@ export type EffectDef = {
 }
 
 export type CombatSnapshot = {
+	health: number,
+	maxHealth: number,
 	focus: number,
 	maxFocus: number,
 	focusRegen: number,
 	shield: number,
 	shieldRemaining: number,
 	cooldowns: { [string]: number },
+}
+
+export type SpellComponentSpec = {
+	kind: ComponentKind,
+	targeting: SpellTargeting?,
+	deliveryMode: SpellDeliveryMode?,
+	allowsAugments: boolean?,
+	requiresTargetedDelivery: boolean?,
+	baseDamage: number?,
+	damageBonus: number?,
+	damageMultiplier: number?,
+	baseShield: number?,
+	shieldBonus: number?,
+	duration: number?,
+	durationBonus: number?,
+	focusCostDelta: number?,
+	cooldownDelta: number?,
+	cooldownMultiplier: number?,
+	extraTargets: number?,
+	chainCount: number?,
+	chainRange: number?,
+	aoeRadiusBonus: number?,
+	lineWidth: number?,
+	rangeBonus: number?,
+	beamRangeBonus: number?,
+	chainRangeBonus: number?,
+	projectileSpeedMultiplier: number?,
+	chainFalloff: { number }?,
+}
+
+export type CompiledSpell = {
+	recipeKey: string,
+	displayName: string,
+	delivery: string,
+	deliveryMode: SpellDeliveryMode,
+	element: ElementId,
+	elementModule: string,
+	augments: { string },
+	targeting: SpellTargeting,
+	focusCost: number,
+	cooldown: number,
+	damage: number,
+	range: number,
+	projectileSpeed: number,
+	lineWidth: number,
+	targetCount: number,
+	chainCount: number,
+	chainRange: number,
+	chainFalloff: { number }?,
+	aoeRadius: number,
+	shield: number?,
+	duration: number?,
+	wardRadius: number?,
+}
+
+export type SpellCompileResult = {
+	ok: boolean,
+	spell: CompiledSpell?,
+	error: string?,
+}
+
+export type SpellVfxLink = {
+	from: Vector3,
+	to: Vector3,
+}
+
+export type SpellVfxHit = {
+	targetId: string,
+	position: Vector3,
+	damage: number,
+	isCrit: boolean,
+}
+
+export type SpellVfxPayload = {
+	casterUserId: number,
+	deliveryMode: SpellDeliveryMode,
+	element: ElementId,
+	origin: Vector3,
+	lineEnd: Vector3?,
+	lineHits: { Vector3 }?,
+	directTargets: { Vector3 }?,
+	projectileSpeed: number?,
+	aoeRadius: number?,
+	chainLinks: { SpellVfxLink }?,
+	hits: { SpellVfxHit }?,
+	wardDuration: number?,
+	wardRadius: number?,
 }
 
 export type ModuleDef = {
@@ -131,6 +277,14 @@ export type ModuleDef = {
 	focusCost: number,
 	cooldown: number,
 	effect: EffectDef,
+	component: SpellComponentSpec?,
+}
+
+export type FloorRewardDef = {
+	arcana: number?,
+	shards: number?,
+	xp: number?,
+	moduleId: string?,
 }
 
 export type FloorDef = {
@@ -138,6 +292,43 @@ export type FloorDef = {
 	kind: "clear" | "boss",
 	enemies: { string }?,
 	boss: string?,
+	rewards: FloorRewardDef?,
+}
+
+export type TowerRewardSummary = {
+	arcana: number,
+	shards: number,
+	xp: number,
+	bossXp: number?,
+	moduleName: string?,
+}
+
+export type TowerSnapshot = {
+	active: boolean,
+	towerId: string?,
+	towerName: string?,
+	floorIndex: number,
+	totalFloors: number,
+	floorKind: ("clear" | "boss")?,
+	enemiesRemaining: number,
+	enemiesTotal: number,
+	status: "idle" | "in_floor" | "floor_cleared" | "tower_cleared" | "failed" | "left",
+	lastRewardText: string?,
+	clearRewards: TowerRewardSummary?,
+	nextFloorId: string?,
+	nextFloorIndex: number?,
+}
+
+export type BossSnapshot = {
+	active: boolean,
+	bossId: string?,
+	name: string?,
+	health: number,
+	maxHealth: number,
+	phase: number,
+	phaseName: string?,
+	damage: number,
+	attackInterval: number,
 }
 
 export type TowerDef = {
@@ -174,6 +365,13 @@ export type EnemyDef = {
 	name: string,
 	element: ElementId,
 	boss: boolean,
+	maxHealth: number?,
+	damage: number?,
+	attackInterval: number?,
+	phase2Threshold: number?,
+	phase2Damage: number?,
+	phase2AttackInterval: number?,
+	xpReward: number?,
 }
 
 export type WorldBossDef = {

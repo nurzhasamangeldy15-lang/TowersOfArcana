@@ -6,6 +6,7 @@ type LevelGate = Types.LevelGate
 
 local Levels = {
 	cap = 30,
+	xpPerLevel = 100,
 	slots = {
 		{ level = 1, slot = "core" },
 		{ level = 1, slot = "offense" },

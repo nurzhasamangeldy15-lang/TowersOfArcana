@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Signal = require(script.Parent.Parent.Internal.Signal)
@@ -9,98 +10,186 @@ local PlayerDataService = require(script.Parent.PlayerDataService)
 local ModuleService = require(script.Parent.ModuleService)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
+local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
 
 type ActionResult = Types.ActionResult
+type BossSnapshot = Types.BossSnapshot
 type CombatSnapshot = Types.CombatSnapshot
-type EffectKind = Types.EffectKind
-type Loadout = Types.Loadout
-type ModuleDef = Types.ModuleDef
+type CompiledSpell = Types.CompiledSpell
+type ErrorCode = Types.ErrorCode
+type MasteryCategoryId = Types.MasteryCategoryId
+type Profile = Types.Profile
+type SpellRecipe = Types.SpellRecipe
+type SpellSlotId = Types.SpellSlotId
+type SpellVfxHit = Types.SpellVfxHit
+type SpellVfxLink = Types.SpellVfxLink
+type SpellVfxPayload = Types.SpellVfxPayload
 
 type PlayerCombatState = {
+	health: number,
+	maxHealth: number,
+	dead: boolean,
+	lastDamagedAt: number,
+	lastHealthAt: number,
 	focus: number,
 	lastFocusAt: number,
 	shieldAmount: number,
 	shieldExpiresAt: number,
+	shieldLastXpAt: number,
+	shieldXpRemainder: number,
 	cooldowns: { [string]: number },
 }
 
-type TrainingDummy = {
+type CombatTarget = {
 	id: string,
+	kind: "dummy" | "enemy",
+	defId: string?,
+	name: string,
+	isBoss: boolean,
+	phase: number,
 	maxHealth: number,
 	health: number,
+	damage: number,
+	attackInterval: number,
+	phase2Threshold: number?,
+	phase2Damage: number?,
+	phase2AttackInterval: number?,
+	xpReward: number,
+	alive: boolean,
+	noRespawn: boolean,
+	lastAttackAt: number,
+	staggeredUntil: number?,
 	defaultPosition: Vector3,
 	model: Model?,
 }
 
-type CastContext = {
-	player: Player,
-	state: PlayerCombatState,
-	def: ModuleDef,
-	now: number,
-	dummy: TrainingDummy?,
+local IS_STUDIO = RunService:IsStudio()
+
+local VALID_SPELL_SLOTS: { [string]: boolean } = {
+	primary = true,
+	defense = true,
 }
 
-local SUPPORTED_ABILITIES: { [string]: boolean } = {
-	cinder_spark = true,
-	ash_lance = true,
-	kiln_ward = true,
+local STUDIO_DEBUG_ABILITIES: { [string]: boolean } = if IS_STUDIO
+	then {
+		arcane_delete = true,
+	}
+	else {}
+
+local SANCTUM_SAFE_MIN = Vector3.new(-52, -16, -62)
+local SANCTUM_SAFE_MAX = Vector3.new(52, 48, 42)
+
+local ENEMY_APPEARANCES: { [string]: { size: Vector3, color: Color3 } } = {
+	ember_wisp = { size = Vector3.new(3, 3, 3), color = Color3.fromRGB(235, 96, 36) },
+	ash_crawler = { size = Vector3.new(4.2, 2.4, 4.2), color = Color3.fromRGB(92, 86, 98) },
+	fire_imp = { size = Vector3.new(3.5, 5, 3.5), color = Color3.fromRGB(196, 48, 36) },
+	cindermote = { size = Vector3.new(5.5, 6.5, 5.5), color = Color3.fromRGB(235, 52, 24) },
 }
 
-local TARGETED_EFFECTS: { [string]: boolean } = {
-	projectile = true,
-	line = true,
-}
+local DEFAULT_ENEMY_POSITION = Vector3.new(0, 2.8, -18)
+local ENEMY_RESPAWN_SECONDS = 5
 
-local DEFAULT_DUMMY_ID = "training_dummy"
-local DEFAULT_DUMMY_NAME = "TrainingDummy"
-local DEFAULT_DUMMY_MAX_HEALTH = 100
-local DEFAULT_DUMMY_POSITION = Vector3.new(0, 3, -15)
-
+local BASE_MAX_HEALTH = 100
+local HEALTH_PER_LEVEL = 10
+local HEALTH_REGEN_PER_SECOND = 2
+local HEALTH_REGEN_DELAY_SECONDS = 5
+local HEALTH_REGEN_TICK_SECONDS = 0.5
+local RESPAWN_SECONDS = 3
 local MAX_FOCUS = 100
 local FOCUS_REGEN_PER_SECOND = 10
 local CAST_RANGE = 45
+local ENEMY_ATTACK_RANGE = 20
+local ENEMY_ATTACK_INTERVAL = 1.5
+local ENEMY_TICK_SECONDS = 0.2
 local DEFAULT_SHIELD_AMOUNT = 40
 local DEFAULT_SHIELD_DURATION = 6
 
 local playerStates: { [Player]: PlayerCombatState } = {}
-local dummies: { [string]: TrainingDummy } = {}
+local targets: { [string]: CombatTarget } = {}
+local nextEnemyIndex = 0
 local started = false
 
 local CombatService = {
 	Name = "CombatService",
 	DamageDealt = Signal.new(),
 	EnemyDefeated = Signal.new(),
+	BossUpdated = Signal.new(),
+	PlayerDamaged = Signal.new(),
+	PlayerDied = Signal.new(),
 }
 
-local function getLoadoutSlot(loadout: Loadout, slot: string): string?
-	if slot == "core" then
-		return loadout.core
-	elseif slot == "offense" then
-		return loadout.offense
-	elseif slot == "defense" then
-		return loadout.defense
-	elseif slot == "utility" then
-		return loadout.utility
-	elseif slot == "signature" then
-		return loadout.signature
+local function computeMaxHealth(player: Player): number
+	local profile = PlayerDataService:GetProfile(player)
+	local level = if profile then profile.level else 1
+	return BASE_MAX_HEALTH + math.max(0, level - 1) * HEALTH_PER_LEVEL
+end
+
+local function syncCharacterHumanoid(player: Player, state: PlayerCombatState)
+	local character = player.Character
+	if not character then
+		return
 	end
-	return nil
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+	if humanoid.MaxHealth ~= state.maxHealth then
+		humanoid.MaxHealth = state.maxHealth
+	end
+	if humanoid.Health ~= state.health then
+		humanoid.Health = state.health
+	end
 end
 
 local function ensurePlayerState(player: Player, now: number): PlayerCombatState
 	local state = playerStates[player]
 	if not state then
+		local maxHealth = computeMaxHealth(player)
 		state = {
+			health = maxHealth,
+			maxHealth = maxHealth,
+			dead = false,
+			lastDamagedAt = 0,
+			lastHealthAt = now,
 			focus = MAX_FOCUS,
 			lastFocusAt = now,
 			shieldAmount = 0,
 			shieldExpiresAt = 0,
+			shieldLastXpAt = 0,
+			shieldXpRemainder = 0,
 			cooldowns = {},
 		}
 		playerStates[player] = state
 	end
 	return state
+end
+
+local function recomputeHealth(state: PlayerCombatState, now: number): boolean
+	if state.dead or state.health <= 0 or state.health >= state.maxHealth then
+		state.lastHealthAt = now
+		return false
+	end
+
+	local regenStartAt = state.lastDamagedAt + HEALTH_REGEN_DELAY_SECONDS
+	local effectiveStart = math.max(state.lastHealthAt, regenStartAt)
+	if now <= effectiveStart then
+		state.lastHealthAt = now
+		return false
+	end
+
+	local elapsed = now - effectiveStart
+	local previousHealth = state.health
+	local nextHealth = math.min(state.maxHealth, state.health + elapsed * HEALTH_REGEN_PER_SECOND)
+	if state.maxHealth - nextHealth <= 1e-4 then
+		nextHealth = state.maxHealth
+	end
+	state.health = nextHealth
+	state.lastHealthAt = now
+	return state.health ~= previousHealth
 end
 
 local function recomputeFocus(state: PlayerCombatState, now: number): number
@@ -131,6 +220,9 @@ local function pushCombatState(player: Player, state: PlayerCombatState, now: nu
 		return
 	end
 
+	if recomputeHealth(state, now) then
+		syncCharacterHumanoid(player, state)
+	end
 	local focus = recomputeFocus(state, now)
 	local shield, shieldRemaining = recomputeShield(state, now)
 	local cooldowns: { [string]: number } = {}
@@ -142,6 +234,8 @@ local function pushCombatState(player: Player, state: PlayerCombatState, now: nu
 	end
 
 	local snapshot: CombatSnapshot = {
+		health = state.health,
+		maxHealth = state.maxHealth,
 		focus = focus,
 		maxFocus = MAX_FOCUS,
 		focusRegen = FOCUS_REGEN_PER_SECOND,
@@ -152,46 +246,137 @@ local function pushCombatState(player: Player, state: PlayerCombatState, now: nu
 	remote:FireClient(player, snapshot)
 end
 
-local function syncDummyAttributes(dummy: TrainingDummy)
-	local model = dummy.model
+local function emitSpellVfx(payload: SpellVfxPayload)
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	if not folder then
+		return
+	end
+	local remote = folder:FindFirstChild("SpellVfx")
+	if remote and remote:IsA("RemoteEvent") then
+		remote:FireAllClients(payload)
+	end
+end
+
+local function bindCharacter(player: Player, character: Model)
+	local now = os.clock()
+	local state = ensurePlayerState(player, now)
+	local maxHealth = computeMaxHealth(player)
+	state.maxHealth = maxHealth
+	state.health = maxHealth
+	state.dead = false
+	state.lastDamagedAt = 0
+	state.lastHealthAt = now
+	state.focus = MAX_FOCUS
+	state.lastFocusAt = now
+	state.shieldAmount = 0
+	state.shieldExpiresAt = 0
+	state.shieldLastXpAt = 0
+	state.shieldXpRemainder = 0
+
+	local humanoid = character:WaitForChild("Humanoid", 5)
+	if humanoid and humanoid:IsA("Humanoid") then
+		humanoid.MaxHealth = state.maxHealth
+		humanoid.Health = state.health
+		humanoid.Died:Connect(function()
+			if not state.dead then
+				state.dead = true
+				state.health = 0
+				CombatService.PlayerDied:Fire(player)
+				pushCombatState(player, state, os.clock())
+			end
+		end)
+	end
+	if PlayerDataService:IsReady(player) then
+		pushCombatState(player, state, now)
+	end
+end
+
+local function attachPlayerLifecycle(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		bindCharacter(player, character)
+	end)
+	if player.Character then
+		task.spawn(bindCharacter, player, player.Character)
+	end
+end
+
+local function getBossPhaseName(phase: number): string
+	if phase >= 2 then
+		return "Phase 2: Enraged"
+	end
+	return "Phase 1: Basic Assault"
+end
+
+local function makeBossSnapshot(target: CombatTarget): BossSnapshot
+	return {
+		active = target.alive and target.health > 0,
+		bossId = target.defId,
+		name = target.name,
+		health = target.health,
+		maxHealth = target.maxHealth,
+		phase = target.phase,
+		phaseName = getBossPhaseName(target.phase),
+		damage = target.damage,
+		attackInterval = target.attackInterval,
+	}
+end
+
+local function updateBossModelPhaseVisual(target: CombatTarget)
+	local model = target.model
 	if not model or not model.Parent then
 		return
 	end
-	model:SetAttribute("DummyId", dummy.id)
-	model:SetAttribute("Health", dummy.health)
-	model:SetAttribute("MaxHealth", dummy.maxHealth)
+	local body = model.PrimaryPart or model:FindFirstChild("Body")
+	if body and body:IsA("BasePart") then
+		if target.phase >= 2 then
+			body.Color = Color3.fromRGB(255, 102, 24)
+			body.Material = Enum.Material.Neon
+		end
+	end
 end
 
-local function getDummyPosition(dummy: TrainingDummy): Vector3
-	local model = dummy.model
+local function syncTargetAttributes(target: CombatTarget)
+	local model = target.model
+	if not model or not model.Parent then
+		return
+	end
+	model:SetAttribute("TargetId", target.id)
+	model:SetAttribute("IsBoss", target.isBoss)
+	model:SetAttribute("Phase", target.phase)
+	if target.kind == "dummy" then
+		model:SetAttribute("DummyId", target.id)
+	elseif target.defId then
+		model:SetAttribute("EnemyId", target.defId)
+	end
+	model:SetAttribute("Name", target.name)
+	model:SetAttribute("Health", target.health)
+	model:SetAttribute("MaxHealth", target.maxHealth)
+	model:SetAttribute("Damage", target.damage)
+	model:SetAttribute("AttackInterval", target.attackInterval)
+	model:SetAttribute("XpReward", target.xpReward)
+end
+
+local function getTargetPosition(target: CombatTarget): Vector3
+	local model = target.model
 	if model and model.Parent then
 		if model.PrimaryPart then
 			return model.PrimaryPart.Position
 		end
 		return model:GetPivot().Position
 	end
-	return dummy.defaultPosition
+	return target.defaultPosition
 end
 
-local function getOrCreateDummyModel(): Model
-	local existing = Workspace:FindFirstChild(DEFAULT_DUMMY_NAME)
-	if existing and existing:IsA("Model") then
-		if not existing.PrimaryPart then
-			local part = existing:FindFirstChildWhichIsA("BasePart")
-			if part then
-				existing.PrimaryPart = part
-			end
-		end
-		return existing
-	end
-
+local function createEnemyModel(enemyId: string, name: string, position: Vector3): Model
+	local appearance = ENEMY_APPEARANCES[enemyId]
 	local model = Instance.new("Model")
-	model.Name = DEFAULT_DUMMY_NAME
+	model.Name = name
 
 	local body = Instance.new("Part")
 	body.Name = "Body"
-	body.Size = Vector3.new(4, 6, 4)
-	body.Position = DEFAULT_DUMMY_POSITION
+	body.Size = if appearance then appearance.size else Vector3.new(3, 3, 3)
+	body.Color = if appearance then appearance.color else Color3.fromRGB(235, 96, 36)
+	body.Position = position
 	body.Anchored = true
 	body.CanCollide = true
 	body.Parent = model
@@ -201,86 +386,673 @@ local function getOrCreateDummyModel(): Model
 	return model
 end
 
-local function registerDefaultDummy()
-	local model = getOrCreateDummyModel()
-	local dummy: TrainingDummy = {
-		id = DEFAULT_DUMMY_ID,
-		maxHealth = DEFAULT_DUMMY_MAX_HEALTH,
-		health = DEFAULT_DUMMY_MAX_HEALTH,
-		defaultPosition = DEFAULT_DUMMY_POSITION,
-		model = model,
-	}
-	dummies[DEFAULT_DUMMY_ID] = dummy
-	syncDummyAttributes(dummy)
-end
-
-local function resolveTargetDummy(origin: Vector3, targetId: string?): (TrainingDummy?, Types.ErrorCode?)
+local function resolvePrimaryTarget(origin: Vector3, targetId: string?, maxRange: number?): (CombatTarget?, Types.ErrorCode?)
+	local effectiveRange = maxRange or CAST_RANGE
 	if targetId ~= nil then
 		if targetId == "" then
 			return nil, "no_target"
 		end
-		local dummy = dummies[targetId]
-		if not dummy then
+		local target = targets[targetId]
+		if not target or not target.alive then
 			return nil, "no_target"
 		end
-		if (getDummyPosition(dummy) - origin).Magnitude > CAST_RANGE then
+		if (getTargetPosition(target) - origin).Magnitude > effectiveRange then
 			return nil, "too_far"
 		end
-		return dummy, nil
+		return target, nil
 	end
 
-	local nearest: TrainingDummy? = nil
+	local nearest: CombatTarget? = nil
 	local nearestDistance = math.huge
-	for _, dummy in dummies do
-		local distance = (getDummyPosition(dummy) - origin).Magnitude
-		if distance < nearestDistance then
-			nearestDistance = distance
-			nearest = dummy
+	for _, target in targets do
+		if target.alive then
+			local distance = (getTargetPosition(target) - origin).Magnitude
+			if distance < nearestDistance then
+				nearestDistance = distance
+				nearest = target
+			end
 		end
 	end
 
 	if not nearest then
 		return nil, "no_target"
 	end
-	if nearestDistance > CAST_RANGE then
+	if nearestDistance > effectiveRange then
 		return nil, "too_far"
 	end
 	return nearest, nil
 end
 
-local function applyDummyDamage(context: CastContext)
-	local dummy = context.dummy
-	if not dummy then
-		return
+local function appendUniqueAdditionalNearestTargets(
+	origin: Vector3,
+	seedTargets: { CombatTarget },
+	maxExtra: number,
+	maxRange: number
+): { CombatTarget }
+	if maxExtra <= 0 then
+		return seedTargets
 	end
-	local damage = context.def.effect.damage or 0
-	local applied = math.min(dummy.health, math.max(0, damage))
-	dummy.health -= applied
-	syncDummyAttributes(dummy)
-	CombatService.DamageDealt:Fire(context.player, dummy.id, applied, context.def.effect.element)
+	local hitSet: { [string]: boolean } = {}
+	local resolved: { CombatTarget } = {}
+	for _, entry in seedTargets do
+		hitSet[entry.id] = true
+		table.insert(resolved, entry)
+	end
 
-	if dummy.health <= 0 then
-		CombatService.EnemyDefeated:Fire(context.player, dummy.id)
-		dummy.health = dummy.maxHealth
-		syncDummyAttributes(dummy)
+	local candidates: { { target: CombatTarget, distance: number } } = {}
+	for _, target in targets do
+		if target.alive and not hitSet[target.id] then
+			local distance = (getTargetPosition(target) - origin).Magnitude
+			if distance <= maxRange then
+				table.insert(candidates, { target = target, distance = distance })
+			end
+		end
 	end
+	table.sort(candidates, function(a, b)
+		return a.distance < b.distance
+	end)
+
+	local added = 0
+	for _, entry in candidates do
+		if added >= maxExtra then
+			break
+		end
+		table.insert(resolved, entry.target)
+		added += 1
+	end
+	return resolved
 end
 
-local function applySelfShield(context: CastContext)
-	local effect = context.def.effect
-	local amount = effect.shield or DEFAULT_SHIELD_AMOUNT
-	local duration = effect.duration or DEFAULT_SHIELD_DURATION
-	context.state.shieldAmount = amount
-	context.state.shieldExpiresAt = context.now + duration
+local function collectLineTargets(
+	origin: Vector3,
+	primary: CombatTarget,
+	range: number,
+	halfWidth: number
+): { CombatTarget }
+	local primaryPos = getTargetPosition(primary)
+	local flatDelta = Vector3.new(primaryPos.X - origin.X, 0, primaryPos.Z - origin.Z)
+	if flatDelta.Magnitude <= 1e-4 then
+		return { primary }
+	end
+	local dir = flatDelta.Unit
+
+	local hits: { { target: CombatTarget, proj: number } } = {}
+	local hasPrimary = false
+	for _, candidate in targets do
+		if candidate.alive then
+			local pos = getTargetPosition(candidate)
+			local offset = Vector3.new(pos.X - origin.X, 0, pos.Z - origin.Z)
+			local proj = offset:Dot(dir)
+			if proj >= 0 and proj <= range then
+				local perpDist = (offset - dir * proj).Magnitude
+				if perpDist <= halfWidth or candidate.id == primary.id then
+					table.insert(hits, { target = candidate, proj = proj })
+					if candidate.id == primary.id then
+						hasPrimary = true
+					end
+				end
+			end
+		end
+	end
+
+	if not hasPrimary then
+		table.insert(hits, { target = primary, proj = flatDelta.Magnitude })
+	end
+	table.sort(hits, function(a, b)
+		return a.proj < b.proj
+	end)
+
+	local resolved: { CombatTarget } = {}
+	for _, entry in hits do
+		table.insert(resolved, entry.target)
+	end
+	return resolved
 end
 
-local EFFECT_HANDLERS: { [EffectKind]: (CastContext) -> () } = {
-	projectile = applyDummyDamage,
-	line = applyDummyDamage,
-	shield = applySelfShield,
+local function collectChainTargets(
+	seedTargets: { CombatTarget },
+	maxHops: number,
+	hopRange: number
+): { CombatTarget }
+	if maxHops <= 0 or hopRange <= 0 or #seedTargets == 0 then
+		return seedTargets
+	end
+
+	local hitSet: { [string]: boolean } = {}
+	local resolved: { CombatTarget } = {}
+	for _, entry in seedTargets do
+		hitSet[entry.id] = true
+		table.insert(resolved, entry)
+	end
+
+	local anchor = resolved[#resolved]
+	for _ = 1, maxHops do
+		local anchorPos = getTargetPosition(anchor)
+		local nextTarget: CombatTarget? = nil
+		local nextDist = hopRange
+		for _, candidate in targets do
+			if candidate.alive and not hitSet[candidate.id] then
+				local dist = (getTargetPosition(candidate) - anchorPos).Magnitude
+				if dist <= nextDist then
+					nextDist = dist
+					nextTarget = candidate
+				end
+			end
+		end
+		if not nextTarget then
+			break
+		end
+		hitSet[nextTarget.id] = true
+		table.insert(resolved, nextTarget)
+		anchor = nextTarget
+	end
+
+	return resolved
+end
+
+local function expandAreaTargets(epicenters: { CombatTarget }, radius: number): { CombatTarget }
+	local positions: { Vector3 } = {}
+	for _, centerTarget in epicenters do
+		table.insert(positions, getTargetPosition(centerTarget))
+	end
+
+	local hitSet: { [string]: boolean } = {}
+	local resolved: { CombatTarget } = {}
+	for _, centerTarget in epicenters do
+		hitSet[centerTarget.id] = true
+		table.insert(resolved, centerTarget)
+	end
+
+	if radius <= 0 then
+		return resolved
+	end
+
+	for _, candidate in targets do
+		if candidate.alive and not hitSet[candidate.id] then
+			local candidatePos = getTargetPosition(candidate)
+			for _, centerPos in positions do
+				if (candidatePos - centerPos).Magnitude <= radius then
+					hitSet[candidate.id] = true
+					table.insert(resolved, candidate)
+					break
+				end
+			end
+		end
+	end
+	return resolved
+end
+
+type ResolvedSpellHit = {
+	target: CombatTarget,
+	damage: number,
+	isChainHop: boolean,
 }
 
+local function resolveTargetsForCompiledSpell(
+	casterUserId: number,
+	origin: Vector3,
+	targetId: string?,
+	compiled: CompiledSpell
+): ({ ResolvedSpellHit }?, ErrorCode?, SpellVfxPayload?)
+	if compiled.deliveryMode == "self" or compiled.targeting == "self" then
+		return {}, nil, {
+			casterUserId = casterUserId,
+			deliveryMode = "self",
+			element = compiled.element,
+			origin = origin,
+			wardDuration = compiled.duration or DEFAULT_SHIELD_DURATION,
+			wardRadius = compiled.wardRadius or 6,
+		}
+	end
+
+	local castRange = if compiled.range > 0 then compiled.range else CAST_RANGE
+	local primary, targetErr = resolvePrimaryTarget(origin, targetId, castRange)
+	if not primary then
+		return nil, targetErr or "no_target", nil
+	end
+
+	local primaryPos = getTargetPosition(primary)
+	local lineEnd: Vector3? = nil
+	local lineHits: { Vector3 } = {}
+	local resolved: { CombatTarget }
+	if compiled.deliveryMode == "line" then
+		local halfWidth = math.max(3, compiled.lineWidth * 0.75)
+		resolved = collectLineTargets(origin, primary, castRange, halfWidth)
+		for _, entry in resolved do
+			table.insert(lineHits, getTargetPosition(entry))
+		end
+		local flatDelta = Vector3.new(primaryPos.X - origin.X, 0, primaryPos.Z - origin.Z)
+		if flatDelta.Magnitude > 1e-4 then
+			lineEnd = Vector3.new(origin.X, primaryPos.Y, origin.Z) + flatDelta.Unit * castRange
+		else
+			lineEnd = primaryPos
+		end
+	else
+		resolved = { primary }
+	end
+
+	local beforeSplitCount = #resolved
+	if compiled.targetCount > 1 then
+		resolved = appendUniqueAdditionalNearestTargets(origin, resolved, compiled.targetCount - 1, castRange)
+		if #resolved < compiled.targetCount and #resolved > 0 then
+			local baseLen = #resolved
+			for extraIndex = 1, compiled.targetCount - baseLen do
+				table.insert(resolved, resolved[((extraIndex - 1) % baseLen) + 1])
+			end
+		end
+	end
+
+	local directTargets: { Vector3 } = {}
+	if compiled.deliveryMode == "line" then
+		for index = beforeSplitCount + 1, #resolved do
+			table.insert(directTargets, getTargetPosition(resolved[index]))
+		end
+	else
+		for _, entry in resolved do
+			table.insert(directTargets, getTargetPosition(entry))
+		end
+	end
+
+	local preChainCount = #resolved
+	local chainLinks: { SpellVfxLink }? = nil
+	if compiled.chainCount > 0 then
+		resolved = collectChainTargets(resolved, compiled.chainCount, compiled.chainRange)
+		if #resolved > preChainCount then
+			local links: { SpellVfxLink } = {}
+			for index = preChainCount, #resolved - 1 do
+				table.insert(links, {
+					from = getTargetPosition(resolved[index]),
+					to = getTargetPosition(resolved[index + 1]),
+				})
+			end
+			chainLinks = links
+		end
+	end
+
+	local preAreaCount = #resolved
+	if compiled.aoeRadius > 0 then
+		resolved = expandAreaTargets(resolved, compiled.aoeRadius)
+	end
+
+	local hitEntries: { ResolvedSpellHit } = {}
+	local falloff = compiled.chainFalloff
+	for index, entry in resolved do
+		local hitDamage = compiled.damage
+		local isChainHop = index > preChainCount and index <= preAreaCount
+		if isChainHop and falloff and compiled.damage > 0 then
+			local hopIndex = index - preChainCount
+			local mult = falloff[hopIndex + 1] or falloff[#falloff] or 1
+			hitDamage = math.max(1, math.floor(compiled.damage * mult + 0.5))
+		end
+		table.insert(hitEntries, {
+			target = entry,
+			damage = hitDamage,
+			isChainHop = isChainHop,
+		})
+	end
+
+	local vfxPayload: SpellVfxPayload = {
+		casterUserId = casterUserId,
+		deliveryMode = compiled.deliveryMode,
+		element = compiled.element,
+		origin = origin,
+		lineEnd = lineEnd,
+		lineHits = if #lineHits > 0 then lineHits else nil,
+		directTargets = if #directTargets > 0 then directTargets else nil,
+		projectileSpeed = compiled.projectileSpeed,
+		aoeRadius = if compiled.aoeRadius > 0 then compiled.aoeRadius else nil,
+		chainLinks = chainLinks,
+	}
+
+	return hitEntries, nil, vfxPayload
+end
+
+local function handleTargetDeath(player: Player, target: CombatTarget)
+	CombatService.EnemyDefeated:Fire(player, target.id, target.defId)
+
+	if target.kind == "dummy" then
+		target.health = target.maxHealth
+		syncTargetAttributes(target)
+		return
+	end
+
+	target.alive = false
+	targets[target.id] = nil
+	if target.model then
+		target.model:Destroy()
+		target.model = nil
+	end
+	if target.xpReward > 0 then
+		PlayerDataService:AddXP(player, target.xpReward, "enemy_defeat")
+	end
+	if not target.noRespawn and target.defId then
+		local defId = target.defId
+		local respawnPos = target.defaultPosition
+		task.delay(ENEMY_RESPAWN_SECONDS, function()
+			if started then
+				CombatService:SpawnEnemy(defId, respawnPos)
+			end
+		end)
+	end
+end
+
+local function applyDamageToTarget(
+	player: Player,
+	target: CombatTarget,
+	damage: number,
+	element: Types.ElementId?
+): (number, boolean)
+	if not target or not target.alive then
+		return 0, false
+	end
+	local applied = math.min(target.health, math.max(0, damage))
+	local isCrit = false
+	target.health -= applied
+	if applied > 0 and element == "stone" and target.health > 0 then
+		target.staggeredUntil = math.max(target.staggeredUntil or 0, os.clock() + 0.85)
+	end
+
+	if target.isBoss and target.health > 0 and target.phase == 1 then
+		local thresholdRatio = target.phase2Threshold or 0.5
+		if target.health <= target.maxHealth * thresholdRatio then
+			target.phase = 2
+			if target.phase2Damage then
+				target.damage = target.phase2Damage
+			end
+			if target.phase2AttackInterval then
+				target.attackInterval = target.phase2AttackInterval
+			end
+			updateBossModelPhaseVisual(target)
+		end
+	end
+
+	syncTargetAttributes(target)
+	if target.isBoss then
+		CombatService.BossUpdated:Fire(target.id, makeBossSnapshot(target))
+	end
+	CombatService.DamageDealt:Fire(player, target.id, applied, element)
+
+	if target.health <= 0 then
+		handleTargetDeath(player, target)
+	end
+	return applied, isCrit
+end
+
+local function collectWardDurationXP(state: PlayerCombatState, now: number, forceFlush: boolean?): number
+	if state.shieldLastXpAt <= 0 or state.shieldExpiresAt <= 0 then
+		return 0
+	end
+	local effectiveEnd = math.min(now, state.shieldExpiresAt)
+	local totalSeconds = math.max(0, effectiveEnd - state.shieldLastXpAt) + state.shieldXpRemainder
+	local expired = now >= state.shieldExpiresAt or state.shieldAmount <= 0
+	if expired or forceFlush then
+		local whole = math.floor(totalSeconds + 0.25)
+		state.shieldLastXpAt = 0
+		state.shieldXpRemainder = 0
+		return math.max(0, whole * 2)
+	end
+	local whole = math.floor(totalSeconds)
+	if whole >= 2 then
+		state.shieldLastXpAt = effectiveEnd
+		state.shieldXpRemainder = totalSeconds - whole
+		return whole * 2
+	end
+	return 0
+end
+
+local function applyShieldValues(player: Player, state: PlayerCombatState, now: number, amount: number, duration: number)
+	local leftoverXp = collectWardDurationXP(state, now, true)
+	if leftoverXp > 0 then
+		PlayerDataService:AddMasteryXPBatch(player, { ward = leftoverXp })
+	end
+	state.shieldAmount = amount
+	state.shieldExpiresAt = now + duration
+	state.shieldLastXpAt = now
+	state.shieldXpRemainder = 0
+end
+
+local function mapSpellCompileError(err: string?): ErrorCode
+	if err == "locked_element" then
+		return "locked_floor"
+	elseif err == "invalid_delivery" or err == "invalid_element" or err == "invalid_augment" then
+		return "bad_module"
+	end
+	return "invalid_recipe"
+end
+
+local function resolveRecipeForSlot(profile: Profile, spellSlot: SpellSlotId): SpellRecipe?
+	if not profile.spells then
+		return nil
+	end
+	if spellSlot == "defense" then
+		return profile.spells.defense
+	end
+	return profile.spells.primary
+end
+
+local function compileEquippedSpell(
+	player: Player,
+	profile: Profile,
+	spellSlot: SpellSlotId
+): (CompiledSpell?, ErrorCode?)
+	local recipe = resolveRecipeForSlot(profile, spellSlot)
+	if not recipe then
+		return nil, "not_equipped"
+	end
+
+	if not ModuleService:HasModule(player, recipe.delivery) or not ModuleService:HasModule(player, recipe.element) then
+		return nil, "not_unlocked"
+	end
+	if recipe.augments then
+		for _, augId in recipe.augments do
+			if not ModuleService:HasModule(player, augId) then
+				return nil, "not_unlocked"
+			end
+		end
+	end
+
+	local compiledRes = SpellCompiler.Compile(recipe, {
+		playerLevel = profile.level,
+		mastery = profile.mastery,
+		ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
+	})
+	if not compiledRes.ok or not compiledRes.spell then
+		return nil, mapSpellCompileError(compiledRes.error)
+	end
+	return compiledRes.spell, nil
+end
+
 function CombatService:Init() end
+
+function CombatService:IsInSafeZone(position: Vector3): boolean
+	return position.X >= SANCTUM_SAFE_MIN.X
+		and position.X <= SANCTUM_SAFE_MAX.X
+		and position.Y >= SANCTUM_SAFE_MIN.Y
+		and position.Y <= SANCTUM_SAFE_MAX.Y
+		and position.Z >= SANCTUM_SAFE_MIN.Z
+		and position.Z <= SANCTUM_SAFE_MAX.Z
+end
+
+function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn: boolean?): string?
+	local def = Enemies[enemyId]
+	if not def then
+		return nil
+	end
+	local maxHealth = def.maxHealth or 1
+	local spawnPosition = position or DEFAULT_ENEMY_POSITION
+	if CombatService:IsInSafeZone(spawnPosition) then
+		return nil
+	end
+	nextEnemyIndex += 1
+	local targetId = enemyId .. "_" .. tostring(nextEnemyIndex)
+	local model = createEnemyModel(enemyId, string.gsub(def.name, "%s+", ""), spawnPosition)
+
+	local enemy: CombatTarget = {
+		id = targetId,
+		kind = "enemy",
+		defId = enemyId,
+		name = def.name,
+		isBoss = def.boss,
+		phase = 1,
+		maxHealth = maxHealth,
+		health = maxHealth,
+		damage = def.damage or 0,
+		attackInterval = def.attackInterval or ENEMY_ATTACK_INTERVAL,
+		phase2Threshold = def.phase2Threshold,
+		phase2Damage = def.phase2Damage,
+		phase2AttackInterval = def.phase2AttackInterval,
+		xpReward = def.xpReward or 0,
+		alive = true,
+		noRespawn = noRespawn == true,
+		lastAttackAt = 0,
+		defaultPosition = spawnPosition,
+		model = model,
+	}
+	targets[targetId] = enemy
+	syncTargetAttributes(enemy)
+	return targetId
+end
+
+function CombatService:GetBossSnapshot(targetId: string): BossSnapshot?
+	local target = targets[targetId]
+	if not target or not target.isBoss then
+		return nil
+	end
+	return makeBossSnapshot(target)
+end
+
+function CombatService:DespawnTarget(targetId: string)
+	local target = targets[targetId]
+	if not target then
+		return
+	end
+	target.alive = false
+	targets[targetId] = nil
+	if target.model then
+		target.model:Destroy()
+		target.model = nil
+	end
+end
+
+function CombatService:DamagePlayer(player: Player, amount: number, sourceId: string?): number
+	if amount <= 0 then
+		return 0
+	end
+	local state = playerStates[player]
+	if not state or state.dead then
+		return 0
+	end
+	local character = player.Character
+	local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not character or not rootPart then
+		return 0
+	end
+	if rootPart:IsA("BasePart") and CombatService:IsInSafeZone(rootPart.Position) then
+		return 0
+	end
+
+	local now = os.clock()
+	recomputeHealth(state, now)
+	local wardDurationXp = collectWardDurationXP(state, now, false)
+	local shield = recomputeShield(state, now)
+	local wardAbsorbXp = 0
+	local remainingDamage = amount
+	if shield > 0 then
+		local absorbed = math.min(shield, remainingDamage)
+		state.shieldAmount -= absorbed
+		remainingDamage -= absorbed
+		if absorbed > 0 then
+			wardAbsorbXp = math.max(1, math.floor(absorbed / 4))
+		end
+		if state.shieldAmount <= 0 then
+			state.shieldExpiresAt = 0
+			wardDurationXp += collectWardDurationXP(state, now, true)
+		end
+	elseif wardDurationXp == 0 then
+		wardDurationXp += collectWardDurationXP(state, now, true)
+	end
+
+	local totalWardXp = wardDurationXp + wardAbsorbXp
+	if totalWardXp > 0 then
+		PlayerDataService:AddMasteryXPBatch(player, { ward = totalWardXp })
+	end
+
+	local applied = math.min(state.health, math.max(0, remainingDamage))
+	state.health -= applied
+	if applied > 0 then
+		state.lastDamagedAt = now
+		state.lastHealthAt = now
+	end
+	if state.health <= 0 then
+		state.health = 0
+		state.dead = true
+	end
+
+	syncCharacterHumanoid(player, state)
+	CombatService.PlayerDamaged:Fire(player, applied, sourceId)
+	if state.dead then
+		CombatService.PlayerDied:Fire(player)
+	end
+	pushCombatState(player, state, now)
+	return applied
+end
+
+local function stepEnemyAttacks()
+	local now = os.clock()
+	for _, target in targets do
+		if target.kind ~= "enemy" or not target.alive or target.damage <= 0 then
+			continue
+		end
+		if target.staggeredUntil and now < target.staggeredUntil then
+			continue
+		end
+		if now - target.lastAttackAt < target.attackInterval then
+			continue
+		end
+		local enemyPos = getTargetPosition(target)
+		local victim: Player? = nil
+		local closestDistance = ENEMY_ATTACK_RANGE
+		for _, player in Players:GetPlayers() do
+			local state = playerStates[player]
+			if not state or state.dead then
+				continue
+			end
+			local character = player.Character
+			local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
+			if rootPart and rootPart:IsA("BasePart") then
+				local distance = (rootPart.Position - enemyPos).Magnitude
+				if distance <= closestDistance then
+					closestDistance = distance
+					victim = player
+				end
+			end
+		end
+		if victim then
+			target.lastAttackAt = now
+			CombatService:DamagePlayer(victim, target.damage, target.id)
+		end
+	end
+end
+
+local function stepPlayerRegen()
+	local now = os.clock()
+	for player, state in playerStates do
+		if state.dead or state.health <= 0 then
+			continue
+		end
+		local wardXp = collectWardDurationXP(state, now, false)
+		if wardXp > 0 and PlayerDataService:IsReady(player) then
+			PlayerDataService:AddMasteryXPBatch(player, { ward = wardXp })
+		end
+		local hadShield = state.shieldAmount > 0
+		local shieldAfter = recomputeShield(state, now)
+		local changed = recomputeHealth(state, now) or (hadShield and shieldAfter <= 0)
+		syncCharacterHumanoid(player, state)
+		if changed and PlayerDataService:IsReady(player) then
+			pushCombatState(player, state, now)
+		end
+	end
+end
 
 function CombatService:Start()
 	if started then
@@ -288,10 +1060,29 @@ function CombatService:Start()
 	end
 	started = true
 
-	registerDefaultDummy()
+	Players.RespawnTime = RESPAWN_SECONDS
+
+	Players.PlayerAdded:Connect(attachPlayerLifecycle)
+	for _, player in Players:GetPlayers() do
+		attachPlayerLifecycle(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		playerStates[player] = nil
+	end)
+
+	task.spawn(function()
+		while started do
+			task.wait(ENEMY_TICK_SECONDS)
+			stepEnemyAttacks()
+		end
+	end)
+
+	task.spawn(function()
+		while started do
+			task.wait(HEALTH_REGEN_TICK_SECONDS)
+			stepPlayerRegen()
+		end
 	end)
 
 	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
@@ -316,7 +1107,22 @@ end
 function CombatService:OnPlayerReady(player: Player)
 	local now = os.clock()
 	local state = ensurePlayerState(player, now)
+	local maxHealth = computeMaxHealth(player)
+	state.maxHealth = maxHealth
+	if state.health > maxHealth or (not state.dead and state.health == BASE_MAX_HEALTH and maxHealth > BASE_MAX_HEALTH) then
+		state.health = maxHealth
+	end
+	syncCharacterHumanoid(player, state)
 	pushCombatState(player, state, now)
+end
+
+function CombatService:GetHealth(player: Player): (number, number)
+	local state = playerStates[player]
+	if not state then
+		return 0, 0
+	end
+	recomputeHealth(state, os.clock())
+	return state.health, state.maxHealth
 end
 
 function CombatService:GetFocus(player: Player): number
@@ -348,12 +1154,16 @@ function CombatService:GetCooldownRemaining(player: Player, abilityId: string): 
 	return math.max(0, expiresAt - os.clock())
 end
 
-function CombatService:GetDummyHealth(dummyId: string): (number?, number?)
-	local dummy = dummies[dummyId]
-	if not dummy then
+function CombatService:GetTargetHealth(targetId: string): (number?, number?)
+	local target = targets[targetId]
+	if not target then
 		return nil, nil
 	end
-	return dummy.health, dummy.maxHealth
+	return target.health, target.maxHealth
+end
+
+function CombatService:GetDummyHealth(dummyId: string): (number?, number?)
+	return CombatService:GetTargetHealth(dummyId)
 end
 
 function CombatService:RequestCast(player: Player, abilityId: string, targetId: string?): ActionResult
@@ -361,24 +1171,8 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	if not profile then
 		return { ok = false, error = "not_ready" }
 	end
-
-	if typeof(abilityId) ~= "string" or not SUPPORTED_ABILITIES[abilityId] then
+	if typeof(abilityId) ~= "string" then
 		return { ok = false, error = "bad_module" }
-	end
-	local def = Modules[abilityId]
-	if not def then
-		return { ok = false, error = "bad_module" }
-	end
-	local handler = EFFECT_HANDLERS[def.effect.kind]
-	if not handler then
-		return { ok = false, error = "not_implemented" }
-	end
-
-	if not ModuleService:HasModule(player, abilityId) then
-		return { ok = false, error = "not_unlocked" }
-	end
-	if getLoadoutSlot(profile.loadout, def.slot) ~= abilityId then
-		return { ok = false, error = "not_equipped" }
 	end
 
 	local character = player.Character
@@ -393,23 +1187,139 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	if humanoid and humanoid.Health <= 0 then
 		return { ok = false, error = "not_ready" }
 	end
-
-	local dummy: TrainingDummy? = nil
-	if TARGETED_EFFECTS[def.effect.kind] then
-		local resolved, targetErr = resolveTargetDummy(rootPart.Position, targetId)
-		if not resolved then
-			return { ok = false, error = targetErr or "no_target" }
-		end
-		dummy = resolved
+	if CombatService:IsInSafeZone(rootPart.Position) then
+		return { ok = false, error = "safe_zone" }
 	end
 
 	local now = os.clock()
 	local state = ensurePlayerState(player, now)
+
+	-- Recipe-driven spell execution ("primary" or "defense")
+	if VALID_SPELL_SLOTS[abilityId] then
+		local spellSlot = abilityId :: SpellSlotId
+		local compiled, compileErr = compileEquippedSpell(player, profile, spellSlot)
+		if not compiled then
+			return { ok = false, error = compileErr or "invalid_recipe" }
+		end
+
+		local cooldownUntil = state.cooldowns[spellSlot] or 0
+		if cooldownUntil > now then
+			return { ok = false, error = "on_cooldown" }
+		end
+
+		local hitTargets, targetErr, vfxPayload =
+			resolveTargetsForCompiledSpell(player.UserId, rootPart.Position, targetId, compiled)
+		if not hitTargets then
+			return { ok = false, error = targetErr or "no_target" }
+		end
+
+		if recomputeHealth(state, now) then
+			syncCharacterHumanoid(player, state)
+		end
+		local focus = recomputeFocus(state, now)
+		if focus < compiled.focusCost then
+			return { ok = false, error = "no_focus" }
+		end
+
+		state.focus = focus - compiled.focusCost
+		state.lastFocusAt = now
+		state.cooldowns[spellSlot] = now + compiled.cooldown
+
+		local hitFeedback: { SpellVfxHit } = {}
+		if compiled.targeting == "self" then
+			applyShieldValues(
+				player,
+				state,
+				now,
+				compiled.shield or DEFAULT_SHIELD_AMOUNT,
+				compiled.duration or DEFAULT_SHIELD_DURATION
+			)
+		else
+			local hitCount = 0
+			local totalDamage = 0
+			local kills = 0
+			local chainHits = 0
+			for _, hitEntry in hitTargets do
+				local hitPos = getTargetPosition(hitEntry.target)
+				local wasAlive = hitEntry.target.alive
+				local applied, isCrit = applyDamageToTarget(player, hitEntry.target, hitEntry.damage, compiled.element)
+				if applied > 0 then
+					hitCount += 1
+					totalDamage += applied
+					if hitEntry.isChainHop then
+						chainHits += 1
+					end
+					if wasAlive and not hitEntry.target.alive then
+						kills += 1
+					end
+					table.insert(hitFeedback, {
+						targetId = hitEntry.target.id,
+						position = hitPos,
+						damage = applied,
+						isCrit = isCrit,
+					})
+				end
+			end
+
+			if totalDamage > 0 or hitCount > 0 then
+				local masteryAwards: { [MasteryCategoryId]: number } = {}
+				local deliveryCat = Mastery.ModuleToCategory[compiled.delivery]
+				local elementCat = Mastery.ModuleToCategory[compiled.elementModule]
+				local damageXp = math.max(1, math.floor(totalDamage / 5))
+
+				if deliveryCat == "projectile" then
+					masteryAwards.projectile = hitCount * 3 + damageXp + kills * 10
+				elseif deliveryCat == "beam" then
+					masteryAwards.beam = damageXp + kills * 12
+				end
+
+				if elementCat == "ember" then
+					masteryAwards.ember = damageXp + kills * 10
+				elseif elementCat == "wind" then
+					masteryAwards.wind = damageXp + kills * 10 + chainHits * 4
+				end
+
+				if next(masteryAwards) ~= nil then
+					PlayerDataService:AddMasteryXPBatch(player, masteryAwards)
+				end
+			end
+		end
+
+		pushCombatState(player, state, now)
+		if vfxPayload then
+			if #hitFeedback > 0 then
+				vfxPayload.hits = hitFeedback
+			end
+			emitSpellVfx(vfxPayload)
+		end
+		return { ok = true }
+	end
+
+	-- Studio-only debug spell path (arcane_delete)
+	if not (IS_STUDIO and STUDIO_DEBUG_ABILITIES[abilityId] == true) then
+		return { ok = false, error = "bad_module" }
+	end
+	local def = Modules[abilityId]
+	if not def then
+		return { ok = false, error = "bad_module" }
+	end
+	if not ModuleService:HasModule(player, abilityId) then
+		return { ok = false, error = "not_unlocked" }
+	end
+
+	local target, targetErr = resolvePrimaryTarget(rootPart.Position, targetId)
+	if not target then
+		return { ok = false, error = targetErr or "no_target" }
+	end
+
 	local cooldownUntil = state.cooldowns[abilityId] or 0
 	if cooldownUntil > now then
 		return { ok = false, error = "on_cooldown" }
 	end
 
+	if recomputeHealth(state, now) then
+		syncCharacterHumanoid(player, state)
+	end
 	local focus = recomputeFocus(state, now)
 	if focus < def.focusCost then
 		return { ok = false, error = "no_focus" }
@@ -419,14 +1329,27 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	state.lastFocusAt = now
 	state.cooldowns[abilityId] = now + def.cooldown
 
-	handler({
-		player = player,
-		state = state,
-		def = def,
-		now = now,
-		dummy = dummy,
-	})
+	local targetPos = getTargetPosition(target)
+	local applied, isCrit = applyDamageToTarget(player, target, def.effect.damage or 0, def.effect.element)
 	pushCombatState(player, state, now)
+	local hits: { SpellVfxHit }? = if applied > 0
+		then {
+			{
+				targetId = target.id,
+				position = targetPos,
+				damage = applied,
+				isCrit = isCrit,
+			},
+		}
+		else nil
+	emitSpellVfx({
+		casterUserId = player.UserId,
+		deliveryMode = "single",
+		element = def.effect.element or "arcane",
+		origin = rootPart.Position,
+		directTargets = { targetPos },
+		hits = hits,
+	})
 
 	return { ok = true }
 end
