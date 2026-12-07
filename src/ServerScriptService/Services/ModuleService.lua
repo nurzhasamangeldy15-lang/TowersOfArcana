@@ -164,6 +164,34 @@ function ModuleService:IsUsable(player: Player, moduleId: string): boolean
 	if IS_STUDIO and moduleId == DEBUG_SPELL_ID and PlayerDataService:IsReady(player) then
 		return true
 	end
+	local profile = PlayerDataService:GetProfile(player)
+	if not profile then
+		return false
+	end
+	if not ModuleService:HasModule(player, moduleId) then
+		return false
+	end
+	if ModuleRegistry.IsDevUnlockAll() then
+		return true
+	end
+	local def = Modules[moduleId]
+	if not def then
+		return false
+	end
+	local requiredLevel = getRequiredSlotLevel(def.slot)
+	if requiredLevel and profile.level < requiredLevel then
+		return false
+	end
+	if def.role == "element" and profile.level < SpellCompiler.GetRequiredElementLevel(def.element) then
+		return false
+	end
+	return true
+end
+
+function ModuleService:IsUsable(player: Player, moduleId: string): boolean
+	if IS_STUDIO and moduleId == DEBUG_SPELL_ID and PlayerDataService:IsReady(player) then
+		return true
+	end
 	return UnlockService:IsUsable(player, moduleId)
 end
 
