@@ -160,6 +160,13 @@ function ModuleService:HasModule(player: Player, moduleId: string): boolean
 	return UnlockService:IsUnlocked(player, moduleId)
 end
 
+function ModuleService:IsUsable(player: Player, moduleId: string): boolean
+	if IS_STUDIO and moduleId == DEBUG_SPELL_ID and PlayerDataService:IsReady(player) then
+		return true
+	end
+	return UnlockService:IsUsable(player, moduleId)
+end
+
 local function syncLegacyComponents(player: Player, legacyModuleId: string, reason: GrantReason)
 	local components = LEGACY_COMPONENT_UNLOCKS[legacyModuleId]
 	if not components then
@@ -252,6 +259,9 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 	if not ModuleService:HasModule(player, recipe.delivery) or not ModuleService:HasModule(player, recipe.element) then
 		return { ok = false, error = "not_unlocked" }
 	end
+	if not ModuleService:IsUsable(player, recipe.delivery) or not ModuleService:IsUsable(player, recipe.element) then
+		return { ok = false, error = "not_usable" }
+	end
 
 	local augments: { string } = {}
 	if recipe.augments ~= nil then
@@ -264,6 +274,9 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 			end
 			if not ModuleService:HasModule(player, augId) then
 				return { ok = false, error = "not_unlocked" }
+			end
+			if not ModuleService:IsUsable(player, augId) then
+				return { ok = false, error = "not_usable" }
 			end
 			table.insert(augments, augId)
 		end

@@ -40,6 +40,7 @@ export type ErrorCode =
 	| "bad_module"
 	| "bad_slot"
 	| "not_unlocked"
+	| "not_usable"
 	| "already_unlocked"
 	| "not_equipped"
 	| "on_cooldown"
