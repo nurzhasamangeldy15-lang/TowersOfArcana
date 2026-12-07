@@ -1,5 +1,7 @@
 --!strict
 
+local RunService = game:GetService("RunService")
+
 local Types = require(script.Parent.Types)
 local ModuleDefinition = require(script.Parent.ModuleDefinition)
 
@@ -159,7 +161,8 @@ end
 ModuleRegistry.Definitions = definitions
 
 function ModuleRegistry.IsDevUnlockAll(): boolean
-	return ModuleRegistry.DEV_UNLOCK_ALL_MODULES == true
+	-- Only ever active inside Roblox Studio. Published servers always enforce progression.
+	return ModuleRegistry.DEV_UNLOCK_ALL_MODULES == true and RunService:IsStudio()
 end
 
 function ModuleRegistry.Get(idOrModuleId: string): ModuleDefEntry?
