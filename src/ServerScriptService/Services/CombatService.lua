@@ -843,10 +843,16 @@ local function compileEquippedSpell(
 	if not ModuleService:HasModule(player, recipe.delivery) or not ModuleService:HasModule(player, recipe.element) then
 		return nil, "not_unlocked"
 	end
+	if not ModuleService:IsUsable(player, recipe.delivery) or not ModuleService:IsUsable(player, recipe.element) then
+		return nil, "not_usable"
+	end
 	if recipe.augments then
 		for _, augId in recipe.augments do
 			if not ModuleService:HasModule(player, augId) then
 				return nil, "not_unlocked"
+			end
+			if not ModuleService:IsUsable(player, augId) then
+				return nil, "not_usable"
 			end
 		end
 	end
