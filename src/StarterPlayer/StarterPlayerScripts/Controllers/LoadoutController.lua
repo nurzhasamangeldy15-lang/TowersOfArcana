@@ -11,9 +11,11 @@ local configFolder = sharedFolder:WaitForChild("Config")
 
 local Types = require(ReplicatedStorage.Shared.Types)
 local SpellCompiler = require(sharedFolder:WaitForChild("SpellCompiler") :: ModuleScript)
+local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 local SpellBuilderController = require(script.Parent:WaitForChild("SpellBuilderController"))
+local SpellbookController = require(script.Parent:WaitForChild("SpellbookController"))
 local MasteryController = require(script.Parent:WaitForChild("MasteryController"))
 
 type ActionResult = Types.ActionResult
@@ -415,17 +417,27 @@ function LoadoutController.Start(remotes: Folder)
 	makeSectionHeader(panel, "Active Spells", 7)
 	local spellsList = makeSectionList(panel, 8)
 
-	local navRow = Instance.new("Frame")
-	navRow.Size = UDim2.new(1, 0, 0, 24)
-	navRow.BackgroundTransparency = 1
-	navRow.LayoutOrder = 9
-	navRow.Parent = panel
+	local navColumn = Instance.new("Frame")
+	navColumn.Size = UDim2.new(1, 0, 0, 50)
+	navColumn.BackgroundTransparency = 1
+	navColumn.LayoutOrder = 9
+	navColumn.Parent = panel
 
 	local spellBuilderButton =
-		makeButton(navRow, "Spell Builder", UDim2.new(0.54, -2, 1, 0), 1, COLORS.equipBtn)
+		makeButton(navColumn, "Spell Builder", UDim2.new(1, 0, 0, 24), 1, COLORS.equipBtn)
+
+	local subNavRow = Instance.new("Frame")
+	subNavRow.Size = UDim2.new(1, 0, 0, 22)
+	subNavRow.Position = UDim2.fromOffset(0, 28)
+	subNavRow.BackgroundTransparency = 1
+	subNavRow.Parent = navColumn
+
+	local spellbookBtnColor = Color3.fromRGB(72, 64, 120)
+	local spellbookButton =
+		makeButton(subNavRow, "Spellbook", UDim2.new(0.5, -2, 1, 0), 1, spellbookBtnColor)
 	local masteryButton =
-		makeButton(navRow, "Mastery", UDim2.new(0.46, -2, 1, 0), 2, COLORS.debugBtn)
-	masteryButton.Position = UDim2.new(0.54, 2, 0, 0)
+		makeButton(subNavRow, "Mastery", UDim2.new(0.5, -2, 1, 0), 2, COLORS.debugBtn)
+	masteryButton.Position = UDim2.new(0.5, 2, 0, 0)
 
 	-- Compact floating notification area outside the main panel
 	local notificationArea = Instance.new("Frame")
@@ -563,7 +575,8 @@ function LoadoutController.Start(remotes: Folder)
 				then (if slot == "defense" then profile.spells.defense else profile.spells.primary)
 				else nil
 
-			if slot == "defense" and profile and profile.level < 5 then
+			local devUnlockAll = ModuleRegistry.IsDevUnlockAll()
+			if slot == "defense" and profile and not devUnlockAll and profile.level < 5 then
 				button.Text = "Defense Spell (Unlocks Lv 5)"
 				button.BackgroundColor3 = COLORS.equippedBtn
 				button.TextColor3 = COLORS.textMuted
@@ -591,6 +604,7 @@ function LoadoutController.Start(remotes: Folder)
 			local compiledRes = SpellCompiler.Compile(recipe, {
 				playerLevel = if profile then profile.level else 1,
 				mastery = if profile then profile.mastery else nil,
+				ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
 			})
 			if compiledRes.ok and compiledRes.spell then
 				label = compiledRes.spell.displayName
@@ -700,28 +714,56 @@ function LoadoutController.Start(remotes: Folder)
 	local function updateSpellBuilderButton(open: boolean)
 		spellBuilderButton.Text = if open then "Close Builder" else "Spell Builder"
 		spellBuilderButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.equipBtn
-		if open and MasteryController.IsOpen() then
-			MasteryController.SetOpen(false)
+		if open then
+			if SpellbookController.IsOpen() then
+				SpellbookController.SetOpen(false)
+			end
+			if MasteryController.IsOpen() then
+				MasteryController.SetOpen(false)
+			end
+		end
+	end
+
+	local function updateSpellbookButton(open: boolean)
+		spellbookButton.Text = if open then "Close Spellbook" else "Spellbook"
+		spellbookButton.BackgroundColor3 = if open then COLORS.unequipBtn else spellbookBtnColor
+		if open then
+			if SpellBuilderController.IsOpen() then
+				SpellBuilderController.SetOpen(false)
+			end
+			if MasteryController.IsOpen() then
+				MasteryController.SetOpen(false)
+			end
 		end
 	end
 
 	local function updateMasteryButton(open: boolean)
 		masteryButton.Text = if open then "Close Mastery" else "Mastery"
 		masteryButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.debugBtn
-		if open and SpellBuilderController.IsOpen() then
-			SpellBuilderController.SetOpen(false)
+		if open then
+			if SpellBuilderController.IsOpen() then
+				SpellBuilderController.SetOpen(false)
+			end
+			if SpellbookController.IsOpen() then
+				SpellbookController.SetOpen(false)
+			end
 		end
 	end
 
 	spellBuilderButton.MouseButton1Click:Connect(function()
 		SpellBuilderController.Toggle()
 	end)
+	spellbookButton.MouseButton1Click:Connect(function()
+		SpellbookController.Toggle()
+	end)
 	masteryButton.MouseButton1Click:Connect(function()
 		MasteryController.Toggle()
 	end)
 	SpellBuilderController.OnVisibilityChanged(updateSpellBuilderButton)
+	SpellbookController.OnVisibilityChanged(updateSpellbookButton)
 	MasteryController.OnVisibilityChanged(updateMasteryButton)
 	updateSpellBuilderButton(SpellBuilderController.IsOpen())
+	updateSpellbookButton(SpellbookController.IsOpen())
 	updateMasteryButton(MasteryController.IsOpen())
 
 	if RunService:IsStudio() then
@@ -804,7 +846,7 @@ function LoadoutController.Start(remotes: Folder)
 				then (if slot == "defense" then profile.spells.defense else profile.spells.primary)
 				else nil
 
-			if slot == "defense" and profile.level < 5 then
+			if slot == "defense" and not ModuleRegistry.IsDevUnlockAll() and profile.level < 5 then
 				summaryLabel.Text = "  " .. titlePrefix .. "Locked (Lv 5)"
 				summaryLabel.TextColor3 = COLORS.textMuted
 			elseif recipe then

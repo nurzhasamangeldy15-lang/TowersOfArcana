@@ -9,6 +9,7 @@ end
 
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 
@@ -243,14 +244,24 @@ check(
 	Modules.cinder_spark ~= nil and Modules.ash_lance ~= nil and Modules.kiln_ward ~= nil
 )
 
--- 8. Profile v2 -> v4 SpellRecipe + Mastery migration preserves progression & unlocks
+-- 8. Profile v2 -> v5 SpellRecipe + Mastery + Modules Spellbook migration
 do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	check(
-		"default_profile_has_spells_and_mastery",
-		defaultProfile.schemaVersion == 4
+		"default_profile_has_spells_mastery_and_modules",
+		defaultProfile.schemaVersion == 5
 			and typeof(defaultProfile.spells) == "table"
 			and typeof(defaultProfile.mastery) == "table"
+			and typeof(defaultProfile.modules) == "table"
+			and defaultProfile.modules.deliveries.projectile == true
+			and defaultProfile.modules.deliveries.beam == false
+			and defaultProfile.modules.deliveries.ward == false
+			and defaultProfile.modules.elements.ember == true
+			and defaultProfile.modules.elements.wind == false
+			and defaultProfile.modules.elements.stone == false
+			and defaultProfile.modules.augments.split == false
+			and defaultProfile.modules.augments.explosion == false
+			and defaultProfile.modules.augments.chain == false
 			and defaultProfile.mastery.projectile ~= nil
 			and defaultProfile.mastery.wind ~= nil
 	)
@@ -272,6 +283,7 @@ do
 		offense = "ash_lance",
 		defense = "kiln_ward",
 	}
+	legacyV2.modules = nil :: any
 	legacyV2.spells = nil :: any
 	legacyV2.mastery = nil :: any
 
@@ -286,6 +298,10 @@ do
 				and migrated.unlockedModules.elem_ember
 				and migrated.unlockedModules.mod_explosion
 				and migrated.unlockedModules.mod_ward
+				and migrated.modules.deliveries.projectile == true
+				and migrated.modules.deliveries.ward == true
+				and migrated.modules.elements.ember == true
+				and migrated.modules.augments.explosion == true
 		)
 		check("v2_preserves_loadout", migrated.loadout.core == "cinder_spark" and migrated.loadout.offense == "ash_lance" and migrated.loadout.defense == "kiln_ward")
 		check(
@@ -462,6 +478,30 @@ do
 			quakeBurst.spell.damage == 38 and quakeBurst.spell.aoeRadius == 18 and quakeBurst.spell.cooldown == 2.5
 		)
 	end
+end
+
+-- 11. ModuleRegistry, Spellbook counts & ignoreProgression override
+do
+	local defaultProfile = PlayerDataService.CreateDefaultProfile()
+	local ownedUnlocked, totalModules = ModuleRegistry.CountUnlocked(defaultProfile, true)
+	check("module_registry_total_9", totalModules == 9)
+	check("module_registry_default_owned_2", ownedUnlocked == 2)
+	check("module_registry_starter_projectile", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "projectile", true))
+	check("module_registry_starter_ember", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "ember", true))
+	check("module_registry_locked_beam", not ModuleRegistry.IsUnlockedInProfile(defaultProfile, "beam", true))
+	check("module_registry_locked_wind", not ModuleRegistry.IsUnlockedInProfile(defaultProfile, "wind", true))
+
+	if ModuleRegistry.IsDevUnlockAll() then
+		local devUnlocked, _ = ModuleRegistry.CountUnlocked(defaultProfile, false)
+		check("module_registry_dev_override_all", devUnlocked == totalModules)
+	end
+
+	local devBypassCompile = SpellCompiler.Compile({
+		delivery = "mod_beam",
+		element = "elem_wind",
+		augments = { "mod_explosion", "mod_split", "mod_chain" },
+	}, { playerLevel = 1, ignoreProgression = true })
+	check("compiler_ignore_progression_ok", devBypassCompile.ok and devBypassCompile.spell ~= nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
