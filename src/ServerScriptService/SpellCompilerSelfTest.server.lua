@@ -12,6 +12,7 @@ local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
 local ModuleTiers = require(ReplicatedStorage.Shared.Config.ModuleTiers)
 local ModuleDefinition = require(ReplicatedStorage.Shared.ModuleDefinition)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
+local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 
@@ -605,6 +606,37 @@ do
 		order = 101,
 	})
 	check("display_hint_unknown_tier_nil", ModuleRegistry.GetDisplayHint(unknownTierMock) == nil)
+end
+
+-- 13. CharacterData accessors return exact underlying tables and nil on nil profile
+do
+	local defaultProfile = PlayerDataService.CreateDefaultProfile()
+	check(
+		"character_data_get_modules_book_rawequal",
+		rawequal(CharacterData.GetModulesBook(defaultProfile) :: any, defaultProfile.modules :: any)
+	)
+	check(
+		"character_data_get_unlocked_modules_rawequal",
+		rawequal(CharacterData.GetUnlockedModules(defaultProfile) :: any, defaultProfile.unlockedModules :: any)
+	)
+	check(
+		"character_data_get_mastery_book_rawequal",
+		rawequal(CharacterData.GetMasteryBook(defaultProfile) :: any, defaultProfile.mastery :: any)
+	)
+	check(
+		"character_data_get_loadout_rawequal",
+		rawequal(CharacterData.GetLoadout(defaultProfile) :: any, defaultProfile.loadout :: any)
+	)
+	check(
+		"character_data_get_spells_rawequal",
+		rawequal(CharacterData.GetSpells(defaultProfile) :: any, defaultProfile.spells :: any)
+	)
+
+	check("character_data_get_modules_book_nil", CharacterData.GetModulesBook(nil) == nil)
+	check("character_data_get_unlocked_modules_nil", CharacterData.GetUnlockedModules(nil) == nil)
+	check("character_data_get_mastery_book_nil", CharacterData.GetMasteryBook(nil) == nil)
+	check("character_data_get_loadout_nil", CharacterData.GetLoadout(nil) == nil)
+	check("character_data_get_spells_nil", CharacterData.GetSpells(nil) == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

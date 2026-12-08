@@ -35,6 +35,7 @@ Core loop: explore, find a module, expand the Spellbook, build new spell combina
 - Config ids already saved in a profile are never renamed. Add a new id and migrate.
 - Developer unlocks (`ModuleRegistry.IsDevUnlockAll`) are never saved into player progression.
 - Access module data through character-container accessors so character slots can be added later. Data is account-scoped for now.
+- Read module, mastery, loadout, and spell data outside `PlayerDataService` only through `CharacterData`.
 - Prefer data in Config over new services.
 - Mobile and PC from day one: touch-friendly UI, no complex drag and drop.
 
