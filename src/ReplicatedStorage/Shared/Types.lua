@@ -7,7 +7,7 @@
 
 local Types = {}
 
-export type ElementId = "ember" | "tide" | "stone" | "gale" | "arcane"
+export type ElementId = "neutral" | "ember" | "tide" | "stone" | "gale" | "arcane"
 export type SlotId = "core" | "offense" | "defense" | "utility" | "signature"
 export type Rarity = "common" | "rare" | "epic" | "legendary"
 export type EffectKind = "projectile" | "line" | "heal" | "shield" | "burn" | "impulse"
@@ -109,8 +109,8 @@ export type AchievementRecord = {
 }
 
 export type SpellRecipe = {
-	delivery: string,
-	element: string,
+	delivery: string?,
+	element: string?,
 	augments: { string }?,
 }
 

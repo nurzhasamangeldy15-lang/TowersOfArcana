@@ -11,6 +11,7 @@ local Levels = require(script.Parent.Config.Levels)
 local Mastery = require(script.Parent.Config.Mastery)
 
 type CompiledSpell = Types.CompiledSpell
+type ElementId = Types.ElementId
 type MasteryBook = Types.MasteryBook
 type ModuleDef = Types.ModuleDef
 type SpellCompileResult = Types.SpellCompileResult
@@ -34,6 +35,31 @@ local AUGMENT_SLOTS: { [string]: boolean } = {
 	offense = true,
 	utility = true,
 	signature = true,
+}
+
+local NEUTRAL_DELIVERY_SPEC: SpellComponentSpec = {
+	kind = "delivery",
+	deliveryMode = "self",
+	targeting = "self",
+	allowsAugments = true,
+	baseDamage = 0,
+	focusCostDelta = 0,
+	cooldownDelta = 0,
+}
+
+local NEUTRAL_ELEMENT_SPEC: SpellComponentSpec = {
+	kind = "element",
+	damageBonus = 0,
+	damageMultiplier = 1.0,
+	cooldownMultiplier = 1.0,
+	focusCostDelta = 0,
+	cooldownDelta = 0,
+	rangeBonus = 0,
+	projectileSpeedMultiplier = 1.0,
+	chainRangeBonus = 0,
+	beamRangeBonus = 0,
+	shieldBonus = 0,
+	durationBonus = 0,
 }
 
 local NAMED_RECIPES: { [string]: string } = {
@@ -110,11 +136,18 @@ function SpellCompiler.GetMaxAugmentsForLevel(playerLevel: number): number
 	return count
 end
 
-function SpellCompiler.BuildRecipeKey(deliveryId: string, elementModuleId: string, sortedAugments: { string }): string
-	if #sortedAugments == 0 then
-		return deliveryId .. "+" .. elementModuleId
+function SpellCompiler.BuildRecipeKey(deliveryId: string?, elementModuleId: string?, sortedAugments: { string }): string
+	local parts: { string } = {}
+	if typeof(deliveryId) == "string" and deliveryId ~= "" then
+		table.insert(parts, deliveryId)
 	end
-	return deliveryId .. "+" .. elementModuleId .. "+" .. table.concat(sortedAugments, "+")
+	if typeof(elementModuleId) == "string" and elementModuleId ~= "" then
+		table.insert(parts, elementModuleId)
+	end
+	for _, augId in sortedAugments do
+		table.insert(parts, augId)
+	end
+	return table.concat(parts, "+")
 end
 
 local function resolveTargeting(
@@ -162,15 +195,17 @@ end
 
 local function resolveDisplayName(
 	recipeKey: string,
-	elementDef: ModuleDef,
-	deliveryDef: ModuleDef,
+	elementDef: ModuleDef?,
+	deliveryDef: ModuleDef?,
 	sortedAugments: { string }
 ): string
 	local named = NAMED_RECIPES[recipeKey]
 	if named then
 		return named
 	end
-	local baseName = elementDef.name .. " " .. deliveryDef.name
+	local elementName = if elementDef then elementDef.name else "Neutral"
+	local deliveryName = if deliveryDef then deliveryDef.name else nil
+	local baseName = if deliveryName then (elementName .. " " .. deliveryName) else elementName
 	if #sortedAugments == 0 then
 		return baseName
 	end
@@ -178,6 +213,9 @@ local function resolveDisplayName(
 	for _, augId in sortedAugments do
 		local augDef = Modules[augId]
 		table.insert(augNames, if augDef then augDef.name else augId)
+	end
+	if not deliveryName and not elementDef and #augNames == 1 then
+		return "Neutral " .. augNames[1]
 	end
 	return baseName .. " (" .. table.concat(augNames, " + ") .. ")"
 end
@@ -187,37 +225,63 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		return { ok = false, error = "invalid_recipe" }
 	end
 
-	local deliveryId = recipe.delivery
-	local elementModuleId = recipe.element
-	if typeof(deliveryId) ~= "string" or deliveryId == "" then
-		return { ok = false, error = "invalid_delivery" }
-	end
-	if typeof(elementModuleId) ~= "string" or elementModuleId == "" then
-		return { ok = false, error = "invalid_element" }
-	end
-
-	local deliveryDef = Modules[deliveryId]
-	local deliverySpec = if deliveryDef then deliveryDef.component else nil
-	if not deliveryDef or not deliverySpec or deliverySpec.kind ~= "delivery" then
+	local rawDelivery = recipe.delivery
+	local hasDelivery = rawDelivery ~= nil and rawDelivery ~= ""
+	if hasDelivery and typeof(rawDelivery) ~= "string" then
 		return { ok = false, error = "invalid_delivery" }
 	end
 
-	local elementDef = Modules[elementModuleId]
-	local elementSpec = if elementDef then elementDef.component else nil
-	if not elementDef or not elementSpec or elementSpec.kind ~= "element" then
+	local rawElement = recipe.element
+	local hasElement = rawElement ~= nil and rawElement ~= ""
+	if hasElement and typeof(rawElement) ~= "string" then
 		return { ok = false, error = "invalid_element" }
-	end
-
-	local ignoreProgression = options ~= nil and options.ignoreProgression == true
-	if not ignoreProgression and options and options.playerLevel ~= nil then
-		if options.playerLevel < getRequiredElementLevel(elementDef.element) then
-			return { ok = false, error = "locked_element" }
-		end
 	end
 
 	local rawAugments = recipe.augments or {}
 	if typeof(rawAugments) ~= "table" then
 		return { ok = false, error = "invalid_augment" }
+	end
+
+	if not hasDelivery and not hasElement and #rawAugments == 0 then
+		return { ok = false, error = "invalid_recipe" }
+	end
+
+	local deliveryId = if hasDelivery then rawDelivery :: string else ""
+	local elementModuleId = if hasElement then rawElement :: string else ""
+
+	local deliveryDef: ModuleDef? = nil
+	local deliverySpec: SpellComponentSpec
+	if hasDelivery then
+		deliveryDef = Modules[deliveryId]
+		local foundSpec = if deliveryDef then deliveryDef.component else nil
+		if not deliveryDef or not foundSpec or foundSpec.kind ~= "delivery" then
+			return { ok = false, error = "invalid_delivery" }
+		end
+		deliverySpec = foundSpec
+	else
+		deliverySpec = NEUTRAL_DELIVERY_SPEC
+	end
+
+	local elementDef: ModuleDef? = nil
+	local elementSpec: SpellComponentSpec
+	local elementId: ElementId = "neutral"
+	if hasElement then
+		elementDef = Modules[elementModuleId]
+		local foundSpec = if elementDef then elementDef.component else nil
+		if not elementDef or not foundSpec or foundSpec.kind ~= "element" then
+			return { ok = false, error = "invalid_element" }
+		end
+		elementSpec = foundSpec
+		elementId = elementDef.element
+	else
+		elementSpec = NEUTRAL_ELEMENT_SPEC
+	end
+
+	local ignoreProgression = options ~= nil and options.ignoreProgression == true
+	if hasElement and elementDef and not ignoreProgression and options and options.playerLevel ~= nil then
+		if options.playerLevel < getRequiredElementLevel(elementDef.element) then
+			return { ok = false, error = "locked_element" }
+		end
 	end
 
 	local maxAugments = DEFAULT_MAX_AUGMENTS
@@ -335,11 +399,14 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 	local duration = if deliverySpec.duration
 		then deliverySpec.duration + (elementSpec.durationBonus or 0)
 		else nil
-	local wardRadius: number? = if deliveryMode == "self" then DEFAULT_WARD_RADIUS else nil
+	local wardRadius: number? = if deliverySpec.baseShield ~= nil then DEFAULT_WARD_RADIUS else nil
 
 	if options and options.mastery then
 		local masteryBook = options.mastery
 		for _, moduleId in { deliveryId, elementModuleId } do
+			if moduleId == "" then
+				continue
+			end
 			local categoryId = Mastery.ModuleToCategory[moduleId]
 			local record = if categoryId then masteryBook[categoryId] else nil
 			local bonus = if categoryId and record and record.rank > 0
@@ -387,7 +454,7 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		displayName = resolveDisplayName(recipeKey, elementDef, deliveryDef, sortedAugments),
 		delivery = deliveryId,
 		deliveryMode = deliveryMode,
-		element = elementDef.element,
+		element = elementId,
 		elementModule = elementModuleId,
 		augments = sortedAugments,
 		targeting = finalTargeting,
