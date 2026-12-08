@@ -282,6 +282,27 @@ function ModuleRegistry.IsUnlockedInProfile(
 	return false
 end
 
+function ModuleRegistry.IsUsableInProfile(
+	profile: Profile?,
+	idOrModuleId: string,
+	ignoreDevOverride: boolean?
+): boolean
+	local def = ModuleRegistry.Get(idOrModuleId)
+	if not def then
+		return false
+	end
+	if not ModuleRegistry.IsUnlockedInProfile(profile, def.id, ignoreDevOverride) then
+		return false
+	end
+	if not ignoreDevOverride and ModuleRegistry.IsDevUnlockAll() then
+		return true
+	end
+	if def.requiredLevel == nil then
+		return true
+	end
+	return profile ~= nil and profile.level >= def.requiredLevel
+end
+
 function ModuleRegistry.CountUnlocked(profile: Profile?, ignoreDevOverride: boolean?): (number, number)
 	local total = #definitions
 	local unlocked = 0

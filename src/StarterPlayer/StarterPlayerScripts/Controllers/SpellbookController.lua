@@ -58,6 +58,10 @@ local COLORS = {
 	textMuted = Color3.fromRGB(134, 130, 148),
 	unlockedBg = Color3.fromRGB(32, 68, 46),
 	unlockedText = Color3.fromRGB(134, 234, 160),
+	ownedPendingBg = Color3.fromRGB(48, 46, 62),
+	ownedPendingText = Color3.fromRGB(204, 200, 218),
+	ownedPendingBorder = Color3.fromRGB(108, 104, 126),
+	ownedPendingStrip = Color3.fromRGB(140, 136, 158),
 	lockedBg = Color3.fromRGB(52, 34, 38),
 	lockedText = Color3.fromRGB(224, 138, 132),
 	devBadgeBg = Color3.fromRGB(56, 44, 88),
@@ -154,8 +158,8 @@ function SpellbookController.Start(remotes: Folder)
 		local camera = workspace.CurrentCamera
 		local viewportX = if camera then camera.ViewportSize.X else 1920
 		local viewportY = if camera then camera.ViewportSize.Y else 1080
-		local width = math.clamp(viewportX - 64, 540, 740)
-		local height = math.clamp(viewportY - 64, 420, 580)
+		local width = math.clamp(viewportX - 24, 300, 740)
+		local height = math.clamp(viewportY - 24, 320, 580)
 		modal.Size = UDim2.fromOffset(width, height)
 	end
 	updateResponsiveSize()
@@ -187,7 +191,7 @@ function SpellbookController.Start(remotes: Folder)
 	addStroke(header, Color3.fromRGB(92, 68, 50), 1, 0.35)
 
 	local titleLabel = Instance.new("TextLabel")
-	titleLabel.Size = UDim2.new(0.4, -12, 1, 0)
+	titleLabel.Size = UDim2.new(0.36, -12, 1, 0)
 	titleLabel.Position = UDim2.fromOffset(12, 0)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBold
@@ -198,14 +202,15 @@ function SpellbookController.Start(remotes: Folder)
 	titleLabel.Parent = header
 
 	local progressLabel = Instance.new("TextLabel")
-	progressLabel.Size = UDim2.new(0.6, -46, 1, 0)
-	progressLabel.Position = UDim2.new(0.4, 0, 0, 0)
+	progressLabel.Size = UDim2.new(0.64, -46, 1, 0)
+	progressLabel.Position = UDim2.new(0.36, 0, 0, 0)
 	progressLabel.BackgroundTransparency = 1
 	progressLabel.Font = Enum.Font.GothamBold
 	progressLabel.TextSize = 12
+	progressLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	progressLabel.TextColor3 = COLORS.textSecondary
 	progressLabel.TextXAlignment = Enum.TextXAlignment.Right
-	progressLabel.Text = "Unlocked Modules: 0 / 0"
+	progressLabel.Text = "Owned: 0 / 0"
 	progressLabel.Parent = header
 
 	local closeButton = Instance.new("TextButton")
@@ -222,7 +227,7 @@ function SpellbookController.Start(remotes: Folder)
 
 	-- Scrollable section body
 	local bodyScroll = Instance.new("ScrollingFrame")
-	bodyScroll.Size = UDim2.new(1, 0, 1, -76)
+	bodyScroll.Size = UDim2.new(1, 0, 1, -84)
 	bodyScroll.Position = UDim2.fromOffset(0, 46)
 	bodyScroll.CanvasSize = UDim2.fromOffset(0, 0)
 	bodyScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -245,13 +250,14 @@ function SpellbookController.Start(remotes: Folder)
 	bodyLayout.Parent = bodyScroll
 
 	local footerLabel = Instance.new("TextLabel")
-	footerLabel.Size = UDim2.new(1, 0, 0, 22)
-	footerLabel.Position = UDim2.new(0, 0, 1, -22)
+	footerLabel.Size = UDim2.new(1, 0, 0, 30)
+	footerLabel.Position = UDim2.new(0, 0, 1, -30)
 	footerLabel.BackgroundColor3 = COLORS.cardBg
 	footerLabel.BackgroundTransparency = 0.2
 	footerLabel.BorderSizePixel = 0
 	footerLabel.Font = Enum.Font.Gotham
-	footerLabel.TextSize = 11
+	footerLabel.TextSize = 12
+	footerLabel.TextWrapped = true
 	footerLabel.TextColor3 = COLORS.textMuted
 	footerLabel.Text = "Permanent character unlocks. Collect modules across Towers to expand your Spell Builder."
 	footerLabel.Parent = modal
@@ -259,108 +265,189 @@ function SpellbookController.Start(remotes: Folder)
 
 	local latestProfile: Profile? = nil
 
-	local function createModuleCard(def: ModuleDefEntry, layoutOrder: number, isUnlocked: boolean, isOwned: boolean, parent: Instance)
+	type CardState = "usable" | "ownedPending" | "locked"
+
+	local function createModuleCard(
+		def: ModuleDefEntry,
+		layoutOrder: number,
+		state: CardState,
+		isOwned: boolean,
+		displayHint: string?,
+		parent: Instance
+	)
 		local accent = MODULE_ACCENTS[def.id] or COLORS.titleText
+		local isUsable = state == "usable"
+		local isOwnedPending = state == "ownedPending"
 
 		local card = Instance.new("Frame")
 		card.Name = "Module_" .. def.id
-		card.Size = UDim2.new(1, 0, 0, if isUnlocked then 66 else 80)
-		card.BackgroundColor3 = if isUnlocked then COLORS.cardBg else COLORS.lockedCardBg
-		card.BackgroundTransparency = if isUnlocked then 0.06 else 0.16
+		card.Size = UDim2.new(1, 0, 0, 0)
+		card.AutomaticSize = Enum.AutomaticSize.Y
+		card.BackgroundColor3 = if state == "locked" then COLORS.lockedCardBg else COLORS.cardBg
+		card.BackgroundTransparency = if state == "locked" then 0.16 else 0.06
 		card.BorderSizePixel = 0
 		card.LayoutOrder = layoutOrder
 		card.Parent = parent
 		addCorner(card, 7)
+
+		local strokeColor = if isUsable
+			then accent
+			elseif isOwnedPending then COLORS.ownedPendingBorder
+			else Color3.fromRGB(72, 66, 86)
 		addStroke(
 			card,
-			if isUnlocked then accent else Color3.fromRGB(72, 66, 86),
-			if isUnlocked then 1.25 else 1,
-			if isUnlocked then 0.25 else 0.5
+			strokeColor,
+			if isUsable then 1.25 else 1,
+			if isUsable then 0.25 else 0.45
 		)
 
 		local accentStrip = Instance.new("Frame")
 		accentStrip.Size = UDim2.new(0, 4, 1, 0)
-		accentStrip.BackgroundColor3 = if isUnlocked then accent else COLORS.textMuted
-		accentStrip.BackgroundTransparency = if isUnlocked then 0 else 0.45
+		accentStrip.BackgroundColor3 = if isUsable
+			then accent
+			elseif isOwnedPending then COLORS.ownedPendingStrip
+			else COLORS.textMuted
+		accentStrip.BackgroundTransparency = if state == "locked" then 0.45 else 0
 		accentStrip.BorderSizePixel = 0
 		accentStrip.Parent = card
 		addCorner(accentStrip, 3)
 
+		local cardContent = Instance.new("Frame")
+		cardContent.Size = UDim2.new(1, -4, 0, 0)
+		cardContent.Position = UDim2.fromOffset(4, 0)
+		cardContent.AutomaticSize = Enum.AutomaticSize.Y
+		cardContent.BackgroundTransparency = 1
+		cardContent.Parent = card
+
 		local cardPad = Instance.new("UIPadding")
 		cardPad.PaddingTop = UDim.new(0, 8)
 		cardPad.PaddingBottom = UDim.new(0, 8)
-		cardPad.PaddingLeft = UDim.new(0, 14)
+		cardPad.PaddingLeft = UDim.new(0, 10)
 		cardPad.PaddingRight = UDim.new(0, 10)
-		cardPad.Parent = card
+		cardPad.Parent = cardContent
+
+		local cardLayout = Instance.new("UIListLayout")
+		cardLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		cardLayout.Padding = UDim.new(0, 4)
+		cardLayout.Parent = cardContent
+
+		local topRow = Instance.new("Frame")
+		topRow.Size = UDim2.new(1, 0, 0, 0)
+		topRow.AutomaticSize = Enum.AutomaticSize.Y
+		topRow.BackgroundTransparency = 1
+		topRow.LayoutOrder = 1
+		topRow.Parent = cardContent
 
 		local nameLabel = Instance.new("TextLabel")
-		nameLabel.Size = UDim2.new(0.68, 0, 0, 20)
+		nameLabel.Size = UDim2.new(1, -162, 0, 22)
+		nameLabel.AutomaticSize = Enum.AutomaticSize.Y
 		nameLabel.BackgroundTransparency = 1
 		nameLabel.Font = Enum.Font.GothamBold
-		nameLabel.TextSize = 13
-		nameLabel.TextColor3 = if isUnlocked then COLORS.textPrimary else COLORS.textSecondary
+		nameLabel.TextSize = 14
+		nameLabel.TextWrapped = true
+		nameLabel.TextColor3 = if state == "locked" then COLORS.textSecondary else COLORS.textPrimary
 		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+		nameLabel.TextYAlignment = Enum.TextYAlignment.Center
 		nameLabel.Text = def.name
-		nameLabel.Parent = card
+		nameLabel.Parent = topRow
+
+		local badgeText = if isUsable
+			then (if isOwned then "✓ UNLOCKED" else "✓ UNLOCKED (DEV)")
+			elseif isOwnedPending then string.format("OWNED · LV %d", def.requiredLevel or 1)
+			else "🔒 LOCKED"
+		local badgeBg = if isUsable
+			then (if isOwned then COLORS.unlockedBg else COLORS.devBadgeBg)
+			elseif isOwnedPending then COLORS.ownedPendingBg
+			else COLORS.lockedBg
+		local badgeTextColor = if isUsable
+			then (if isOwned then COLORS.unlockedText else COLORS.devBadgeText)
+			elseif isOwnedPending then COLORS.ownedPendingText
+			else COLORS.lockedText
 
 		local statusBadge = Instance.new("TextLabel")
-		statusBadge.Size = UDim2.fromOffset(if isUnlocked and not isOwned then 128 else 96, 20)
+		statusBadge.Size = UDim2.fromOffset(0, 22)
+		statusBadge.AutomaticSize = Enum.AutomaticSize.X
 		statusBadge.AnchorPoint = Vector2.new(1, 0)
 		statusBadge.Position = UDim2.new(1, 0, 0, 0)
-		statusBadge.BackgroundColor3 = if isUnlocked
-			then (if isOwned then COLORS.unlockedBg else COLORS.devBadgeBg)
-			else COLORS.lockedBg
+		statusBadge.BackgroundColor3 = badgeBg
 		statusBadge.BorderSizePixel = 0
 		statusBadge.Font = Enum.Font.GothamBold
-		statusBadge.TextSize = 10
-		statusBadge.TextColor3 = if isUnlocked
-			then (if isOwned then COLORS.unlockedText else COLORS.devBadgeText)
-			else COLORS.lockedText
-		statusBadge.Text = if isUnlocked
-			then (if isOwned then "✓ UNLOCKED" else "✓ UNLOCKED (DEV)")
-			else "🔒 LOCKED"
-		statusBadge.Parent = card
+		statusBadge.TextSize = 12
+		statusBadge.TextColor3 = badgeTextColor
+		statusBadge.Text = badgeText
+		statusBadge.Parent = topRow
 		addCorner(statusBadge, 4)
 
+		local badgePad = Instance.new("UIPadding")
+		badgePad.PaddingLeft = UDim.new(0, 8)
+		badgePad.PaddingRight = UDim.new(0, 8)
+		badgePad.Parent = statusBadge
+
 		local descLabel = Instance.new("TextLabel")
-		descLabel.Size = UDim2.new(1, 0, 0, 26)
-		descLabel.Position = UDim2.fromOffset(0, 22)
+		descLabel.Size = UDim2.new(1, 0, 0, 0)
+		descLabel.AutomaticSize = Enum.AutomaticSize.Y
 		descLabel.BackgroundTransparency = 1
 		descLabel.Font = Enum.Font.Gotham
-		descLabel.TextSize = 11
+		descLabel.TextSize = 12
 		descLabel.TextWrapped = true
-		descLabel.TextColor3 = if isUnlocked then COLORS.textSecondary else COLORS.textMuted
+		descLabel.TextColor3 = if state == "locked" then COLORS.textMuted else COLORS.textSecondary
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
 		descLabel.TextYAlignment = Enum.TextYAlignment.Top
 		descLabel.Text = def.description
-		descLabel.Parent = card
+		descLabel.LayoutOrder = 2
+		descLabel.Parent = cardContent
 
-		if not isUnlocked then
+		local hintText: string? = nil
+		local hintColor = COLORS.titleText
+		if isOwnedPending then
+			hintText = string.format("Reaches full power at level %d", def.requiredLevel or 1)
+			hintColor = COLORS.ownedPendingText
+		elseif state == "locked" and displayHint then
+			hintText = "Unlock: " .. displayHint
+			hintColor = COLORS.titleText
+		end
+
+		if hintText then
 			local reqLabel = Instance.new("TextLabel")
-			reqLabel.Size = UDim2.new(1, 0, 0, 16)
-			reqLabel.Position = UDim2.fromOffset(0, 50)
+			reqLabel.Size = UDim2.new(1, 0, 0, 0)
+			reqLabel.AutomaticSize = Enum.AutomaticSize.Y
 			reqLabel.BackgroundTransparency = 1
 			reqLabel.Font = Enum.Font.GothamBold
-			reqLabel.TextSize = 10
-			reqLabel.TextColor3 = COLORS.titleText
+			reqLabel.TextSize = 12
+			reqLabel.TextWrapped = true
+			reqLabel.TextColor3 = hintColor
 			reqLabel.TextXAlignment = Enum.TextXAlignment.Left
-			reqLabel.Text = "Unlock Requirement: " .. def.requirementText
-			reqLabel.Parent = card
+			reqLabel.Text = hintText
+			reqLabel.LayoutOrder = 3
+			reqLabel.Parent = cardContent
 		end
 	end
 
 	local function refreshAll()
 		local profile = latestProfile
 		local devAll = ModuleRegistry.IsDevUnlockAll()
-		local unlockedCount, totalCount = ModuleRegistry.CountUnlocked(profile)
-		local ownedCount, _ = ModuleRegistry.CountUnlocked(profile, true)
+		local unlockedCount, _ = ModuleRegistry.CountUnlocked(profile)
+		local ownedCount = 0
+		local visibleTotal = 0
+
+		for _, def in ModuleRegistry.GetAll() do
+			local isOwned = ModuleRegistry.IsUnlockedInProfile(profile, def.id, true)
+			local isUnlocked = ModuleRegistry.IsUnlockedInProfile(profile, def.id)
+			local displayHint = ModuleRegistry.GetDisplayHint(def)
+			if isOwned then
+				ownedCount += 1
+			end
+			if isOwned or isUnlocked or displayHint ~= nil then
+				visibleTotal += 1
+			end
+		end
 
 		if devAll then
-			progressLabel.Text = string.format("Unlocked Modules: %d / %d  (Owned: %d)", unlockedCount, totalCount, ownedCount)
+			progressLabel.Text = string.format("Owned: %d / %d  (Dev: %d / %d)", ownedCount, visibleTotal, unlockedCount, visibleTotal)
 			footerLabel.Text = "Developer Override Active: All modules accessible in Spell Builder for testing."
 			footerLabel.TextColor3 = COLORS.devBadgeText
 		else
-			progressLabel.Text = string.format("Unlocked Modules: %d / %d", unlockedCount, totalCount)
+			progressLabel.Text = string.format("Owned: %d / %d", ownedCount, visibleTotal)
 			footerLabel.Text = "Permanent character unlocks. Collect modules across Towers to expand your Spell Builder."
 			footerLabel.TextColor3 = COLORS.textMuted
 		end
@@ -369,11 +456,35 @@ function SpellbookController.Start(remotes: Folder)
 
 		for sectionIndex, section in SECTIONS do
 			local defs = ModuleRegistry.GetByBucket(section.bucket)
-			local sectionUnlocked = 0
+			local visibleDefs: { { def: ModuleDefEntry, state: CardState, isOwned: boolean, hint: string? } } = {}
+			local sectionOwnedOrActive = 0
 			for _, def in defs do
-				if ModuleRegistry.IsUnlockedInProfile(profile, def.id) then
-					sectionUnlocked += 1
+				local isOwned = ModuleRegistry.IsUnlockedInProfile(profile, def.id, true)
+				local isUnlocked = ModuleRegistry.IsUnlockedInProfile(profile, def.id)
+				local isUsable = ModuleRegistry.IsUsableInProfile(profile, def.id)
+				local displayHint = ModuleRegistry.GetDisplayHint(def)
+
+				if not isOwned and not isUnlocked and displayHint == nil then
+					continue
 				end
+
+				local state: CardState = if isUsable
+					then "usable"
+					elseif isOwned then "ownedPending"
+					else "locked"
+				if isOwned or isUnlocked then
+					sectionOwnedOrActive += 1
+				end
+				table.insert(visibleDefs, {
+					def = def,
+					state = state,
+					isOwned = isOwned,
+					hint = displayHint,
+				})
+			end
+
+			if #visibleDefs == 0 then
+				continue
 			end
 
 			local sectionFrame = Instance.new("Frame")
@@ -410,7 +521,7 @@ function SpellbookController.Start(remotes: Folder)
 			sectionTitle.Size = UDim2.new(0.7, 0, 1, 0)
 			sectionTitle.BackgroundTransparency = 1
 			sectionTitle.Font = Enum.Font.GothamBold
-			sectionTitle.TextSize = 12
+			sectionTitle.TextSize = 13
 			sectionTitle.TextColor3 = COLORS.titleText
 			sectionTitle.TextXAlignment = Enum.TextXAlignment.Left
 			sectionTitle.Text = section.title
@@ -421,27 +532,27 @@ function SpellbookController.Start(remotes: Folder)
 			sectionCount.Position = UDim2.new(0.7, 0, 0, 0)
 			sectionCount.BackgroundTransparency = 1
 			sectionCount.Font = Enum.Font.GothamBold
-			sectionCount.TextSize = 11
+			sectionCount.TextSize = 12
 			sectionCount.TextColor3 = COLORS.textMuted
 			sectionCount.TextXAlignment = Enum.TextXAlignment.Right
-			sectionCount.Text = string.format("%d / %d", sectionUnlocked, #defs)
+			sectionCount.Text = string.format("%d / %d", sectionOwnedOrActive, #visibleDefs)
 			sectionCount.Parent = sectionHeader
 
 			local sectionSub = Instance.new("TextLabel")
-			sectionSub.Size = UDim2.new(1, 0, 0, 14)
+			sectionSub.Size = UDim2.new(1, 0, 0, 0)
+			sectionSub.AutomaticSize = Enum.AutomaticSize.Y
 			sectionSub.BackgroundTransparency = 1
 			sectionSub.Font = Enum.Font.Gotham
-			sectionSub.TextSize = 10
+			sectionSub.TextSize = 12
+			sectionSub.TextWrapped = true
 			sectionSub.TextColor3 = COLORS.textMuted
 			sectionSub.TextXAlignment = Enum.TextXAlignment.Left
 			sectionSub.Text = section.subtitle
 			sectionSub.LayoutOrder = 2
 			sectionSub.Parent = sectionFrame
 
-			for itemIndex, def in defs do
-				local isUnlocked = ModuleRegistry.IsUnlockedInProfile(profile, def.id)
-				local isOwned = ModuleRegistry.IsUnlockedInProfile(profile, def.id, true)
-				createModuleCard(def, 2 + itemIndex, isUnlocked, isOwned, sectionFrame)
+			for itemIndex, entry in visibleDefs do
+				createModuleCard(entry.def, 2 + itemIndex, entry.state, entry.isOwned, entry.hint, sectionFrame)
 			end
 		end
 	end
