@@ -9,6 +9,8 @@ end
 
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local ModuleTiers = require(ReplicatedStorage.Shared.Config.ModuleTiers)
+local ModuleDefinition = require(ReplicatedStorage.Shared.ModuleDefinition)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
@@ -502,6 +504,107 @@ do
 		augments = { "mod_explosion", "mod_split", "mod_chain" },
 	}, { playerLevel = 1, ignoreProgression = true })
 	check("compiler_ignore_progression_ok", devBypassCompile.ok and devBypassCompile.spell ~= nil)
+end
+
+-- 12. ModuleTiers & ModuleRegistry metadata + GetDisplayHint
+do
+	check(
+		"module_tiers_helpers",
+		ModuleTiers.IsValidTier("common")
+			and ModuleTiers.IsValidTier("rare")
+			and ModuleTiers.IsValidTier("secret")
+			and not ModuleTiers.IsValidTier("unknown_tier")
+			and ModuleTiers.GetTier("common") ~= nil
+			and ModuleTiers.GetTier("unknown_tier") == nil
+	)
+	check(
+		"module_source_types_helpers",
+		ModuleTiers.IsValidSourceType("starter")
+			and ModuleTiers.IsValidSourceType("level")
+			and ModuleTiers.IsValidSourceType("ascent")
+			and ModuleTiers.IsValidSourceType("boss")
+			and ModuleTiers.IsValidSourceType("secret")
+			and ModuleTiers.IsValidSourceType("unassigned")
+			and not ModuleTiers.IsValidSourceType("unknown_source")
+			and ModuleTiers.GetSourceType("boss") ~= nil
+			and ModuleTiers.GetSourceType("unknown_source") == nil
+	)
+
+	local allModules = ModuleRegistry.GetAll()
+	check("registry_metadata_count_9", #allModules == 9)
+
+	local allValidMeta = true
+	local globalOrderNil = true
+	local orderIdPopulated = true
+	local allCommonHintsFull = true
+	for _, def in allModules do
+		if not ModuleTiers.IsValidTier(def.tier) or not ModuleTiers.IsValidSourceType(def.sourceType) then
+			allValidMeta = false
+		end
+		if def.accessGroup == "global" and def.orderId ~= nil then
+			globalOrderNil = false
+		end
+		if def.accessGroup == "order" and (typeof(def.orderId) ~= "string" or def.orderId == "") then
+			orderIdPopulated = false
+		end
+		if def.tier == "common" and ModuleRegistry.GetDisplayHint(def) ~= def.requirementText then
+			allCommonHintsFull = false
+		end
+	end
+
+	check("registry_all_tiers_and_sources_valid", allValidMeta)
+	check("registry_global_order_id_nil", globalOrderNil)
+	check("registry_order_modules_have_order_id", orderIdPopulated)
+	check("registry_common_display_hint_full", allCommonHintsFull)
+
+	-- Synthetic definitions (test-only; never registered in ModuleRegistry)
+	local rareMock = ModuleDefinition.Define({
+		id = "mock_rare",
+		moduleId = "mod_mock_rare",
+		kind = "augment",
+		bucket = "augments",
+		accessGroup = "special",
+		tier = "rare",
+		sourceType = "boss",
+		name = "Mock Rare",
+		description = "Synthetic rare test definition.",
+		requirementText = "Secret Exact Boss Condition",
+		order = 99,
+	})
+	check(
+		"display_hint_rare_source_only",
+		ModuleRegistry.GetDisplayHint(rareMock) == ModuleTiers.SourceTypes.boss.displayName
+	)
+
+	local secretMock = ModuleDefinition.Define({
+		id = "mock_secret",
+		moduleId = "mod_mock_secret",
+		kind = "augment",
+		bucket = "augments",
+		accessGroup = "special",
+		tier = "secret",
+		sourceType = "secret",
+		name = "Mock Secret",
+		description = "Synthetic secret test definition.",
+		requirementText = "Hidden Secret Trigger",
+		order = 100,
+	})
+	check("display_hint_secret_nil", ModuleRegistry.GetDisplayHint(secretMock) == nil)
+
+	local unknownTierMock = ModuleDefinition.Define({
+		id = "mock_unknown_tier",
+		moduleId = "mod_mock_unknown",
+		kind = "augment",
+		bucket = "augments",
+		accessGroup = "global",
+		tier = "mythic_unregistered",
+		sourceType = "ascent",
+		name = "Mock Unknown Tier",
+		description = "Synthetic unknown tier test definition.",
+		requirementText = "Should Remain Hidden",
+		order = 101,
+	})
+	check("display_hint_unknown_tier_nil", ModuleRegistry.GetDisplayHint(unknownTierMock) == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
