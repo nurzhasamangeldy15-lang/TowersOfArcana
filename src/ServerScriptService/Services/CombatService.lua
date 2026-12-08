@@ -9,6 +9,7 @@ local Signal = require(script.Parent.Parent.Internal.Signal)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ModuleService = require(script.Parent.ModuleService)
 local Types = require(ReplicatedStorage.Shared.Types)
+local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
@@ -821,13 +822,14 @@ local function mapSpellCompileError(err: string?): ErrorCode
 end
 
 local function resolveRecipeForSlot(profile: Profile, spellSlot: SpellSlotId): SpellRecipe?
-	if not profile.spells then
+	local spells = CharacterData.GetSpells(profile)
+	if not spells then
 		return nil
 	end
 	if spellSlot == "defense" then
-		return profile.spells.defense
+		return spells.defense
 	end
-	return profile.spells.primary
+	return spells.primary
 end
 
 local function compileEquippedSpell(
@@ -859,7 +861,7 @@ local function compileEquippedSpell(
 
 	local compiledRes = SpellCompiler.Compile(recipe, {
 		playerLevel = profile.level,
-		mastery = profile.mastery,
+		mastery = CharacterData.GetMasteryBook(profile),
 		ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
 	})
 	if not compiledRes.ok or not compiledRes.spell then
