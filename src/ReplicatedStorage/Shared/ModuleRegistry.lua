@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 
 local Types = require(script.Parent.Types)
 local ModuleDefinition = require(script.Parent.ModuleDefinition)
+local ModuleTiers = require(script.Parent.Config.ModuleTiers)
 
 type ModuleBucketKey = ModuleDefinition.ModuleBucketKey
 type ModuleDefEntry = ModuleDefinition.ModuleDefinition
@@ -35,6 +36,9 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "mod_projectile",
 		kind = "delivery",
 		bucket = "deliveries",
+		accessGroup = "global",
+		tier = "common",
+		sourceType = "starter",
 		name = "Projectile",
 		description = "Balanced elemental bolt with reliable damage and zero base focus cost.",
 		requirementText = "Starter Module",
@@ -46,6 +50,9 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "mod_beam",
 		kind = "delivery",
 		bucket = "deliveries",
+		accessGroup = "global",
+		tier = "common",
+		sourceType = "unassigned",
 		name = "Beam",
 		description = "High-focus piercing ray that strikes all targets along a wide line.",
 		requirementText = "Collect Beam Module (Tower / Progression)",
@@ -56,6 +63,9 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "mod_ward",
 		kind = "delivery",
 		bucket = "deliveries",
+		accessGroup = "global",
+		tier = "common",
+		sourceType = "boss",
 		name = "Ward",
 		description = "Projects a protective aura around the caster that absorbs incoming damage.",
 		requirementText = "Defeat The Cinder Ascent Boss (Floor 4) • Defense Slot Lv 5",
@@ -69,6 +79,10 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "elem_ember",
 		kind = "element",
 		bucket = "elements",
+		accessGroup = "order",
+		orderId = "red",
+		tier = "common",
+		sourceType = "starter",
 		name = "Ember",
 		description = "High raw damage archetype with balanced range and fiery impact.",
 		requirementText = "Starter Module",
@@ -82,6 +96,10 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "elem_stone",
 		kind = "element",
 		bucket = "elements",
+		accessGroup = "order",
+		orderId = "brown",
+		tier = "common",
+		sourceType = "level",
 		name = "Stone",
 		description = "Heavy defensive archetype: highest hit damage, stronger Wards, and brief stagger at shorter range.",
 		requirementText = "Level 8 & Collect Stone Module",
@@ -94,6 +112,10 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "elem_wind",
 		kind = "element",
 		bucket = "elements",
+		accessGroup = "order",
+		orderId = "white",
+		tier = "common",
+		sourceType = "level",
 		name = "Wind",
 		description = "Fast mobility and control archetype: longer range, faster bolts, extended chains, and shorter cooldowns.",
 		requirementText = "Level 12 & Collect Wind Module",
@@ -108,6 +130,9 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "mod_explosion",
 		kind = "augment",
 		bucket = "augments",
+		accessGroup = "global",
+		tier = "common",
+		sourceType = "ascent",
 		name = "Explosion",
 		description = "Detonates on impact for 18-stud area splash damage against clustered enemies.",
 		requirementText = "Clear Cinder Ascent Floor 2",
@@ -118,6 +143,9 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "mod_split",
 		kind = "augment",
 		bucket = "augments",
+		accessGroup = "global",
+		tier = "common",
+		sourceType = "unassigned",
 		name = "Split",
 		description = "Fires 3 shots per cast; focuses all shots onto a single boss if no other targets exist.",
 		requirementText = "Collect Split Module (Tower / Progression)",
@@ -128,6 +156,9 @@ local definitions: { ModuleDefEntry } = {
 		moduleId = "mod_chain",
 		kind = "augment",
 		bucket = "augments",
+		accessGroup = "global",
+		tier = "common",
+		sourceType = "unassigned",
 		name = "Chain",
 		description = "Arcs across up to 3 additional targets (100/70/50/30% damage) for crowd clearing.",
 		requirementText = "Collect Chain Module (Tower / Progression)",
@@ -144,6 +175,12 @@ local byBucket: { [ModuleBucketKey]: { ModuleDefEntry } } = {
 }
 
 for _, def in definitions do
+	if not ModuleTiers.IsValidTier(def.tier) then
+		warn(string.format("[ModuleRegistry] Module '%s' has unknown tier '%s'", def.id, tostring(def.tier)))
+	end
+	if not ModuleTiers.IsValidSourceType(def.sourceType) then
+		warn(string.format("[ModuleRegistry] Module '%s' has unknown sourceType '%s'", def.id, tostring(def.sourceType)))
+	end
 	byId[def.id] = def
 	byModuleId[def.moduleId] = def
 	table.insert(byBucket[def.bucket], def)
@@ -175,6 +212,20 @@ end
 
 function ModuleRegistry.GetByBucket(bucket: ModuleBucketKey): { ModuleDefEntry }
 	return byBucket[bucket] or {}
+end
+
+function ModuleRegistry.GetDisplayHint(def: ModuleDefEntry): string?
+	local tierDef = ModuleTiers.GetTier(def.tier)
+	if not tierDef then
+		return nil
+	end
+	if tierDef.hintMode == "full" then
+		return def.requirementText
+	elseif tierDef.hintMode == "sourceOnly" then
+		local sourceDef = ModuleTiers.GetSourceType(def.sourceType)
+		return if sourceDef then sourceDef.displayName else nil
+	end
+	return nil
 end
 
 function ModuleRegistry.CreateDefaultModulesBook(): ModulesBook
