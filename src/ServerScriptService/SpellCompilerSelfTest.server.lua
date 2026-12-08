@@ -607,4 +607,25 @@ do
 	check("display_hint_unknown_tier_nil", ModuleRegistry.GetDisplayHint(unknownTierMock) == nil)
 end
 
+-- 13. ModuleRegistry.IsUsableInProfile (Owned vs Usable checks)
+do
+	local starterProfile = PlayerDataService.CreateDefaultProfile()
+	check("usable_starter_projectile_true", ModuleRegistry.IsUsableInProfile(starterProfile, "projectile", true))
+	check("usable_unowned_beam_false", not ModuleRegistry.IsUsableInProfile(starterProfile, "beam", true))
+
+	local windOwnedProfile = PlayerDataService.CreateDefaultProfile()
+	windOwnedProfile.level = 1
+	windOwnedProfile.modules.elements.wind = true
+	windOwnedProfile.unlockedModules.elem_wind = true
+	check("usable_owned_wind_lv1_false", not ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", true))
+
+	windOwnedProfile.level = 12
+	check("usable_owned_wind_lv12_true", ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", true))
+
+	if ModuleRegistry.IsDevUnlockAll() then
+		windOwnedProfile.level = 1
+		check("usable_dev_override_wind_lv1_true", ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", false))
+	end
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
