@@ -10,6 +10,7 @@ sharedFolder:WaitForChild("SpellCompiler")
 local configFolder = sharedFolder:WaitForChild("Config")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local CharacterData = require(sharedFolder:WaitForChild("CharacterData") :: ModuleScript)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
@@ -1535,13 +1536,14 @@ function SpellBuilderController.Start(remotes: Folder)
 	end
 
 	local function getSavedSlotRecipe(profile: Profile?, slot: SpellSlotId): SpellRecipe?
-		if not profile or not profile.spells then
+		local spells = CharacterData.GetSpells(profile)
+		if not spells then
 			return nil
 		end
 		if slot == "defense" then
-			return profile.spells.defense
+			return spells.defense
 		end
-		return profile.spells.primary
+		return spells.primary
 	end
 
 	local function getComponentDisplayName(moduleId: string): string
@@ -1817,7 +1819,7 @@ function SpellBuilderController.Start(remotes: Folder)
 		-- Compile & validate via SpellCompiler + slot/ownership rules
 		local compileRes = SpellCompiler.Compile(draftRecipe, {
 			playerLevel = playerLevel,
-			mastery = if profile then profile.mastery else nil,
+			mastery = CharacterData.GetMasteryBook(profile),
 			ignoreProgression = devUnlockAll,
 		})
 		local validationError: string? = nil
@@ -1938,7 +1940,7 @@ function SpellBuilderController.Start(remotes: Folder)
 		else
 			local savedCompiled = SpellCompiler.Compile(saved, {
 				playerLevel = playerLevel,
-				mastery = if profile then profile.mastery else nil,
+				mastery = CharacterData.GetMasteryBook(profile),
 				ignoreProgression = devUnlockAll,
 			})
 			if savedCompiled.ok and savedCompiled.spell then
@@ -2009,7 +2011,7 @@ function SpellBuilderController.Start(remotes: Folder)
 				draftDirty = false
 				local compiledCheck = SpellCompiler.Compile(payload, {
 					playerLevel = if latestProfile then latestProfile.level else 1,
-					mastery = if latestProfile then latestProfile.mastery else nil,
+					mastery = CharacterData.GetMasteryBook(latestProfile),
 					ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
 				})
 				local spellTitle = if compiledCheck.ok and compiledCheck.spell

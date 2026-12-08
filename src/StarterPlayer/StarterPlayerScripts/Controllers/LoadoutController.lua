@@ -10,6 +10,7 @@ sharedFolder:WaitForChild("Types")
 local configFolder = sharedFolder:WaitForChild("Config")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local CharacterData = require(sharedFolder:WaitForChild("CharacterData") :: ModuleScript)
 local SpellCompiler = require(sharedFolder:WaitForChild("SpellCompiler") :: ModuleScript)
 local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
@@ -571,8 +572,9 @@ function LoadoutController.Start(remotes: Folder)
 				continue
 			end
 			local profile = LoadoutController.Latest
-			local recipe = if profile and profile.spells
-				then (if slot == "defense" then profile.spells.defense else profile.spells.primary)
+			local spells = CharacterData.GetSpells(profile)
+			local recipe = if spells
+				then (if slot == "defense" then spells.defense else spells.primary)
 				else nil
 
 			local devUnlockAll = ModuleRegistry.IsDevUnlockAll()
@@ -603,7 +605,7 @@ function LoadoutController.Start(remotes: Folder)
 			local baseCooldown = 0
 			local compiledRes = SpellCompiler.Compile(recipe, {
 				playerLevel = if profile then profile.level else 1,
-				mastery = if profile then profile.mastery else nil,
+				mastery = CharacterData.GetMasteryBook(profile),
 				ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
 			})
 			if compiledRes.ok and compiledRes.spell then
@@ -842,8 +844,9 @@ function LoadoutController.Start(remotes: Folder)
 				continue
 			end
 			local titlePrefix = if slot == "defense" then "Defense: " else "Primary: "
-			local recipe = if profile.spells
-				then (if slot == "defense" then profile.spells.defense else profile.spells.primary)
+			local spells = CharacterData.GetSpells(profile)
+			local recipe = if spells
+				then (if slot == "defense" then spells.defense else spells.primary)
 				else nil
 
 			if slot == "defense" and not ModuleRegistry.IsDevUnlockAll() and profile.level < 5 then
