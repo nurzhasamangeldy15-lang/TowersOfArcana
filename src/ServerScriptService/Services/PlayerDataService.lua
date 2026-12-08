@@ -200,13 +200,22 @@ local function validateAndNormalizeRecipe(
 	if typeof(raw) ~= "table" then
 		return nil, "invalid_recipe"
 	end
-	if typeof(raw.delivery) ~= "string" or raw.delivery == "" then
+
+	local hasDelivery = raw.delivery ~= nil and raw.delivery ~= ""
+	if hasDelivery then
+		if typeof(raw.delivery) ~= "string" or Modules[raw.delivery] == nil then
+			return nil, "bad_module"
+		end
+	elseif raw.delivery ~= nil and typeof(raw.delivery) ~= "string" then
 		return nil, "bad_module"
 	end
-	if typeof(raw.element) ~= "string" or raw.element == "" then
-		return nil, "bad_module"
-	end
-	if Modules[raw.delivery] == nil or Modules[raw.element] == nil then
+
+	local hasElement = raw.element ~= nil and raw.element ~= ""
+	if hasElement then
+		if typeof(raw.element) ~= "string" or Modules[raw.element] == nil then
+			return nil, "bad_module"
+		end
+	elseif raw.element ~= nil and typeof(raw.element) ~= "string" then
 		return nil, "bad_module"
 	end
 
@@ -223,7 +232,14 @@ local function validateAndNormalizeRecipe(
 		end
 	end
 
-	if not isModuleAvailable(raw.delivery, unlockedModules, bypassProgression) or not isModuleAvailable(raw.element, unlockedModules, bypassProgression) then
+	if not hasDelivery and not hasElement and #augments == 0 then
+		return nil, "invalid_recipe"
+	end
+
+	if hasDelivery and not isModuleAvailable(raw.delivery, unlockedModules, bypassProgression) then
+		return nil, "not_unlocked"
+	end
+	if hasElement and not isModuleAvailable(raw.element, unlockedModules, bypassProgression) then
 		return nil, "not_unlocked"
 	end
 	for _, augId in augments do
@@ -233,8 +249,8 @@ local function validateAndNormalizeRecipe(
 	end
 
 	local compiledRes = SpellCompiler.Compile({
-		delivery = raw.delivery,
-		element = raw.element,
+		delivery = if hasDelivery then raw.delivery else nil,
+		element = if hasElement then raw.element else nil,
 		augments = augments,
 	}, {
 		playerLevel = playerLevel,
@@ -253,8 +269,8 @@ local function validateAndNormalizeRecipe(
 	end
 
 	return {
-		delivery = compiled.delivery,
-		element = compiled.elementModule,
+		delivery = if compiled.delivery ~= "" then compiled.delivery else nil,
+		element = if compiled.elementModule ~= "" then compiled.elementModule else nil,
 		augments = compiled.augments,
 	},
 		nil

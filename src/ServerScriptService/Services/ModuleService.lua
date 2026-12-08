@@ -250,17 +250,35 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 	if typeof(recipe) ~= "table" then
 		return { ok = false, error = "invalid_recipe" }
 	end
-	if typeof(recipe.delivery) ~= "string" or recipe.delivery == "" or Modules[recipe.delivery] == nil then
+
+	local hasDelivery = recipe.delivery ~= nil and recipe.delivery ~= ""
+	if hasDelivery then
+		if typeof(recipe.delivery) ~= "string" or Modules[recipe.delivery] == nil then
+			return { ok = false, error = "bad_module" }
+		end
+		if not ModuleService:HasModule(player, recipe.delivery) then
+			return { ok = false, error = "not_unlocked" }
+		end
+		if not ModuleService:IsUsable(player, recipe.delivery) then
+			return { ok = false, error = "not_usable" }
+		end
+	elseif recipe.delivery ~= nil and typeof(recipe.delivery) ~= "string" then
 		return { ok = false, error = "bad_module" }
 	end
-	if typeof(recipe.element) ~= "string" or recipe.element == "" or Modules[recipe.element] == nil then
+
+	local hasElement = recipe.element ~= nil and recipe.element ~= ""
+	if hasElement then
+		if typeof(recipe.element) ~= "string" or Modules[recipe.element] == nil then
+			return { ok = false, error = "bad_module" }
+		end
+		if not ModuleService:HasModule(player, recipe.element) then
+			return { ok = false, error = "not_unlocked" }
+		end
+		if not ModuleService:IsUsable(player, recipe.element) then
+			return { ok = false, error = "not_usable" }
+		end
+	elseif recipe.element ~= nil and typeof(recipe.element) ~= "string" then
 		return { ok = false, error = "bad_module" }
-	end
-	if not ModuleService:HasModule(player, recipe.delivery) or not ModuleService:HasModule(player, recipe.element) then
-		return { ok = false, error = "not_unlocked" }
-	end
-	if not ModuleService:IsUsable(player, recipe.delivery) or not ModuleService:IsUsable(player, recipe.element) then
-		return { ok = false, error = "not_usable" }
 	end
 
 	local augments: { string } = {}
@@ -282,9 +300,13 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 		end
 	end
 
+	if not hasDelivery and not hasElement and #augments == 0 then
+		return { ok = false, error = "invalid_recipe" }
+	end
+
 	local compiledRes = SpellCompiler.Compile({
-		delivery = recipe.delivery,
-		element = recipe.element,
+		delivery = if hasDelivery then recipe.delivery else nil,
+		element = if hasElement then recipe.element else nil,
 		augments = augments,
 	}, {
 		playerLevel = profile.level,
@@ -311,8 +333,8 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 	end
 
 	local normalized: SpellRecipe = {
-		delivery = compiled.delivery,
-		element = compiled.elementModule,
+		delivery = if compiled.delivery ~= "" then compiled.delivery else nil,
+		element = if compiled.elementModule ~= "" then compiled.elementModule else nil,
 		augments = compiled.augments,
 	}
 	local result = PlayerDataService:SetSpellRecipe(player, spellSlot, normalized)
