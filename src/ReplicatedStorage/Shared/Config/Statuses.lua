@@ -10,8 +10,12 @@ local Statuses = {
 		baseIgniteChance = 0.10,
 		igniteChancePerMasteryRank = 0.05,
 	},
-	windRecoilSpeed = 45,
-	windRecoilLift = 18,
+	windRecoilSpeed = 70,
+	windRecoilLift = 25,
+	stoneThrowRange = 18,
+	stoneThrowHalfAngleDegrees = 30,
+	quakeRadiusMultiplier = 1.25,
+	quakeStaggerSeconds = 1.2,
 }
 
 return Statuses
