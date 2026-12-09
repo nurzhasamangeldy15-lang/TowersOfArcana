@@ -802,7 +802,33 @@ do
 		local b = bareChain.spell.bare
 		check(
 			"bare_only_chain_fields",
-			b.hasEffect == true and b.chain == true and b.hitsCaster == false and b.damage == 12
+			b.hasEffect == true
+				and b.chain == true
+				and b.hitsCaster == false
+				and b.damage == 12
+				and bareChain.spell.chainCount == 3
+				and (bareChain.spell.chainCount + 1) == 4
+				and bareChain.spell.element == "neutral"
+				and bareChain.spell.aoeRadius == 0
+		)
+	end
+
+	local bareChainEmber = SpellCompiler.Compile({
+		element = "elem_ember",
+		augments = { "mod_chain" },
+	})
+	check("bare_chain_ember_ok", bareChainEmber.ok and bareChainEmber.spell ~= nil and bareChainEmber.spell.bare ~= nil)
+	if bareChainEmber.spell and bareChainEmber.spell.bare then
+		local b = bareChainEmber.spell.bare
+		check(
+			"bare_chain_ember_fields",
+			b.hasEffect == true
+				and b.chain == true
+				and b.hitsCaster == true
+				and b.radius == 4
+				and b.damage == 14
+				and bareChainEmber.spell.element == "ember"
+				and bareChainEmber.spell.chainCount == 3
 		)
 	end
 

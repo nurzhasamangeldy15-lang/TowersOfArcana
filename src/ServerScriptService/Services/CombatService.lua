@@ -625,7 +625,7 @@ local function resolveTargetsForCompiledSpell(
 			if firstEnemy then
 				local chained = collectChainTargets(
 					{ firstEnemy },
-					math.max(0, compiled.chainCount - 1),
+					compiled.chainCount,
 					hopRange
 				)
 				local links: { SpellVfxLink } = {
@@ -673,7 +673,8 @@ local function resolveTargetsForCompiledSpell(
 			end
 		end
 
-		if not bare.chain or compiled.aoeRadius > 0 then
+		local burstEnabled = (compiled.element ~= "neutral") or (compiled.aoeRadius > 0)
+		if burstEnabled then
 			for _, candidate in targets do
 				if candidate.alive and not addedIds[candidate.id] then
 					if (getTargetPosition(candidate) - burstPoint).Magnitude <= bare.radius then
@@ -695,7 +696,7 @@ local function resolveTargetsForCompiledSpell(
 			origin = origin,
 			directTargets = { burstPoint },
 			projectileSpeed = 600,
-			aoeRadius = bare.radius,
+			aoeRadius = if burstEnabled then bare.radius else nil,
 			chainLinks = chainLinks,
 		}
 		return hitEntries, nil, vfxPayload
