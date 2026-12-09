@@ -763,4 +763,145 @@ do
 	check("v2_mock_requires_targeted_with_projectile_ok", mockTargetedAllowed.ok and mockTargetedAllowed.spell ~= nil)
 end
 
+-- 14. Bare cast compilation (V2-2b) and slot targeting removal regression
+do
+	local bareExplosion = SpellCompiler.Compile({
+		augments = { "mod_explosion" },
+	})
+	check("bare_only_explosion_ok", bareExplosion.ok and bareExplosion.spell ~= nil and bareExplosion.spell.bare ~= nil)
+	if bareExplosion.spell and bareExplosion.spell.bare then
+		local b = bareExplosion.spell.bare
+		check(
+			"bare_only_explosion_fields",
+			b.hasEffect == true
+				and b.hitsCaster == true
+				and b.radius == 22
+				and b.offset == 4
+				and b.damage == 20
+				and b.chain == false
+		)
+	end
+
+	local bareEmber = SpellCompiler.Compile({
+		element = "elem_ember",
+	})
+	check("bare_only_ember_ok", bareEmber.ok and bareEmber.spell ~= nil and bareEmber.spell.bare ~= nil)
+	if bareEmber.spell and bareEmber.spell.bare then
+		local b = bareEmber.spell.bare
+		check(
+			"bare_only_ember_fields",
+			b.hasEffect == true and b.radius == 4 and b.hitsCaster == true and b.damage == 7 and b.chain == false
+		)
+	end
+
+	local bareChain = SpellCompiler.Compile({
+		augments = { "mod_chain" },
+	})
+	check("bare_only_chain_ok", bareChain.ok and bareChain.spell ~= nil and bareChain.spell.bare ~= nil)
+	if bareChain.spell and bareChain.spell.bare then
+		local b = bareChain.spell.bare
+		check(
+			"bare_only_chain_fields",
+			b.hasEffect == true and b.chain == true and b.hitsCaster == false and b.damage == 12
+		)
+	end
+
+	local bareSplit = SpellCompiler.Compile({
+		augments = { "mod_split" },
+	})
+	check("bare_only_split_ok", bareSplit.ok and bareSplit.spell ~= nil and bareSplit.spell.bare ~= nil)
+	if bareSplit.spell and bareSplit.spell.bare then
+		local b = bareSplit.spell.bare
+		check("bare_only_split_has_no_effect", b.hasEffect == false and b.hitsCaster == false and b.damage == 0)
+	end
+
+	local bareExplosionEmber = SpellCompiler.Compile({
+		element = "elem_ember",
+		augments = { "mod_explosion" },
+	})
+	check("bare_explosion_ember_ok", bareExplosionEmber.ok and bareExplosionEmber.spell ~= nil and bareExplosionEmber.spell.bare ~= nil)
+	if bareExplosionEmber.spell and bareExplosionEmber.spell.bare then
+		local b = bareExplosionEmber.spell.bare
+		check(
+			"bare_explosion_ember_fields",
+			b.hasEffect == true and b.hitsCaster == true and b.radius == 22 and b.damage == 24
+		)
+	end
+
+	local bareChainExplosion = SpellCompiler.Compile({
+		augments = { "mod_chain", "mod_explosion" },
+	}, { maxAugments = 3 })
+	check("bare_chain_explosion_ok", bareChainExplosion.ok and bareChainExplosion.spell ~= nil and bareChainExplosion.spell.bare ~= nil)
+	if bareChainExplosion.spell and bareChainExplosion.spell.bare then
+		local b = bareChainExplosion.spell.bare
+		check(
+			"bare_chain_explosion_fields",
+			b.hasEffect == true and b.chain == true and b.hitsCaster == true and b.radius == 22 and b.damage == 26
+		)
+	end
+
+	local withDelivery = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+	})
+	check("bare_nil_when_delivery_present", withDelivery.ok and withDelivery.spell ~= nil and withDelivery.spell.bare == nil)
+
+	-- Regression: any valid spell passes validation in both primary and defense slots
+	local slotFlexProfile = PlayerDataService.CreateDefaultProfile()
+	slotFlexProfile.level = 12
+	slotFlexProfile.unlockedModules.mod_ward = true
+	slotFlexProfile.unlockedModules.mod_projectile = true
+	slotFlexProfile.unlockedModules.mod_explosion = true
+	slotFlexProfile.unlockedModules.elem_ember = true
+	slotFlexProfile.modules.deliveries.ward = true
+	slotFlexProfile.modules.augments.explosion = true
+	slotFlexProfile.spells = {
+		primary = {
+			delivery = "mod_ward",
+			element = "elem_ember",
+			augments = {},
+		},
+		defense = {
+			delivery = "mod_projectile",
+			element = "elem_ember",
+			augments = { "mod_explosion" },
+		},
+	}
+
+	local reconciledFlex = PlayerDataService.ReconcileProfile(slotFlexProfile)
+	check(
+		"slot_restriction_removed_ward_in_primary_and_proj_in_defense",
+		reconciledFlex ~= nil
+			and reconciledFlex.spells.primary ~= nil
+			and reconciledFlex.spells.primary.delivery == "mod_ward"
+			and reconciledFlex.spells.defense ~= nil
+			and reconciledFlex.spells.defense.delivery == "mod_projectile"
+	)
+
+	local bareSlotProfile = PlayerDataService.CreateDefaultProfile()
+	bareSlotProfile.level = 5
+	bareSlotProfile.unlockedModules.mod_explosion = true
+	bareSlotProfile.modules.augments.explosion = true
+	bareSlotProfile.spells = {
+		primary = {
+			augments = { "mod_explosion" },
+		},
+		defense = {
+			element = "elem_ember",
+			augments = {},
+		},
+	}
+	local reconciledBare = PlayerDataService.ReconcileProfile(bareSlotProfile)
+	check(
+		"slot_bare_recipes_valid_in_primary_and_defense",
+		reconciledBare ~= nil
+			and reconciledBare.spells.primary ~= nil
+			and reconciledBare.spells.primary.delivery == nil
+			and reconciledBare.spells.primary.augments ~= nil
+			and reconciledBare.spells.primary.augments[1] == "mod_explosion"
+			and reconciledBare.spells.defense ~= nil
+			and reconciledBare.spells.defense.element == "elem_ember"
+	)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
