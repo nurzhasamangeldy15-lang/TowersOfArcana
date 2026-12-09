@@ -102,6 +102,14 @@ local ELEMENT_THEMES: { [string]: ElementTheme } = {
 		pillBg = Color3.fromRGB(56, 34, 82),
 		tag = "Arcane",
 	},
+	neutral = {
+		accent = Color3.fromRGB(190, 200, 224),
+		accentSoft = Color3.fromRGB(132, 144, 174),
+		core = Color3.fromRGB(238, 242, 255),
+		cardBg = Color3.fromRGB(34, 34, 46),
+		pillBg = Color3.fromRGB(54, 56, 76),
+		tag = "Neutral Affinity",
+	},
 }
 
 local COLORS = {
@@ -162,8 +170,11 @@ function SpellBuilderController.OnVisibilityChanged(callback: (boolean) -> ())
 	table.insert(visibilityCallbacks, callback)
 end
 
-local function getElementTheme(element: string): ElementTheme
-	return ELEMENT_THEMES[element] or ELEMENT_THEMES.ember
+local function getElementTheme(element: string?): ElementTheme
+	if element and ELEMENT_THEMES[element] then
+		return ELEMENT_THEMES[element]
+	end
+	return ELEMENT_THEMES.neutral
 end
 
 local function addCorner(instance: GuiObject, radius: number)
@@ -279,7 +290,7 @@ local function recipesEqual(a: SpellRecipe?, b: SpellRecipe?): boolean
 	if a == nil or b == nil then
 		return false
 	end
-	if a.delivery ~= b.delivery or a.element ~= b.element then
+	if (a.delivery or "") ~= (b.delivery or "") or (a.element or "") ~= (b.element or "") then
 		return false
 	end
 	local augA = a.augments or {}
@@ -353,9 +364,12 @@ local function collectComponentCatalog(): ({ string }, { string }, { string })
 end
 
 local function formatSpellType(compiled: CompiledSpell): string
-	local elemDef = Modules[compiled.elementModule]
-	local elemName = if elemDef then elemDef.name else string.upper(compiled.element)
+	local elemDef = if compiled.elementModule ~= "" then Modules[compiled.elementModule] else nil
+	local elemName = if elemDef then elemDef.name else "Neutral"
 
+	if compiled.bare then
+		return "Bare Cast (Self) • " .. elemName
+	end
 	if compiled.deliveryMode == "self" then
 		return "Protective Self Ward • " .. elemName
 	end
@@ -400,7 +414,15 @@ end
 
 local function formatSpecialEffects(compiled: CompiledSpell): string
 	local effects: { string } = {}
-	if compiled.deliveryMode == "self" then
+	if compiled.bare then
+		if not compiled.bare.hasEffect then
+			return "No effect (Focus & cooldown spent)"
+		end
+		table.insert(effects, string.format("Front Burst at %ds (radius %ds)", compiled.bare.offset, compiled.bare.radius))
+		if compiled.bare.hitsCaster then
+			table.insert(effects, "Hits Caster (Self Damage)")
+		end
+	elseif compiled.deliveryMode == "self" then
 		table.insert(
 			effects,
 			string.format("Grants %d Shield for %.0fs", compiled.shield or 0, compiled.duration or 0)
@@ -438,7 +460,7 @@ local function formatSpecialEffects(compiled: CompiledSpell): string
 			table.insert(effects, "Wind Extended Reach & -20% CD")
 		end
 	elseif compiled.element == "stone" then
-		if compiled.deliveryMode == "self" then
+		if compiled.deliveryMode == "self" and not compiled.bare then
 			table.insert(effects, "Stone Bastion (+20 Shield, +2s Duration)")
 		elseif compiled.deliveryMode == "single" then
 			table.insert(
@@ -990,6 +1012,31 @@ function SpellBuilderController.Start(remotes: Folder)
 	effectsValue.LayoutOrder = 2
 	effectsValue.Parent = effectsCard
 
+	-- Bare Cast Warning Banner
+	local bareWarningBanner = Instance.new("TextLabel")
+	bareWarningBanner.Name = "BareWarning"
+	bareWarningBanner.Size = UDim2.new(1, 0, 0, 0)
+	bareWarningBanner.AutomaticSize = Enum.AutomaticSize.Y
+	bareWarningBanner.BackgroundColor3 = COLORS.errorBg
+	bareWarningBanner.BackgroundTransparency = 0.08
+	bareWarningBanner.BorderSizePixel = 0
+	bareWarningBanner.Font = Enum.Font.GothamBold
+	bareWarningBanner.TextSize = 12
+	bareWarningBanner.TextWrapped = true
+	bareWarningBanner.TextColor3 = COLORS.errorRed
+	bareWarningBanner.Text = ""
+	bareWarningBanner.LayoutOrder = 7
+	bareWarningBanner.Visible = false
+	bareWarningBanner.Parent = rightScroll
+	addCorner(bareWarningBanner, 6)
+	local bareWarningStroke = addStroke(bareWarningBanner, COLORS.errorRed, 1, 0.2)
+	local bareWarningPad = Instance.new("UIPadding")
+	bareWarningPad.PaddingTop = UDim.new(0, 5)
+	bareWarningPad.PaddingBottom = UDim.new(0, 5)
+	bareWarningPad.PaddingLeft = UDim.new(0, 8)
+	bareWarningPad.PaddingRight = UDim.new(0, 8)
+	bareWarningPad.Parent = bareWarningBanner
+
 	-- Unsaved Warning Banner
 	local unsavedBanner = Instance.new("TextLabel")
 	unsavedBanner.Name = "UnsavedWarning"
@@ -1001,7 +1048,7 @@ function SpellBuilderController.Start(remotes: Folder)
 	unsavedBanner.TextSize = 11
 	unsavedBanner.TextColor3 = COLORS.warningText
 	unsavedBanner.Text = "⚠ Unsaved Changes — Save Recipe to apply"
-	unsavedBanner.LayoutOrder = 7
+	unsavedBanner.LayoutOrder = 8
 	unsavedBanner.Visible = false
 	unsavedBanner.Parent = rightScroll
 	addCorner(unsavedBanner, 6)
@@ -1011,7 +1058,7 @@ function SpellBuilderController.Start(remotes: Folder)
 	local actionRow = Instance.new("Frame")
 	actionRow.Size = UDim2.new(1, 0, 0, 36)
 	actionRow.BackgroundTransparency = 1
-	actionRow.LayoutOrder = 8
+	actionRow.LayoutOrder = 9
 	actionRow.Parent = rightScroll
 
 	local saveButton = makeButton(actionRow, "Save Recipe", UDim2.new(0.5, -4, 1, 0), 1, COLORS.saveBtn)
@@ -1030,7 +1077,7 @@ function SpellBuilderController.Start(remotes: Folder)
 	statusLabel.TextSize = 11
 	statusLabel.TextColor3 = COLORS.textMuted
 	statusLabel.Text = "Ready to forge spells"
-	statusLabel.LayoutOrder = 9
+	statusLabel.LayoutOrder = 10
 	statusLabel.Parent = rightScroll
 	addCorner(statusLabel, 5)
 
@@ -1131,7 +1178,7 @@ function SpellBuilderController.Start(remotes: Folder)
 	local function rebuild3DPreview(compiled: CompiledSpell?, theme: ElementTheme, isValid: boolean)
 		local sig = if isValid and compiled
 			then compiled.recipeKey
-			else string.format("invalid:%s:%s:%s", draftRecipe.delivery, draftRecipe.element, tostring(isValid))
+			else string.format("invalid:%s:%s:%s", draftRecipe.delivery or "none", draftRecipe.element or "none", tostring(isValid))
 		if sig == previewSignature then
 			return
 		end
@@ -1150,6 +1197,7 @@ function SpellBuilderController.Start(remotes: Folder)
 		previewStroke.Color = if isValid then theme.accent else COLORS.errorRed
 		previewBadge.Text = if not isValid
 			then "3D PREVIEW (INVALID)"
+			elseif compiled and compiled.bare then "3D BARE CAST PREVIEW"
 			elseif compiled and compiled.deliveryMode == "self" then "3D WARD PREVIEW"
 			elseif compiled and compiled.deliveryMode == "line" then "3D BEAM PREVIEW"
 			else "3D SPELL PREVIEW"
@@ -1544,7 +1592,10 @@ function SpellBuilderController.Start(remotes: Folder)
 		return profile.spells.primary
 	end
 
-	local function getComponentDisplayName(moduleId: string): string
+	local function getComponentDisplayName(moduleId: string?): string
+		if not moduleId or moduleId == "" then
+			return "None"
+		end
 		local def = Modules[moduleId]
 		return if def then def.name else moduleId
 	end
@@ -1574,47 +1625,54 @@ function SpellBuilderController.Start(remotes: Folder)
 		type PillSpec = { kind: "pill" | "plus", text: string, bg: Color3, border: Color3, width: number }
 		local tokens: { PillSpec } = {}
 
-		local delName = getComponentDisplayName(draftRecipe.delivery)
-		table.insert(tokens, {
-			kind = "pill",
-			text = delName,
-			bg = COLORS.pillNeutralBg,
-			border = Color3.fromRGB(132, 128, 158),
-			width = math.max(60, #delName * 7 + 18),
-		})
-
-		local elemName = getComponentDisplayName(draftRecipe.element)
-		table.insert(tokens, {
-			kind = "plus",
-			text = "+",
-			bg = COLORS.pillNeutralBg,
-			border = COLORS.pillNeutralBg,
-			width = 14,
-		})
-		table.insert(tokens, {
-			kind = "pill",
-			text = elemName,
-			bg = theme.pillBg,
-			border = theme.accent,
-			width = math.max(58, #elemName * 7 + 18),
-		})
-
-		for _, augId in draftRecipe.augments or {} do
-			local augName = getComponentDisplayName(augId)
-			table.insert(tokens, {
-				kind = "plus",
-				text = "+",
-				bg = COLORS.pillNeutralBg,
-				border = COLORS.pillNeutralBg,
-				width = 14,
-			})
+		local function appendPill(text: string, bg: Color3, border: Color3, minWidth: number)
+			if #tokens > 0 then
+				table.insert(tokens, {
+					kind = "plus",
+					text = "+",
+					bg = COLORS.pillNeutralBg,
+					border = COLORS.pillNeutralBg,
+					width = 14,
+				})
+			end
 			table.insert(tokens, {
 				kind = "pill",
-				text = augName,
-				bg = COLORS.pillAugmentBg,
-				border = COLORS.pillAugmentStroke,
-				width = math.max(62, #augName * 7 + 18),
+				text = text,
+				bg = bg,
+				border = border,
+				width = math.max(minWidth, #text * 7 + 18),
 			})
+		end
+
+		if draftRecipe.delivery and draftRecipe.delivery ~= "" then
+			appendPill(
+				getComponentDisplayName(draftRecipe.delivery),
+				COLORS.pillNeutralBg,
+				Color3.fromRGB(132, 128, 158),
+				60
+			)
+		end
+
+		if draftRecipe.element and draftRecipe.element ~= "" then
+			appendPill(
+				getComponentDisplayName(draftRecipe.element),
+				theme.pillBg,
+				theme.accent,
+				58
+			)
+		end
+
+		for _, augId in draftRecipe.augments or {} do
+			appendPill(
+				getComponentDisplayName(augId),
+				COLORS.pillAugmentBg,
+				COLORS.pillAugmentStroke,
+				62
+			)
+		end
+
+		if #tokens == 0 then
+			appendPill("Select a Module", COLORS.cardLockedBg, COLORS.errorRed, 110)
 		end
 
 		local maxRowWidth = if pillsContainer.AbsoluteSize.X > 0
@@ -1668,8 +1726,8 @@ function SpellBuilderController.Start(remotes: Folder)
 		local devUnlockAll = ModuleRegistry.IsDevUnlockAll()
 		local maxAugments = SpellCompiler.GetMaxAugmentsForLevel(playerLevel)
 
-		local elemDefSelected = Modules[draftRecipe.element]
-		local activeTheme = getElementTheme(if elemDefSelected then elemDefSelected.element else "ember")
+		local elemDefSelected = if draftRecipe.element and draftRecipe.element ~= "" then Modules[draftRecipe.element] else nil
+		local activeTheme = getElementTheme(if elemDefSelected then elemDefSelected.element else "neutral")
 
 		modalStroke.Color = activeTheme.accent
 		rightStroke.Color = activeTheme.accent
@@ -1709,11 +1767,13 @@ function SpellBuilderController.Start(remotes: Folder)
 				deliveryOrder
 			)
 			card.MouseButton1Click:Connect(function()
-				if draftRecipe.delivery ~= moduleId then
+				if draftRecipe.delivery == moduleId then
+					draftRecipe.delivery = nil
+				else
 					draftRecipe.delivery = moduleId
-					syncDraftDirtyState()
-					refreshAll()
 				end
+				syncDraftDirtyState()
+				refreshAll()
 			end)
 		end
 
@@ -1754,11 +1814,13 @@ function SpellBuilderController.Start(remotes: Folder)
 			)
 			if levelMet then
 				card.MouseButton1Click:Connect(function()
-					if draftRecipe.element ~= moduleId then
+					if draftRecipe.element == moduleId then
+						draftRecipe.element = nil
+					else
 						draftRecipe.element = moduleId
-						syncDraftDirtyState()
-						refreshAll()
 					end
+					syncDraftDirtyState()
+					refreshAll()
 				end)
 			end
 		end
@@ -1822,14 +1884,19 @@ function SpellBuilderController.Start(remotes: Folder)
 		})
 		local validationError: string? = nil
 
+		local hasDeliverySelected = draftRecipe.delivery ~= nil and draftRecipe.delivery ~= ""
+		local hasElementSelected = draftRecipe.element ~= nil and draftRecipe.element ~= ""
+		local selectedAugments = draftRecipe.augments or {}
+		local hasAnySelected = hasDeliverySelected or hasElementSelected or #selectedAugments > 0
+
 		if profile then
 			if
-				not ModuleRegistry.IsUnlockedInProfile(profile, draftRecipe.delivery)
-				or not ModuleRegistry.IsUnlockedInProfile(profile, draftRecipe.element)
+				(hasDeliverySelected and not ModuleRegistry.IsUnlockedInProfile(profile, draftRecipe.delivery :: string))
+				or (hasElementSelected and not ModuleRegistry.IsUnlockedInProfile(profile, draftRecipe.element :: string))
 			then
 				validationError = "Component not unlocked"
 			else
-				for _, augId in draftRecipe.augments or {} do
+				for _, augId in selectedAugments do
 					if not ModuleRegistry.IsUnlockedInProfile(profile, augId) then
 						validationError = "Augment not unlocked"
 						break
@@ -1847,13 +1914,6 @@ function SpellBuilderController.Start(remotes: Folder)
 		end
 
 		local compiled = compileRes.spell
-		if not validationError and compiled then
-			if activeSlot == "primary" and compiled.targeting == "self" then
-				validationError = "Primary slot cannot use Ward"
-			elseif activeSlot == "defense" and compiled.targeting ~= "self" then
-				validationError = "Defense slot requires Ward"
-			end
-		end
 
 		if validationError or not compiled then
 			currentValid = false
@@ -1879,7 +1939,10 @@ function SpellBuilderController.Start(remotes: Folder)
 			spellNameLabel.TextColor3 = activeTheme.accent
 			spellNameLabel.Text = string.upper(compiled.displayName)
 			spellTypeLabel.Text = formatSpellType(compiled)
-			if compiled.targeting == "self" then
+			if compiled.bare then
+				statPowerHeader.Text = "DAMAGE"
+				statPowerVal.Text = tostring(compiled.bare.damage)
+			elseif compiled.targeting == "self" then
 				statPowerHeader.Text = "SHIELD"
 				statPowerVal.Text = string.format("%d", compiled.shield or 0)
 			elseif compiled.targetCount > 1 then
@@ -1890,15 +1953,44 @@ function SpellBuilderController.Start(remotes: Folder)
 				statPowerVal.Text = tostring(compiled.damage)
 			end
 			statFocusVal.Text = tostring(compiled.focusCost)
-			statRangeVal.Text = if compiled.targeting == "self"
-				then "Self"
+			statRangeVal.Text = if compiled.bare
+				then string.format("%ds / R%d", compiled.bare.offset, compiled.bare.radius)
+				elseif compiled.targeting == "self" then "Self"
 				else string.format("%d studs", compiled.range)
-			statTargetsVal.Text = formatTargetsText(compiled)
+			statTargetsVal.Text = if compiled.bare
+				then (if not compiled.bare.hasEffect
+					then "None"
+					elseif compiled.bare.chain then "Chain"
+					elseif compiled.bare.hitsCaster then "Area + Self"
+					else "Area")
+				else formatTargetsText(compiled)
 			statCooldownVal.Text = string.format("%.1fs", compiled.cooldown)
 			statSlotVal.Text = if activeSlot == "defense" then "Defense" else "Primary"
 			effectsValue.Text = formatSpecialEffects(compiled)
 			effectsValue.TextColor3 = COLORS.textPrimary
 			rebuild3DPreview(compiled, activeTheme, true)
+		end
+
+		local hasExplosionSelected = hasAugmentSelected("mod_explosion")
+		local isOnlySplit = not hasDeliverySelected
+			and not hasElementSelected
+			and #selectedAugments == 1
+			and selectedAugments[1] == "mod_split"
+
+		if not hasDeliverySelected and (hasExplosionSelected or hasElementSelected) then
+			bareWarningBanner.Visible = true
+			bareWarningBanner.Text = "⚠ Это заклинание заденет вас"
+			bareWarningBanner.BackgroundColor3 = COLORS.errorBg
+			bareWarningBanner.TextColor3 = COLORS.errorRed
+			bareWarningStroke.Color = COLORS.errorRed
+		elseif isOnlySplit then
+			bareWarningBanner.Visible = true
+			bareWarningBanner.Text = "⚠ Ничего не произойдёт"
+			bareWarningBanner.BackgroundColor3 = COLORS.warningBg
+			bareWarningBanner.TextColor3 = COLORS.warningText
+			bareWarningStroke.Color = COLORS.warningStroke
+		else
+			bareWarningBanner.Visible = false
 		end
 
 		-- Unsaved state + action buttons
@@ -1915,7 +2007,7 @@ function SpellBuilderController.Start(remotes: Folder)
 				else "⚠ Unsaved Changes — Save Recipe to apply"
 		end
 
-		local canSave = currentValid and profile ~= nil and hasChanges
+		local canSave = currentValid and hasAnySelected and profile ~= nil and hasChanges
 		canSaveState = canSave
 		saveButton.Active = canSave
 		saveButton.AutoButtonColor = canSave
