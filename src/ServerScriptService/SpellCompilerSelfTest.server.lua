@@ -9,6 +9,7 @@ end
 
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local ModuleTiers = require(ReplicatedStorage.Shared.Config.ModuleTiers)
 local ModuleDefinition = require(ReplicatedStorage.Shared.ModuleDefinition)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
@@ -928,6 +929,60 @@ do
 			and reconciledBare.spells.defense ~= nil
 			and reconciledBare.spells.defense.element == "elem_ember"
 	)
+end
+
+-- 15. Config/Statuses and igniteChance across Ember mastery ranks + non-Ember elements
+do
+	check(
+		"statuses_config_burn_and_recoil_present",
+		Statuses.burn ~= nil
+			and Statuses.burn.duration > 0
+			and Statuses.burn.tickInterval > 0
+			and Statuses.burn.tickDamage > 0
+			and Statuses.burn.selfIgniteChanceWhileMoving > 0
+			and Statuses.burn.movingSpeedThreshold > 0
+			and Statuses.burn.baseIgniteChance > 0
+			and Statuses.burn.igniteChancePerMasteryRank > 0
+			and Statuses.windRecoilSpeed > 0
+			and Statuses.windRecoilLift > 0
+	)
+
+	local function closeEnough(a: number?, b: number): boolean
+		return a ~= nil and math.abs(a - b) < 1e-6
+	end
+
+	for _, rank in { 0, 1, 2, 3 } do
+		local book = Mastery.CreateDefaultBook()
+		book.ember = { xp = 0, rank = rank }
+		local expected = Statuses.burn.baseIgniteChance
+			+ Statuses.burn.igniteChancePerMasteryRank * math.max(0, rank - 1)
+
+		local emberRes = SpellCompiler.Compile({
+			delivery = "mod_projectile",
+			element = "elem_ember",
+		}, { playerLevel = 1, mastery = book })
+		check(
+			"ignite_chance_ember_rank_" .. tostring(rank),
+			emberRes.ok and emberRes.spell ~= nil and closeEnough(emberRes.spell.igniteChance, expected)
+		)
+	end
+
+	local windRes = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_wind",
+	}, { playerLevel = 12 })
+	check("ignite_chance_wind_nil", windRes.ok and windRes.spell ~= nil and windRes.spell.igniteChance == nil)
+
+	local stoneRes = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+	}, { playerLevel = 8 })
+	check("ignite_chance_stone_nil", stoneRes.ok and stoneRes.spell ~= nil and stoneRes.spell.igniteChance == nil)
+
+	local neutralRes = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+	}, { playerLevel = 1 })
+	check("ignite_chance_neutral_nil", neutralRes.ok and neutralRes.spell ~= nil and neutralRes.spell.igniteChance == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

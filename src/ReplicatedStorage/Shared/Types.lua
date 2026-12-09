@@ -244,6 +244,7 @@ export type CompiledSpell = {
 	duration: number?,
 	wardRadius: number?,
 	bare: BareCastSpec?,
+	igniteChance: number?,
 }
 
 export type SpellCompileResult = {
