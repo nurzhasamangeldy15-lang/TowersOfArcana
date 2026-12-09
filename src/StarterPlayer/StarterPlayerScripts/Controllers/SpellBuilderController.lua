@@ -464,7 +464,7 @@ local function formatSpecialEffects(compiled: CompiledSpell): string
 		else
 			table.insert(effects, "Wind Extended Reach & -20% CD")
 		end
-	if compiled.staggerDuration and compiled.staggerDuration > 0 then
+	elseif compiled.staggerDuration and compiled.staggerDuration > 0 then
 		table.insert(effects, string.format("Earthquake Stagger (%.1fs)", compiled.staggerDuration))
 	elseif compiled.element == "stone" then
 		if compiled.deliveryMode == "self" and not compiled.bare then
