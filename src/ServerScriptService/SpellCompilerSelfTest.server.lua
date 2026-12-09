@@ -607,4 +607,160 @@ do
 	check("display_hint_unknown_tier_nil", ModuleRegistry.GetDisplayHint(unknownTierMock) == nil)
 end
 
+-- 13. SpellCompiler optional delivery / optional element (Spell System v2-2a)
+do
+	local onlyExplosion = SpellCompiler.Compile({
+		augments = { "mod_explosion" },
+	})
+	check("v2_only_explosion_ok", onlyExplosion.ok and onlyExplosion.spell ~= nil)
+	if onlyExplosion.spell then
+		check(
+			"v2_only_explosion_stats",
+			onlyExplosion.spell.delivery == ""
+				and onlyExplosion.spell.deliveryMode == "self"
+				and onlyExplosion.spell.targeting == "self"
+				and onlyExplosion.spell.element == "neutral"
+				and onlyExplosion.spell.elementModule == ""
+				and onlyExplosion.spell.damage == 14
+				and onlyExplosion.spell.aoeRadius == 18
+				and onlyExplosion.spell.recipeKey == "mod_explosion"
+		)
+	end
+
+	local onlySplit = SpellCompiler.Compile({
+		augments = { "mod_split" },
+	})
+	check("v2_only_split_ok", onlySplit.ok and onlySplit.spell ~= nil)
+	if onlySplit.spell then
+		check(
+			"v2_only_split_stats",
+			onlySplit.spell.deliveryMode == "self"
+				and onlySplit.spell.targeting == "self"
+				and onlySplit.spell.element == "neutral"
+				and onlySplit.spell.targetCount == 2
+				and onlySplit.spell.recipeKey == "mod_split"
+		)
+	end
+
+	local onlyChain = SpellCompiler.Compile({
+		augments = { "mod_chain" },
+	})
+	check("v2_only_chain_ok", onlyChain.ok and onlyChain.spell ~= nil)
+	if onlyChain.spell then
+		check(
+			"v2_only_chain_stats",
+			onlyChain.spell.deliveryMode == "self"
+				and onlyChain.spell.targeting == "self"
+				and onlyChain.spell.element == "neutral"
+				and onlyChain.spell.chainCount == 3
+				and onlyChain.spell.damage == 6
+				and onlyChain.spell.recipeKey == "mod_chain"
+		)
+	end
+
+	local onlyEmber = SpellCompiler.Compile({
+		element = "elem_ember",
+	})
+	check("v2_only_ember_ok", onlyEmber.ok and onlyEmber.spell ~= nil)
+	if onlyEmber.spell then
+		check(
+			"v2_only_ember_stats",
+			onlyEmber.spell.deliveryMode == "self"
+				and onlyEmber.spell.targeting == "self"
+				and onlyEmber.spell.element == "ember"
+				and onlyEmber.spell.elementModule == "elem_ember"
+				and onlyEmber.spell.damage == 0
+				and onlyEmber.spell.recipeKey == "elem_ember"
+		)
+	end
+
+	local onlyWind = SpellCompiler.Compile({
+		element = "elem_wind",
+	}, { playerLevel = 12 })
+	check("v2_only_wind_ok", onlyWind.ok and onlyWind.spell ~= nil)
+	if onlyWind.spell then
+		check(
+			"v2_only_wind_stats",
+			onlyWind.spell.deliveryMode == "self"
+				and onlyWind.spell.targeting == "self"
+				and onlyWind.spell.element == "gale"
+				and onlyWind.spell.elementModule == "elem_wind"
+				and onlyWind.spell.recipeKey == "elem_wind"
+		)
+	end
+
+	local explosionEmber = SpellCompiler.Compile({
+		element = "elem_ember",
+		augments = { "mod_explosion" },
+	})
+	check("v2_explosion_ember_no_delivery_ok", explosionEmber.ok and explosionEmber.spell ~= nil)
+	if explosionEmber.spell then
+		check(
+			"v2_explosion_ember_stats",
+			explosionEmber.spell.deliveryMode == "self"
+				and explosionEmber.spell.targeting == "self"
+				and explosionEmber.spell.element == "ember"
+				and explosionEmber.spell.damage == 17
+				and explosionEmber.spell.aoeRadius == 18
+				and explosionEmber.spell.recipeKey == "elem_ember+mod_explosion"
+		)
+	end
+
+	local projectileNeutral = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+	}, { playerLevel = 1 })
+	check("v2_projectile_no_element_ok", projectileNeutral.ok and projectileNeutral.spell ~= nil)
+	if projectileNeutral.spell then
+		check(
+			"v2_projectile_no_element_stats",
+			projectileNeutral.spell.delivery == "mod_projectile"
+				and projectileNeutral.spell.deliveryMode == "single"
+				and projectileNeutral.spell.targeting == "single"
+				and projectileNeutral.spell.element == "neutral"
+				and projectileNeutral.spell.elementModule == ""
+				and projectileNeutral.spell.damage == 12
+				and projectileNeutral.spell.recipeKey == "mod_projectile"
+		)
+	end
+
+	local emptyRecipeNil = SpellCompiler.Compile({})
+	local emptyRecipeBlank = SpellCompiler.Compile({ delivery = "", element = "", augments = {} })
+	check("v2_reject_empty_recipe", not emptyRecipeNil.ok and emptyRecipeNil.error == "invalid_recipe")
+	check("v2_reject_blank_recipe", not emptyRecipeBlank.ok and emptyRecipeBlank.error == "invalid_recipe")
+
+	local badSelectedDelivery = SpellCompiler.Compile({ delivery = "mod_nonexistent" })
+	local badSelectedElement = SpellCompiler.Compile({ element = "elem_nonexistent" })
+	check("v2_reject_bad_selected_delivery", not badSelectedDelivery.ok and badSelectedDelivery.error == "invalid_delivery")
+	check("v2_reject_bad_selected_element", not badSelectedElement.ok and badSelectedElement.error == "invalid_element")
+
+	local mockAugId = "__test_requires_targeted_aug"
+	Modules[mockAugId] = {
+		name = "Targeted Test Aug",
+		element = "ember",
+		slot = "offense",
+		rarity = "common",
+		focusCost = 5,
+		cooldown = 0.5,
+		effect = { kind = "projectile", element = "ember", damage = 5 },
+		component = {
+			kind = "augment",
+			requiresTargetedDelivery = true,
+			damageBonus = 5,
+		},
+	}
+	local mockSelfBlocked = SpellCompiler.Compile({
+		augments = { mockAugId },
+	})
+	local mockTargetedAllowed = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		augments = { mockAugId },
+	})
+	Modules[mockAugId] = nil
+	check(
+		"v2_mock_requires_targeted_self_incompatible",
+		not mockSelfBlocked.ok and mockSelfBlocked.error == "incompatible_component"
+	)
+	check("v2_mock_requires_targeted_with_projectile_ok", mockTargetedAllowed.ok and mockTargetedAllowed.spell ~= nil)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

@@ -595,14 +595,17 @@ local function resolveTargetsForCompiledSpell(
 	compiled: CompiledSpell
 ): ({ ResolvedSpellHit }?, ErrorCode?, SpellVfxPayload?)
 	if compiled.deliveryMode == "self" or compiled.targeting == "self" then
-		return {}, nil, {
-			casterUserId = casterUserId,
-			deliveryMode = "self",
-			element = compiled.element,
-			origin = origin,
-			wardDuration = compiled.duration or DEFAULT_SHIELD_DURATION,
-			wardRadius = compiled.wardRadius or 6,
-		}
+		if compiled.shield and compiled.shield > 0 then
+			return {}, nil, {
+				casterUserId = casterUserId,
+				deliveryMode = "self",
+				element = compiled.element,
+				origin = origin,
+				wardDuration = compiled.duration or DEFAULT_SHIELD_DURATION,
+				wardRadius = compiled.wardRadius or 6,
+			}
+		end
+		return {}, nil, nil
 	end
 
 	local castRange = if compiled.range > 0 then compiled.range else CAST_RANGE
@@ -840,12 +843,37 @@ local function compileEquippedSpell(
 		return nil, "not_equipped"
 	end
 
-	if not ModuleService:HasModule(player, recipe.delivery) or not ModuleService:HasModule(player, recipe.element) then
-		return nil, "not_unlocked"
+	local hasDelivery = recipe.delivery ~= nil and recipe.delivery ~= ""
+	if hasDelivery then
+		local deliveryId = recipe.delivery :: string
+		if not ModuleService:HasModule(player, deliveryId) then
+			return nil, "not_unlocked"
+		end
+		if not ModuleService:IsUsable(player, deliveryId) then
+			return nil, "not_usable"
+		end
+	elseif recipe.delivery ~= nil and typeof(recipe.delivery) ~= "string" then
+		return nil, "bad_module"
 	end
-	if not ModuleService:IsUsable(player, recipe.delivery) or not ModuleService:IsUsable(player, recipe.element) then
-		return nil, "not_usable"
+
+	local hasElement = recipe.element ~= nil and recipe.element ~= ""
+	if hasElement then
+		local elementModuleId = recipe.element :: string
+		if not ModuleService:HasModule(player, elementModuleId) then
+			return nil, "not_unlocked"
+		end
+		if not ModuleService:IsUsable(player, elementModuleId) then
+			return nil, "not_usable"
+		end
+	elseif recipe.element ~= nil and typeof(recipe.element) ~= "string" then
+		return nil, "bad_module"
 	end
+
+	local hasAugment = recipe.augments ~= nil and #recipe.augments > 0
+	if not hasDelivery and not hasElement and not hasAugment then
+		return nil, "invalid_recipe"
+	end
+
 	if recipe.augments then
 		for _, augId in recipe.augments do
 			if not ModuleService:HasModule(player, augId) then
@@ -1233,13 +1261,15 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 
 		local hitFeedback: { SpellVfxHit } = {}
 		if compiled.targeting == "self" then
-			applyShieldValues(
-				player,
-				state,
-				now,
-				compiled.shield or DEFAULT_SHIELD_AMOUNT,
-				compiled.duration or DEFAULT_SHIELD_DURATION
-			)
+			if compiled.shield and compiled.shield > 0 then
+				applyShieldValues(
+					player,
+					state,
+					now,
+					compiled.shield,
+					compiled.duration or DEFAULT_SHIELD_DURATION
+				)
+			end
 		else
 			local hitCount = 0
 			local totalDamage = 0
