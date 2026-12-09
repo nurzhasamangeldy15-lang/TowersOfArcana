@@ -592,8 +592,116 @@ local function resolveTargetsForCompiledSpell(
 	casterUserId: number,
 	origin: Vector3,
 	targetId: string?,
-	compiled: CompiledSpell
+	compiled: CompiledSpell,
+	lookVector: Vector3?
 ): ({ ResolvedSpellHit }?, ErrorCode?, SpellVfxPayload?)
+	if compiled.bare then
+		local bare = compiled.bare
+		if not bare.hasEffect then
+			return {}, nil, nil
+		end
+
+		local dir = if lookVector and lookVector.Magnitude > 1e-4 then lookVector.Unit else Vector3.new(0, 0, -1)
+		local burstPoint = origin + dir * bare.offset
+
+		local hitEntries: { ResolvedSpellHit } = {}
+		local addedIds: { [string]: boolean } = {}
+		local chainLinks: { SpellVfxLink }? = nil
+
+		if bare.chain then
+			local hopRange = if compiled.chainRange > 0 then compiled.chainRange else 20
+			local firstEnemy: CombatTarget? = nil
+			local nearestDist = hopRange
+			for _, candidate in targets do
+				if candidate.alive then
+					local dist = (getTargetPosition(candidate) - origin).Magnitude
+					if dist <= nearestDist then
+						nearestDist = dist
+						firstEnemy = candidate
+					end
+				end
+			end
+
+			if firstEnemy then
+				local chained = collectChainTargets(
+					{ firstEnemy },
+					compiled.chainCount,
+					hopRange
+				)
+				local links: { SpellVfxLink } = {
+					{
+						from = origin,
+						to = getTargetPosition(chained[1]),
+					},
+				}
+				for index = 1, #chained - 1 do
+					table.insert(links, {
+						from = getTargetPosition(chained[index]),
+						to = getTargetPosition(chained[index + 1]),
+					})
+				end
+				chainLinks = links
+
+				local falloff = compiled.chainFalloff
+				for hopIndex, entry in chained do
+					local hopDamage = bare.damage
+					if falloff and bare.damage > 0 then
+						local mult = falloff[hopIndex] or falloff[#falloff] or 1
+						hopDamage = math.max(1, math.floor(bare.damage * mult + 0.5))
+					end
+					addedIds[entry.id] = true
+					table.insert(hitEntries, {
+						target = entry,
+						damage = hopDamage,
+						isChainHop = hopIndex > 1,
+					})
+				end
+
+				if compiled.aoeRadius > 0 then
+					local expanded = expandAreaTargets(chained, compiled.aoeRadius)
+					for _, entry in expanded do
+						if not addedIds[entry.id] then
+							addedIds[entry.id] = true
+							table.insert(hitEntries, {
+								target = entry,
+								damage = bare.damage,
+								isChainHop = false,
+							})
+						end
+					end
+				end
+			end
+		end
+
+		local burstEnabled = (compiled.element ~= "neutral") or (compiled.aoeRadius > 0)
+		if burstEnabled then
+			for _, candidate in targets do
+				if candidate.alive and not addedIds[candidate.id] then
+					if (getTargetPosition(candidate) - burstPoint).Magnitude <= bare.radius then
+						addedIds[candidate.id] = true
+						table.insert(hitEntries, {
+							target = candidate,
+							damage = bare.damage,
+							isChainHop = false,
+						})
+					end
+				end
+			end
+		end
+
+		local vfxPayload: SpellVfxPayload = {
+			casterUserId = casterUserId,
+			deliveryMode = "single",
+			element = compiled.element,
+			origin = origin,
+			directTargets = { burstPoint },
+			projectileSpeed = 600,
+			aoeRadius = if burstEnabled then bare.radius else nil,
+			chainLinks = chainLinks,
+		}
+		return hitEntries, nil, vfxPayload
+	end
+
 	if compiled.deliveryMode == "self" or compiled.targeting == "self" then
 		if compiled.shield and compiled.shield > 0 then
 			return {}, nil, {
@@ -1241,8 +1349,13 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			return { ok = false, error = "on_cooldown" }
 		end
 
-		local hitTargets, targetErr, vfxPayload =
-			resolveTargetsForCompiledSpell(player.UserId, rootPart.Position, targetId, compiled)
+		local hitTargets, targetErr, vfxPayload = resolveTargetsForCompiledSpell(
+			player.UserId,
+			rootPart.Position,
+			targetId,
+			compiled,
+			rootPart.CFrame.LookVector
+		)
 		if not hitTargets then
 			return { ok = false, error = targetErr or "no_target" }
 		end
@@ -1260,7 +1373,7 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 		state.cooldowns[spellSlot] = now + compiled.cooldown
 
 		local hitFeedback: { SpellVfxHit } = {}
-		if compiled.targeting == "self" then
+		if compiled.targeting == "self" and not compiled.bare then
 			if compiled.shield and compiled.shield > 0 then
 				applyShieldValues(
 					player,
@@ -1318,6 +1431,10 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 				if next(masteryAwards) ~= nil then
 					PlayerDataService:AddMasteryXPBatch(player, masteryAwards)
 				end
+			end
+
+			if compiled.bare and compiled.bare.hasEffect and compiled.bare.hitsCaster then
+				CombatService:DamagePlayer(player, compiled.bare.damage, "self_spell")
 			end
 		end
 

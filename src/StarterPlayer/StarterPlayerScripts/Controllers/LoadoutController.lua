@@ -76,10 +76,13 @@ local function getModuleDisplayName(moduleId: string): string
 end
 
 local function formatRecipeParts(recipe: SpellRecipe): string
-	local parts = {
-		getModuleDisplayName(recipe.delivery),
-		getModuleDisplayName(recipe.element),
-	}
+	local parts: { string } = {}
+	if recipe.delivery and recipe.delivery ~= "" then
+		table.insert(parts, getModuleDisplayName(recipe.delivery))
+	end
+	if recipe.element and recipe.element ~= "" then
+		table.insert(parts, getModuleDisplayName(recipe.element))
+	end
 	if recipe.augments then
 		for _, augId in recipe.augments do
 			table.insert(parts, getModuleDisplayName(augId))
