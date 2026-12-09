@@ -9,6 +9,7 @@ local Types = require(script.Parent.Types)
 local Modules = require(script.Parent.Config.Modules)
 local Levels = require(script.Parent.Config.Levels)
 local Mastery = require(script.Parent.Config.Mastery)
+local Statuses = require(script.Parent.Config.Statuses)
 
 type BareCastSpec = Types.BareCastSpec
 type CompiledSpell = Types.CompiledSpell
@@ -472,6 +473,16 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		}
 	end
 
+	local igniteChance: number? = nil
+	if elementId == "ember" then
+		local emberRank = 0
+		if options and options.mastery and options.mastery.ember then
+			emberRank = options.mastery.ember.rank or 0
+		end
+		igniteChance = Statuses.burn.baseIgniteChance
+			+ Statuses.burn.igniteChancePerMasteryRank * math.max(0, emberRank - 1)
+	end
+
 	local recipeKey = SpellCompiler.BuildRecipeKey(deliveryId, elementModuleId, sortedAugments)
 
 	local compiled: CompiledSpell = {
@@ -498,6 +509,7 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		duration = duration,
 		wardRadius = wardRadius,
 		bare = bare,
+		igniteChance = igniteChance,
 	}
 
 	return {

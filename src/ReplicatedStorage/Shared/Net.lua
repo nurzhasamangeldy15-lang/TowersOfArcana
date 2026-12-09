@@ -19,6 +19,7 @@ local specs: { RemoteSpec } = {
 	{ name = "RequestSell", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestCast", kind = "Function", direction = "ClientToServer" },
 	{ name = "CombatState", kind = "Event", direction = "ServerToClient" },
+	{ name = "CombatRecoil", kind = "Event", direction = "ServerToClient" },
 	{ name = "SpellVfx", kind = "Event", direction = "ServerToClient" },
 	{ name = "RequestDebugGrant", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestTowerStart", kind = "Function", direction = "ClientToServer" },
