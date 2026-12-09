@@ -10,6 +10,7 @@ local Modules = require(script.Parent.Config.Modules)
 local Levels = require(script.Parent.Config.Levels)
 local Mastery = require(script.Parent.Config.Mastery)
 
+type BareCastSpec = Types.BareCastSpec
 type CompiledSpell = Types.CompiledSpell
 type ElementId = Types.ElementId
 type MasteryBook = Types.MasteryBook
@@ -31,6 +32,9 @@ local DEFAULT_CAST_RANGE = 45
 local DEFAULT_PROJECTILE_SPEED = 135
 local DEFAULT_WARD_RADIUS = 6
 local DEFAULT_MAX_AUGMENTS = 3
+local BARE_OFFSET = 4
+local BARE_BASE_RADIUS = 4
+local BARE_BASE_DAMAGE = 6
 local AUGMENT_SLOTS: { [string]: boolean } = {
 	offense = true,
 	utility = true,
@@ -447,6 +451,27 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		finalDamage = math.max(1, math.floor(damageBase * damageMultiplier + 0.5))
 	end
 
+	local bare: BareCastSpec? = nil
+	if not hasDelivery then
+		local bareHasEffect = hasElement or hasArea or hasChain
+		local bareRadius = BARE_BASE_RADIUS + aoeRadius
+		local bareChain = hasChain
+		local isChainOnly = hasChain and not hasElement and not hasArea
+		local bareHitsCaster = bareHasEffect and not isChainOnly and BARE_OFFSET <= bareRadius
+		local bareDamage = 0
+		if bareHasEffect then
+			bareDamage = math.max(1, math.floor((BARE_BASE_DAMAGE + damageBase) * damageMultiplier + 0.5))
+		end
+		bare = {
+			hasEffect = bareHasEffect,
+			offset = BARE_OFFSET,
+			radius = bareRadius,
+			damage = bareDamage,
+			hitsCaster = bareHitsCaster,
+			chain = bareChain,
+		}
+	end
+
 	local recipeKey = SpellCompiler.BuildRecipeKey(deliveryId, elementModuleId, sortedAugments)
 
 	local compiled: CompiledSpell = {
@@ -472,6 +497,7 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		shield = shield,
 		duration = duration,
 		wardRadius = wardRadius,
+		bare = bare,
 	}
 
 	return {

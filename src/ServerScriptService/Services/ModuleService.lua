@@ -325,12 +325,6 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 	end
 
 	local compiled = compiledRes.spell
-	if spellSlot == "primary" and compiled.targeting == "self" then
-		return { ok = false, error = "invalid_recipe" }
-	end
-	if spellSlot == "defense" and compiled.targeting ~= "self" then
-		return { ok = false, error = "invalid_recipe" }
-	end
 
 	local normalized: SpellRecipe = {
 		delivery = if compiled.delivery ~= "" then compiled.delivery else nil,

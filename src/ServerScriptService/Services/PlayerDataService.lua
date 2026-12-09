@@ -261,12 +261,6 @@ local function validateAndNormalizeRecipe(
 	end
 
 	local compiled = compiledRes.spell
-	if spellSlot == "primary" and compiled.targeting == "self" then
-		return nil, "invalid_recipe"
-	end
-	if spellSlot == "defense" and compiled.targeting ~= "self" then
-		return nil, "invalid_recipe"
-	end
 
 	return {
 		delivery = if compiled.delivery ~= "" then compiled.delivery else nil,

@@ -211,6 +211,15 @@ export type SpellComponentSpec = {
 	chainFalloff: { number }?,
 }
 
+export type BareCastSpec = {
+	hasEffect: boolean,
+	offset: number,
+	radius: number,
+	damage: number,
+	hitsCaster: boolean,
+	chain: boolean,
+}
+
 export type CompiledSpell = {
 	recipeKey: string,
 	displayName: string,
@@ -234,6 +243,7 @@ export type CompiledSpell = {
 	shield: number?,
 	duration: number?,
 	wardRadius: number?,
+	bare: BareCastSpec?,
 }
 
 export type SpellCompileResult = {
