@@ -16,6 +16,7 @@ local Controllers: { Controller } = {
 	require(controllersFolder:WaitForChild("MasteryController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("HitFeedbackController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("SpellVfxController") :: ModuleScript) :: Controller,
+	require(controllersFolder:WaitForChild("CombatMovementController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("TowerController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("QuestController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("AchievementController") :: ModuleScript) :: Controller,

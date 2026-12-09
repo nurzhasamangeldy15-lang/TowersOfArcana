@@ -14,6 +14,7 @@ local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
 
 type ActionResult = Types.ActionResult
@@ -41,6 +42,8 @@ type PlayerCombatState = {
 	shieldExpiresAt: number,
 	shieldLastXpAt: number,
 	shieldXpRemainder: number,
+	burnUntil: number?,
+	nextBurnTickAt: number?,
 	cooldowns: { [string]: number },
 }
 
@@ -63,6 +66,9 @@ type CombatTarget = {
 	noRespawn: boolean,
 	lastAttackAt: number,
 	staggeredUntil: number?,
+	burnUntil: number?,
+	nextBurnTickAt: number?,
+	burnOwner: Player?,
 	defaultPosition: Vector3,
 	model: Model?,
 }
@@ -257,6 +263,78 @@ local function emitSpellVfx(payload: SpellVfxPayload)
 	end
 end
 
+local function emitCombatRecoil(player: Player, velocity: Vector3)
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	if not folder then
+		return
+	end
+	local remote = folder:FindFirstChild("CombatRecoil")
+	if remote and remote:IsA("RemoteEvent") then
+		remote:FireClient(player, velocity)
+	end
+end
+
+local function setBurnFx(model: Model?, active: boolean)
+	if not model or not model.Parent then
+		return
+	end
+	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Body")
+	if active then
+		if root and root:IsA("BasePart") and not root:FindFirstChild("BurnFx") then
+			local fire = Instance.new("Fire")
+			fire.Name = "BurnFx"
+			fire.Size = 3
+			fire.Heat = 6
+			fire.Parent = root
+		end
+	else
+		local existing = if root then root:FindFirstChild("BurnFx") else model:FindFirstChild("BurnFx", true)
+		if existing then
+			existing:Destroy()
+		end
+	end
+end
+
+local function applyBurnToTarget(owner: Player, target: CombatTarget, now: number)
+	if not target.alive then
+		return
+	end
+	local alreadyBurning = target.burnUntil ~= nil and target.burnUntil > now
+	target.burnUntil = now + Statuses.burn.duration
+	target.burnOwner = owner
+	if not alreadyBurning then
+		target.nextBurnTickAt = now + Statuses.burn.tickInterval
+	end
+	setBurnFx(target.model, true)
+end
+
+local function applyBurnToPlayer(state: PlayerCombatState, character: Model?, now: number)
+	if state.dead then
+		return
+	end
+	local alreadyBurning = state.burnUntil ~= nil and state.burnUntil > now
+	state.burnUntil = now + Statuses.burn.duration
+	if not alreadyBurning then
+		state.nextBurnTickAt = now + Statuses.burn.tickInterval
+	end
+	setBurnFx(character, true)
+end
+
+local function applyWindRecoil(player: Player, rootPart: BasePart)
+	local flatLook = Vector3.new(rootPart.CFrame.LookVector.X, 0, rootPart.CFrame.LookVector.Z)
+	local backDir = if flatLook.Magnitude > 1e-4 then -flatLook.Unit else Vector3.new(0, 0, 1)
+	local recoilVelocity = backDir * Statuses.windRecoilSpeed + Vector3.new(0, Statuses.windRecoilLift, 0)
+
+	local okOwner, owner = pcall(function()
+		return rootPart:GetNetworkOwner()
+	end)
+	if okOwner and owner == nil then
+		rootPart:ApplyImpulse(recoilVelocity * rootPart.AssemblyMass)
+	else
+		emitCombatRecoil(player, recoilVelocity)
+	end
+end
+
 local function bindCharacter(player: Player, character: Model)
 	local now = os.clock()
 	local state = ensurePlayerState(player, now)
@@ -272,12 +350,18 @@ local function bindCharacter(player: Player, character: Model)
 	state.shieldExpiresAt = 0
 	state.shieldLastXpAt = 0
 	state.shieldXpRemainder = 0
+	state.burnUntil = nil
+	state.nextBurnTickAt = nil
+	setBurnFx(character, false)
 
 	local humanoid = character:WaitForChild("Humanoid", 5)
 	if humanoid and humanoid:IsA("Humanoid") then
 		humanoid.MaxHealth = state.maxHealth
 		humanoid.Health = state.health
 		humanoid.Died:Connect(function()
+			state.burnUntil = nil
+			state.nextBurnTickAt = nil
+			setBurnFx(character, false)
 			if not state.dead then
 				state.dead = true
 				state.health = 0
@@ -820,6 +904,10 @@ end
 
 local function handleTargetDeath(player: Player, target: CombatTarget)
 	CombatService.EnemyDefeated:Fire(player, target.id, target.defId)
+	target.burnUntil = nil
+	target.nextBurnTickAt = nil
+	target.burnOwner = nil
+	setBurnFx(target.model, false)
 
 	if target.kind == "dummy" then
 		target.health = target.maxHealth
@@ -1068,6 +1156,10 @@ function CombatService:DespawnTarget(targetId: string)
 	if not target then
 		return
 	end
+	target.burnUntil = nil
+	target.nextBurnTickAt = nil
+	target.burnOwner = nil
+	setBurnFx(target.model, false)
 	target.alive = false
 	targets[targetId] = nil
 	if target.model then
@@ -1139,8 +1231,50 @@ function CombatService:DamagePlayer(player: Player, amount: number, sourceId: st
 	return applied
 end
 
+local function stepTargetBurns(now: number)
+	local burning: { CombatTarget } = {}
+	for _, target in targets do
+		if target.burnUntil ~= nil then
+			table.insert(burning, target)
+		end
+	end
+
+	for _, target in burning do
+		local burnUntil = target.burnUntil
+		if not burnUntil or not target.alive or now >= burnUntil then
+			target.burnUntil = nil
+			target.nextBurnTickAt = nil
+			target.burnOwner = nil
+			setBurnFx(target.model, false)
+			continue
+		end
+
+		if target.nextBurnTickAt and now + 0.02 >= target.nextBurnTickAt then
+			target.nextBurnTickAt += Statuses.burn.tickInterval
+			local owner = target.burnOwner
+			if owner and owner.Parent == Players then
+				applyDamageToTarget(owner, target, Statuses.burn.tickDamage, "ember")
+			else
+				target.burnUntil = nil
+				target.nextBurnTickAt = nil
+				target.burnOwner = nil
+				setBurnFx(target.model, false)
+				continue
+			end
+		end
+
+		if not target.alive or (target.burnUntil and now >= target.burnUntil) then
+			target.burnUntil = nil
+			target.nextBurnTickAt = nil
+			target.burnOwner = nil
+			setBurnFx(target.model, false)
+		end
+	end
+end
+
 local function stepEnemyAttacks()
 	local now = os.clock()
+	stepTargetBurns(now)
 	for _, target in targets do
 		if target.kind ~= "enemy" or not target.alive or target.damage <= 0 then
 			continue
@@ -1180,8 +1314,33 @@ local function stepPlayerRegen()
 	local now = os.clock()
 	for player, state in playerStates do
 		if state.dead or state.health <= 0 then
+			if state.burnUntil ~= nil then
+				state.burnUntil = nil
+				state.nextBurnTickAt = nil
+				setBurnFx(player.Character, false)
+			end
 			continue
 		end
+
+		if state.burnUntil ~= nil then
+			if now >= state.burnUntil then
+				state.burnUntil = nil
+				state.nextBurnTickAt = nil
+				setBurnFx(player.Character, false)
+			elseif state.nextBurnTickAt and now + 0.02 >= state.nextBurnTickAt then
+				state.nextBurnTickAt += Statuses.burn.tickInterval
+				CombatService:DamagePlayer(player, Statuses.burn.tickDamage, "burn")
+				if state.dead or (state.burnUntil and now >= state.burnUntil) then
+					state.burnUntil = nil
+					state.nextBurnTickAt = nil
+					setBurnFx(player.Character, false)
+				end
+				if state.dead or state.health <= 0 then
+					continue
+				end
+			end
+		end
+
 		local wardXp = collectWardDurationXP(state, now, false)
 		if wardXp > 0 and PlayerDataService:IsReady(player) then
 			PlayerDataService:AddMasteryXPBatch(player, { ward = wardXp })
@@ -1368,6 +1527,7 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			return { ok = false, error = "no_focus" }
 		end
 
+		local casterVelocity = rootPart.AssemblyLinearVelocity
 		state.focus = focus - compiled.focusCost
 		state.lastFocusAt = now
 		state.cooldowns[spellSlot] = now + compiled.cooldown
@@ -1395,6 +1555,11 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 				if applied > 0 then
 					hitCount += 1
 					totalDamage += applied
+					if compiled.igniteChance and compiled.igniteChance > 0 and hitEntry.target.alive then
+						if math.random() < compiled.igniteChance then
+							applyBurnToTarget(player, hitEntry.target, now)
+						end
+					end
 					if hitEntry.isChainHop then
 						chainHits += 1
 					end
@@ -1435,6 +1600,17 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 
 			if compiled.bare and compiled.bare.hasEffect and compiled.bare.hitsCaster then
 				CombatService:DamagePlayer(player, compiled.bare.damage, "self_spell")
+			end
+
+			if compiled.bare and compiled.bare.hasEffect and compiled.element == "ember" and not state.dead then
+				local horizSpeed = Vector3.new(casterVelocity.X, 0, casterVelocity.Z).Magnitude
+				if horizSpeed > Statuses.burn.movingSpeedThreshold and math.random() < Statuses.burn.selfIgniteChanceWhileMoving then
+					applyBurnToPlayer(state, character, now)
+				end
+			end
+
+			if compiled.bare and compiled.bare.hasEffect and compiled.element == "gale" and not state.dead then
+				applyWindRecoil(player, rootPart)
 			end
 		end
 
