@@ -478,7 +478,10 @@ do
 		check("quake_burst_name", quakeBurst.spell.displayName == "Quake Burst", quakeBurst.spell.displayName)
 		check(
 			"quake_burst_stats",
-			quakeBurst.spell.damage == 38 and quakeBurst.spell.aoeRadius == 18 and quakeBurst.spell.cooldown == 2.5
+			quakeBurst.spell.damage == 38
+				and math.abs(quakeBurst.spell.aoeRadius - 18 * Statuses.quakeRadiusMultiplier) < 1e-6
+				and quakeBurst.spell.staggerDuration == Statuses.quakeStaggerSeconds
+				and quakeBurst.spell.cooldown == 2.5
 		)
 	end
 end
@@ -983,6 +986,108 @@ do
 		delivery = "mod_projectile",
 	}, { playerLevel = 1 })
 	check("ignite_chance_neutral_nil", neutralRes.ok and neutralRes.spell ~= nil and neutralRes.spell.igniteChance == nil)
+end
+
+-- 16. Stone bare throw, Stone + Explosion Earthquake, and Stone + Chain (V2-2d)
+do
+	check(
+		"statuses_stone_and_quake_fields",
+		Statuses.windRecoilSpeed > 0
+			and Statuses.windRecoilLift > 0
+			and Statuses.stoneThrowRange > 0
+			and Statuses.stoneThrowHalfAngleDegrees > 0
+			and Statuses.quakeRadiusMultiplier > 1
+			and Statuses.quakeStaggerSeconds > 0
+	)
+
+	local function closeEnough(a: number?, b: number): boolean
+		return a ~= nil and math.abs(a - b) < 1e-6
+	end
+
+	local bareStone = SpellCompiler.Compile({
+		element = "elem_stone",
+	}, { playerLevel = 8 })
+	check("bare_stone_only_ok", bareStone.ok and bareStone.spell ~= nil and bareStone.spell.bare ~= nil)
+	if bareStone.spell and bareStone.spell.bare then
+		local b = bareStone.spell.bare
+		check(
+			"bare_stone_only_throw_fields",
+			b.hasEffect == true
+				and b.hitsCaster == false
+				and b.mode == "throw"
+				and b.chain == false
+				and b.damage == 9
+				and bareStone.spell.staggerDuration == nil
+		)
+	end
+
+	local bareStoneExplosion = SpellCompiler.Compile({
+		element = "elem_stone",
+		augments = { "mod_explosion" },
+	}, { playerLevel = 8 })
+	check(
+		"bare_stone_explosion_ok",
+		bareStoneExplosion.ok and bareStoneExplosion.spell ~= nil and bareStoneExplosion.spell.bare ~= nil
+	)
+	if bareStoneExplosion.spell and bareStoneExplosion.spell.bare then
+		local s = bareStoneExplosion.spell
+		local b = bareStoneExplosion.spell.bare
+		local expectedAoe = 18 * Statuses.quakeRadiusMultiplier
+		local expectedBareRadius = 4 + expectedAoe
+		check(
+			"bare_stone_explosion_quake_fields",
+			b.hasEffect == true
+				and b.hitsCaster == true
+				and b.mode == "burst"
+				and b.damage == 29
+				and closeEnough(s.aoeRadius, expectedAoe)
+				and closeEnough(b.radius, expectedBareRadius)
+				and closeEnough(s.staggerDuration, Statuses.quakeStaggerSeconds)
+		)
+	end
+
+	local bareStoneChain = SpellCompiler.Compile({
+		element = "elem_stone",
+		augments = { "mod_chain" },
+	}, { playerLevel = 8 })
+	check(
+		"bare_stone_chain_ok",
+		bareStoneChain.ok and bareStoneChain.spell ~= nil and bareStoneChain.spell.bare ~= nil
+	)
+	if bareStoneChain.spell and bareStoneChain.spell.bare then
+		local b = bareStoneChain.spell.bare
+		check(
+			"bare_stone_chain_fields",
+			b.hasEffect == true
+				and b.mode == "throw"
+				and b.chain == true
+				and b.hitsCaster == false
+				and b.damage == 17
+				and bareStoneChain.spell.staggerDuration == nil
+		)
+	end
+
+	local targetedStoneOnly = SpellCompiler.Compile({
+		delivery = "mod_projectile",
+		element = "elem_stone",
+	}, { playerLevel = 8 })
+	check(
+		"targeted_stone_uses_default_stagger",
+		targetedStoneOnly.ok and targetedStoneOnly.spell ~= nil and targetedStoneOnly.spell.staggerDuration == nil
+	)
+
+	local beamQuake = SpellCompiler.Compile({
+		delivery = "mod_beam",
+		element = "elem_stone",
+		augments = { "mod_explosion" },
+	}, { playerLevel = 8 })
+	check(
+		"beam_stone_explosion_quake_fields",
+		beamQuake.ok
+			and beamQuake.spell ~= nil
+			and closeEnough(beamQuake.spell.aoeRadius, 18 * Statuses.quakeRadiusMultiplier)
+			and closeEnough(beamQuake.spell.staggerDuration, Statuses.quakeStaggerSeconds)
+	)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
