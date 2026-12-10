@@ -53,6 +53,10 @@ export type ErrorCode =
 	| "too_far"
 	| "safe_zone"
 	| "invalid_recipe"
+	| "over_capacity"
+	| "too_deep"
+	| "too_many_shots"
+	| "too_many_chains"
 	| "not_leader"
 	| "not_enough_xp"
 	| "not_enough_shards"
@@ -112,6 +116,7 @@ export type SpellRecipe = {
 	delivery: string?,
 	element: string?,
 	augments: { string }?,
+	sequence: { string }?,
 }
 
 export type SpellSlotId = "primary" | "defense"

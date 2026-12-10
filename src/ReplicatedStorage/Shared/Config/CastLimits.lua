@@ -2,6 +2,8 @@
 
 local CastLimits = {
 	defaultCapacity = 4,
+	-- Temporary cast capacity until replaced by staff capacity in the staves step.
+	interimCapacity = 5,
 	maxPayloadDepth = 3,
 	maxTotalShots = 12,
 	maxChainJumps = 6,
