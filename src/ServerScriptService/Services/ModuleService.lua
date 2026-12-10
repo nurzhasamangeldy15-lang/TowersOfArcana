@@ -7,6 +7,7 @@ local Signal = require(script.Parent.Parent.Internal.Signal)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local UnlockService = require(script.Parent.UnlockService)
 local Types = require(ReplicatedStorage.Shared.Types)
+local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
@@ -144,7 +145,8 @@ function ModuleService:OnPlayerReady(player: Player)
 			ModuleService:Unlock(player, componentId, "starter")
 		end
 	end
-	if profile.spells.primary == nil then
+	local spells = CharacterData.GetSpells(profile)
+	if spells and spells.primary == nil then
 		PlayerDataService:SetSpellRecipe(player, "primary", {
 			delivery = "mod_projectile",
 			element = "elem_ember",
@@ -183,13 +185,17 @@ local function syncLegacyComponents(player: Player, legacyModuleId: string, reas
 	if not profile then
 		return
 	end
-	if legacyModuleId == "cinder_spark" and profile.spells.primary == nil then
+	local spells = CharacterData.GetSpells(profile)
+	if not spells then
+		return
+	end
+	if legacyModuleId == "cinder_spark" and spells.primary == nil then
 		PlayerDataService:SetSpellRecipe(player, "primary", {
 			delivery = "mod_projectile",
 			element = "elem_ember",
 			augments = {},
 		})
-	elseif legacyModuleId == "kiln_ward" and profile.spells.defense == nil and profile.level >= 5 then
+	elseif legacyModuleId == "kiln_ward" and spells.defense == nil and profile.level >= 5 then
 		PlayerDataService:SetSpellRecipe(player, "defense", {
 			delivery = "mod_ward",
 			element = "elem_ember",
@@ -213,7 +219,8 @@ function ModuleService:Unlock(player: Player, moduleId: string, reason: GrantRea
 		syncLegacyComponents(player, moduleId, reason)
 		if moduleId == "mod_ward" then
 			local profile = PlayerDataService:GetProfile(player)
-			if profile and profile.spells.defense == nil and profile.level >= 5 then
+			local spells = CharacterData.GetSpells(profile)
+			if profile and spells and spells.defense == nil and profile.level >= 5 then
 				PlayerDataService:SetSpellRecipe(player, "defense", {
 					delivery = "mod_ward",
 					element = "elem_ember",
@@ -368,7 +375,8 @@ function ModuleService:Equip(player: Player, slot: string, moduleId: string?): A
 		end
 	end
 
-	local previousModuleId = getLoadoutSlot(profile.loadout, slot)
+	local loadout = CharacterData.GetLoadout(profile)
+	local previousModuleId = if loadout then getLoadoutSlot(loadout, slot) else nil
 	local result = PlayerDataService:SetLoadoutSlot(player, slot, moduleId)
 	if result.ok and previousModuleId ~= moduleId then
 		ModuleService.ModuleEquipped:Fire(player, moduleId, slot)

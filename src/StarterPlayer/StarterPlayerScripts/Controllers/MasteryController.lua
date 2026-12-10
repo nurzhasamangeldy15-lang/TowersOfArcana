@@ -8,6 +8,7 @@ sharedFolder:WaitForChild("Types")
 local configFolder = sharedFolder:WaitForChild("Config")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local CharacterData = require(sharedFolder:WaitForChild("CharacterData") :: ModuleScript)
 local Mastery = require(configFolder:WaitForChild("Mastery") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
@@ -261,7 +262,7 @@ function MasteryController.Start(remotes: Folder)
 		clearChildren(listScroll)
 
 		local totalShards = Mastery.GetTotalShards(if profile then profile.shards else nil)
-		local masteryBook = if profile and profile.mastery then profile.mastery else Mastery.CreateDefaultBook()
+		local masteryBook = CharacterData.GetMasteryBook(profile) or Mastery.CreateDefaultBook()
 
 		for index, categoryId in Mastery.Order do
 			local def = Mastery.Categories[categoryId]
