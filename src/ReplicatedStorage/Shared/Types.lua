@@ -213,6 +213,7 @@ export type SpellComponentSpec = {
 
 export type BareCastSpec = {
 	hasEffect: boolean,
+	mode: "burst" | "throw",
 	offset: number,
 	radius: number,
 	damage: number,
@@ -245,6 +246,7 @@ export type CompiledSpell = {
 	wardRadius: number?,
 	bare: BareCastSpec?,
 	igniteChance: number?,
+	staggerDuration: number?,
 }
 
 export type SpellCompileResult = {

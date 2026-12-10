@@ -452,19 +452,28 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		finalDamage = math.max(1, math.floor(damageBase * damageMultiplier + 0.5))
 	end
 
+	local staggerDuration: number? = nil
+	if elementId == "stone" and aoeRadius > 0 then
+		aoeRadius = roundStat(aoeRadius * Statuses.quakeRadiusMultiplier, 2)
+		staggerDuration = Statuses.quakeStaggerSeconds
+	end
+
 	local bare: BareCastSpec? = nil
 	if not hasDelivery then
 		local bareHasEffect = hasElement or hasArea or hasChain
+		local isStoneThrow = (elementId == "stone") and not hasArea
+		local bareMode: "burst" | "throw" = if isStoneThrow then "throw" else "burst"
 		local bareRadius = BARE_BASE_RADIUS + aoeRadius
 		local bareChain = hasChain
 		local isChainOnly = hasChain and not hasElement and not hasArea
-		local bareHitsCaster = bareHasEffect and not isChainOnly and BARE_OFFSET <= bareRadius
+		local bareHitsCaster = bareHasEffect and not isChainOnly and not isStoneThrow and BARE_OFFSET <= bareRadius
 		local bareDamage = 0
 		if bareHasEffect then
 			bareDamage = math.max(1, math.floor((BARE_BASE_DAMAGE + damageBase) * damageMultiplier + 0.5))
 		end
 		bare = {
 			hasEffect = bareHasEffect,
+			mode = bareMode,
 			offset = BARE_OFFSET,
 			radius = bareRadius,
 			damage = bareDamage,
@@ -510,6 +519,7 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 		wardRadius = wardRadius,
 		bare = bare,
 		igniteChance = igniteChance,
+		staggerDuration = staggerDuration,
 	}
 
 	return {

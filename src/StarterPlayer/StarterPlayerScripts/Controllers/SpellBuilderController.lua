@@ -14,6 +14,7 @@ local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
+local Statuses = require(configFolder:WaitForChild("Statuses") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
 type CompiledSpell = Types.CompiledSpell
@@ -418,7 +419,11 @@ local function formatSpecialEffects(compiled: CompiledSpell): string
 		if not compiled.bare.hasEffect then
 			return "No effect (Focus & cooldown spent)"
 		end
-		table.insert(effects, string.format("Front Burst at %ds (radius %ds)", compiled.bare.offset, compiled.bare.radius))
+		if compiled.bare.mode == "throw" then
+			table.insert(effects, string.format("Stone Throw (%d-stud cone)", Statuses.stoneThrowRange))
+		else
+			table.insert(effects, string.format("Front Burst at %ds (radius %g)", compiled.bare.offset, compiled.bare.radius))
+		end
 		if compiled.bare.hitsCaster then
 			table.insert(effects, "Hits Caster (Self Damage)")
 		end
@@ -459,6 +464,8 @@ local function formatSpecialEffects(compiled: CompiledSpell): string
 		else
 			table.insert(effects, "Wind Extended Reach & -20% CD")
 		end
+	elseif compiled.staggerDuration and compiled.staggerDuration > 0 then
+		table.insert(effects, string.format("Earthquake Stagger (%.1fs)", compiled.staggerDuration))
 	elseif compiled.element == "stone" then
 		if compiled.deliveryMode == "self" and not compiled.bare then
 			table.insert(effects, "Stone Bastion (+20 Shield, +2s Duration)")
@@ -1197,7 +1204,7 @@ function SpellBuilderController.Start(remotes: Folder)
 		previewStroke.Color = if isValid then theme.accent else COLORS.errorRed
 		previewBadge.Text = if not isValid
 			then "3D PREVIEW (INVALID)"
-			elseif compiled and compiled.bare then "3D BARE CAST PREVIEW"
+			elseif compiled and compiled.bare then (if compiled.bare.mode == "throw" then "3D THROW PREVIEW" else "3D BARE CAST PREVIEW")
 			elseif compiled and compiled.deliveryMode == "self" then "3D WARD PREVIEW"
 			elseif compiled and compiled.deliveryMode == "line" then "3D BEAM PREVIEW"
 			else "3D SPELL PREVIEW"
@@ -1954,12 +1961,15 @@ function SpellBuilderController.Start(remotes: Folder)
 			end
 			statFocusVal.Text = tostring(compiled.focusCost)
 			statRangeVal.Text = if compiled.bare
-				then string.format("%ds / R%d", compiled.bare.offset, compiled.bare.radius)
+				then (if compiled.bare.mode == "throw"
+					then string.format("%d studs", Statuses.stoneThrowRange)
+					else string.format("%ds / R%g", compiled.bare.offset, compiled.bare.radius))
 				elseif compiled.targeting == "self" then "Self"
 				else string.format("%d studs", compiled.range)
 			statTargetsVal.Text = if compiled.bare
 				then (if not compiled.bare.hasEffect
 					then "None"
+					elseif compiled.bare.mode == "throw" then (if compiled.bare.chain then "Throw + Chain" else "Throw")
 					elseif compiled.bare.chain then "Chain"
 					elseif compiled.bare.hitsCaster then "Area + Self"
 					else "Area")
@@ -1971,13 +1981,12 @@ function SpellBuilderController.Start(remotes: Folder)
 			rebuild3DPreview(compiled, activeTheme, true)
 		end
 
-		local hasExplosionSelected = hasAugmentSelected("mod_explosion")
 		local isOnlySplit = not hasDeliverySelected
 			and not hasElementSelected
 			and #selectedAugments == 1
 			and selectedAugments[1] == "mod_split"
 
-		if not hasDeliverySelected and (hasExplosionSelected or hasElementSelected) then
+		if compiled and compiled.bare and compiled.bare.hitsCaster then
 			bareWarningBanner.Visible = true
 			bareWarningBanner.Text = "⚠ Это заклинание заденет вас"
 			bareWarningBanner.BackgroundColor3 = COLORS.errorBg

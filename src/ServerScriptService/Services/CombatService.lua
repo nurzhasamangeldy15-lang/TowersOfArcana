@@ -686,11 +686,91 @@ local function resolveTargetsForCompiledSpell(
 		end
 
 		local dir = if lookVector and lookVector.Magnitude > 1e-4 then lookVector.Unit else Vector3.new(0, 0, -1)
-		local burstPoint = origin + dir * bare.offset
-
 		local hitEntries: { ResolvedSpellHit } = {}
 		local addedIds: { [string]: boolean } = {}
 		local chainLinks: { SpellVfxLink }? = nil
+
+		if bare.mode == "throw" then
+			local flatForward = Vector3.new(dir.X, 0, dir.Z)
+			local coneDir = if flatForward.Magnitude > 1e-4 then flatForward.Unit else dir
+			local cosThreshold = math.cos(math.rad(Statuses.stoneThrowHalfAngleDegrees))
+			local throwTarget: CombatTarget? = nil
+			local nearestDist = Statuses.stoneThrowRange
+
+			for _, candidate in targets do
+				if candidate.alive then
+					local delta = getTargetPosition(candidate) - origin
+					local dist = delta.Magnitude
+					if dist <= nearestDist then
+						if dist <= 1e-4 then
+							nearestDist = dist
+							throwTarget = candidate
+						else
+							local flatDelta = Vector3.new(delta.X, 0, delta.Z)
+							local candDir = if flatDelta.Magnitude > 1e-4 then flatDelta.Unit else delta.Unit
+							if candDir:Dot(coneDir) >= cosThreshold then
+								nearestDist = dist
+								throwTarget = candidate
+							end
+						end
+					end
+				end
+			end
+
+			local throwLandingPos = origin + coneDir * Statuses.stoneThrowRange
+			if throwTarget then
+				throwLandingPos = getTargetPosition(throwTarget)
+				if bare.chain and compiled.chainCount > 0 then
+					local hopRange = if compiled.chainRange > 0 then compiled.chainRange else 20
+					local chained = collectChainTargets({ throwTarget }, compiled.chainCount, hopRange)
+					if #chained > 1 then
+						local links: { SpellVfxLink } = {}
+						for index = 1, #chained - 1 do
+							table.insert(links, {
+								from = getTargetPosition(chained[index]),
+								to = getTargetPosition(chained[index + 1]),
+							})
+						end
+						chainLinks = links
+					end
+					local falloff = compiled.chainFalloff
+					for hopIndex, entry in chained do
+						local hopDamage = bare.damage
+						if falloff and bare.damage > 0 then
+							local mult = falloff[hopIndex] or falloff[#falloff] or 1
+							hopDamage = math.max(1, math.floor(bare.damage * mult + 0.5))
+						end
+						addedIds[entry.id] = true
+						table.insert(hitEntries, {
+							target = entry,
+							damage = hopDamage,
+							isChainHop = hopIndex > 1,
+						})
+					end
+				else
+					addedIds[throwTarget.id] = true
+					table.insert(hitEntries, {
+						target = throwTarget,
+						damage = bare.damage,
+						isChainHop = false,
+					})
+				end
+			end
+
+			local vfxPayload: SpellVfxPayload = {
+				casterUserId = casterUserId,
+				deliveryMode = "single",
+				element = compiled.element,
+				origin = origin,
+				directTargets = { throwLandingPos },
+				projectileSpeed = compiled.projectileSpeed,
+				aoeRadius = nil,
+				chainLinks = chainLinks,
+			}
+			return hitEntries, nil, vfxPayload
+		end
+
+		local burstPoint = origin + dir * bare.offset
 
 		if bare.chain then
 			local hopRange = if compiled.chainRange > 0 then compiled.chainRange else 20
@@ -939,7 +1019,8 @@ local function applyDamageToTarget(
 	player: Player,
 	target: CombatTarget,
 	damage: number,
-	element: Types.ElementId?
+	element: Types.ElementId?,
+	staggerSeconds: number?
 ): (number, boolean)
 	if not target or not target.alive then
 		return 0, false
@@ -947,8 +1028,11 @@ local function applyDamageToTarget(
 	local applied = math.min(target.health, math.max(0, damage))
 	local isCrit = false
 	target.health -= applied
-	if applied > 0 and element == "stone" and target.health > 0 then
-		target.staggeredUntil = math.max(target.staggeredUntil or 0, os.clock() + 0.85)
+	if applied > 0 and target.health > 0 then
+		local effectiveStagger = staggerSeconds or (if element == "stone" then 0.85 else nil)
+		if effectiveStagger and effectiveStagger > 0 then
+			target.staggeredUntil = math.max(target.staggeredUntil or 0, os.clock() + effectiveStagger)
+		end
 	end
 
 	if target.isBoss and target.health > 0 and target.phase == 1 then
@@ -1551,7 +1635,8 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			for _, hitEntry in hitTargets do
 				local hitPos = getTargetPosition(hitEntry.target)
 				local wasAlive = hitEntry.target.alive
-				local applied, isCrit = applyDamageToTarget(player, hitEntry.target, hitEntry.damage, compiled.element)
+				local applied, isCrit =
+					applyDamageToTarget(player, hitEntry.target, hitEntry.damage, compiled.element, compiled.staggerDuration)
 				if applied > 0 then
 					hitCount += 1
 					totalDamage += applied
