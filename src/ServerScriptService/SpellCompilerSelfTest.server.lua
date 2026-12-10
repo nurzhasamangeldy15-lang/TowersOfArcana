@@ -10,10 +10,12 @@ end
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
+local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local ModuleTiers = require(ReplicatedStorage.Shared.Config.ModuleTiers)
 local ModuleDefinition = require(ReplicatedStorage.Shared.ModuleDefinition)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 
 local passed = 0
@@ -1087,6 +1089,278 @@ do
 			and beamQuake.spell ~= nil
 			and closeEnough(beamQuake.spell.aoeRadius, 18 * Statuses.quakeRadiusMultiplier)
 			and closeEnough(beamQuake.spell.staggerDuration, Statuses.quakeStaggerSeconds)
+	)
+end
+
+-- 17. SpellCompilerV2 (V2-2e): equivalence, grammar examples, limits, repeats, warnings
+do
+	local function bareEqual(a: any, b: any): boolean
+		if a == nil and b == nil then
+			return true
+		end
+		if a == nil or b == nil then
+			return false
+		end
+		return a.hasEffect == b.hasEffect
+			and a.mode == b.mode
+			and a.offset == b.offset
+			and math.abs(a.radius - b.radius) < 1e-6
+			and a.damage == b.damage
+			and a.hitsCaster == b.hitsCaster
+			and a.chain == b.chain
+	end
+
+	-- a) Full equivalence across all (delivery?) x (element?) x (subsets of 3 augments)
+	local deliveryChoices = { "", "mod_projectile", "mod_beam", "mod_ward" }
+	local elementChoices = { "", "elem_ember", "elem_stone", "elem_wind" }
+	local augmentPool = { "mod_explosion", "mod_split", "mod_chain" }
+
+	local equivalenceAllMatched = true
+	local equivalenceMismatchDetail = ""
+	for _, del in deliveryChoices do
+		for _, elem in elementChoices do
+			for mask = 0, 7 do
+				local augs: { string } = {}
+				for bit = 0, 2 do
+					if bit32.band(mask, bit32.lshift(1, bit)) ~= 0 then
+						table.insert(augs, augmentPool[bit + 1])
+					end
+				end
+				local legacyRecipe = {
+					delivery = if del ~= "" then del else nil,
+					element = if elem ~= "" then elem else nil,
+					augments = augs,
+				}
+				local oldRes = SpellCompiler.Compile(legacyRecipe, {
+					playerLevel = 12,
+					maxAugments = 3,
+				})
+				local seq = SpellCompilerV2.FromLegacyRecipe(legacyRecipe)
+				local v2Res = SpellCompilerV2.Compile(seq, {
+					playerLevel = 12,
+					maxAugments = 3,
+					capacity = 10,
+				})
+
+				if oldRes.ok ~= v2Res.ok then
+					equivalenceAllMatched = false
+					equivalenceMismatchDetail = string.format(
+						"ok mismatch for %s+%s: old=%s(%s) v2=%s(%s)",
+						del,
+						elem,
+						tostring(oldRes.ok),
+						tostring(oldRes.error),
+						tostring(v2Res.ok),
+						tostring(v2Res.error)
+					)
+					break
+				end
+
+				if oldRes.ok and oldRes.spell and v2Res.root then
+					local o = oldRes.spell
+					local n = v2Res.root.stats
+					local statsMatch = n.damage == o.damage
+						and n.focusCost == o.focusCost
+						and math.abs(n.cooldown - o.cooldown) < 1e-6
+						and n.range == o.range
+						and math.abs(n.aoeRadius - o.aoeRadius) < 1e-6
+						and n.chainCount == o.chainCount
+						and n.targetCount == o.targetCount
+						and n.shield == o.shield
+						and bareEqual(n.bare, o.bare)
+						and v2Res.focusCost == o.focusCost
+						and v2Res.cooldown ~= nil
+						and math.abs(v2Res.cooldown - o.cooldown) < 1e-6
+					if not statsMatch then
+						equivalenceAllMatched = false
+						equivalenceMismatchDetail = string.format("stats mismatch for %s+%s", del, elem)
+						break
+					end
+				elseif not oldRes.ok and oldRes.error ~= v2Res.error then
+					equivalenceAllMatched = false
+					equivalenceMismatchDetail = string.format(
+						"error mismatch for %s+%s: old=%s v2=%s",
+						del,
+						elem,
+						tostring(oldRes.error),
+						tostring(v2Res.error)
+					)
+					break
+				end
+			end
+			if not equivalenceAllMatched then
+				break
+			end
+		end
+		if not equivalenceAllMatched then
+			break
+		end
+	end
+	check("v2_legacy_equivalence_all_combinations", equivalenceAllMatched, equivalenceMismatchDetail)
+
+	-- b) Grammar examples from COMPILER_V2_SPEC section 3
+	local function hasWarning(list: { string }?, code: string): boolean
+		if not list then
+			return false
+		end
+		for _, w in list do
+			if w == code then
+				return true
+			end
+		end
+		return false
+	end
+
+	local exBareExplosion = SpellCompilerV2.Compile({ "mod_explosion" })
+	check(
+		"v2_grammar_bare_explosion",
+		exBareExplosion.ok
+			and exBareExplosion.root ~= nil
+			and exBareExplosion.root.carrier == nil
+			and exBareExplosion.root.payload == nil
+			and hasWarning(exBareExplosion.warnings :: any, "hits_caster")
+	)
+
+	local exEmberProj = SpellCompilerV2.Compile({ "elem_ember", "mod_projectile" })
+	check(
+		"v2_grammar_ember_projectile",
+		exEmberProj.ok
+			and exEmberProj.root ~= nil
+			and exEmberProj.root.carrier == "mod_projectile"
+			and exEmberProj.root.element[1] == "elem_ember"
+			and exEmberProj.root.payload == nil
+			and exEmberProj.root.stats.displayName == "Cinder Spark"
+	)
+
+	local exProjExplosion = SpellCompilerV2.Compile({ "mod_projectile", "mod_explosion" })
+	check(
+		"v2_grammar_projectile_payload_explosion",
+		exProjExplosion.ok
+			and exProjExplosion.root ~= nil
+			and exProjExplosion.root.carrier == "mod_projectile"
+			and exProjExplosion.root.payload ~= nil
+			and exProjExplosion.root.payload.carrier == nil
+			and exProjExplosion.root.payload.augments[1] == "mod_explosion"
+			and exProjExplosion.focusCost == 20
+			and exProjExplosion.cooldown ~= nil
+			and math.abs(exProjExplosion.cooldown - (1.5 + CastLimits.payloadCooldownStep)) < 1e-6
+	)
+
+	local exExplosionProj = SpellCompilerV2.Compile({ "mod_explosion", "mod_projectile" })
+	check(
+		"v2_grammar_explosion_projectile",
+		exExplosionProj.ok
+			and exExplosionProj.root ~= nil
+			and exExplosionProj.root.carrier == "mod_projectile"
+			and exExplosionProj.root.augments[1] == "mod_explosion"
+			and exExplosionProj.root.payload == nil
+	)
+
+	local exWardChainEmber = SpellCompilerV2.Compile({ "mod_ward", "mod_chain", "elem_ember" })
+	check(
+		"v2_grammar_ward_chain_ember",
+		exWardChainEmber.ok
+			and exWardChainEmber.root ~= nil
+			and exWardChainEmber.root.carrier == "mod_ward"
+			and exWardChainEmber.root.payload ~= nil
+			and exWardChainEmber.root.payload.carrier == nil
+			and exWardChainEmber.root.payload.element[1] == "elem_ember"
+			and exWardChainEmber.root.payload.augments[1] == "mod_chain"
+	)
+
+	local exProjWard = SpellCompilerV2.Compile({ "mod_projectile", "mod_ward" })
+	check(
+		"v2_grammar_projectile_ward",
+		exProjWard.ok
+			and exProjWard.root ~= nil
+			and exProjWard.root.carrier == "mod_projectile"
+			and exProjWard.root.payload ~= nil
+			and exProjWard.root.payload.carrier == "mod_ward"
+	)
+
+	local exSplitProjExpl = SpellCompilerV2.Compile({ "mod_split", "mod_projectile", "mod_explosion" })
+	check(
+		"v2_grammar_split_projectile_explosion",
+		exSplitProjExpl.ok
+			and exSplitProjExpl.root ~= nil
+			and exSplitProjExpl.root.carrier == "mod_projectile"
+			and exSplitProjExpl.root.stats.targetCount == 3
+			and exSplitProjExpl.root.payload ~= nil
+			and exSplitProjExpl.root.payload.carrier == nil
+			and exSplitProjExpl.root.payload.augments[1] == "mod_explosion"
+	)
+
+	local exThreeCarriers = SpellCompilerV2.Compile({ "mod_projectile", "mod_projectile", "mod_beam" })
+	check(
+		"v2_grammar_three_carriers_ok",
+		exThreeCarriers.ok
+			and exThreeCarriers.root ~= nil
+			and exThreeCarriers.root.carrier == "mod_projectile"
+			and exThreeCarriers.root.payload ~= nil
+			and exThreeCarriers.root.payload.carrier == "mod_projectile"
+			and exThreeCarriers.root.payload.payload ~= nil
+			and exThreeCarriers.root.payload.payload.carrier == "mod_beam"
+	)
+
+	local exTooDeep = SpellCompilerV2.Compile(
+		{ "mod_projectile", "mod_projectile", "mod_projectile", "mod_projectile", "mod_explosion" },
+		{ capacity = 10 }
+	)
+	check("v2_limit_too_deep", not exTooDeep.ok and exTooDeep.error == "too_deep", tostring(exTooDeep.error))
+
+	-- c) Limits & validation
+	local exOverCap = SpellCompilerV2.Compile({
+		"elem_ember",
+		"mod_explosion",
+		"mod_split",
+		"mod_chain",
+		"mod_projectile",
+	})
+	check("v2_limit_over_capacity", not exOverCap.ok and exOverCap.error == "over_capacity")
+
+	local exTooManyShots = SpellCompilerV2.Compile(
+		{ "mod_split", "mod_projectile", "mod_split", "mod_projectile", "mod_beam" },
+		{ capacity = 5 }
+	)
+	check("v2_limit_too_many_shots", not exTooManyShots.ok and exTooManyShots.error == "too_many_shots")
+
+	local exTooManyChains = SpellCompilerV2.Compile(
+		{ "mod_chain", "mod_projectile", "mod_chain", "mod_projectile", "mod_chain" },
+		{ capacity = 5 }
+	)
+	check("v2_limit_too_many_chains", not exTooManyChains.ok and exTooManyChains.error == "too_many_chains")
+
+	local exEmpty = SpellCompilerV2.Compile({})
+	check("v2_reject_empty_sequence", not exEmpty.ok and exEmpty.error == "invalid_recipe")
+
+	local exUnknown = SpellCompilerV2.Compile({ "mod_does_not_exist" })
+	check("v2_reject_unknown_module", not exUnknown.ok and exUnknown.error == "invalid_recipe")
+
+	-- d) Repeats, multi-element tags, and no_effect warning
+	local exDoubleExplosion = SpellCompilerV2.Compile({ "mod_explosion", "mod_explosion", "mod_projectile" })
+	check(
+		"v2_duplicate_explosion_weights",
+		exDoubleExplosion.ok
+			and exDoubleExplosion.root ~= nil
+			and math.abs((exDoubleExplosion.root.augmentWeights.mod_explosion or 0) - 1.5) < 1e-6
+			and exDoubleExplosion.root.stats.aoeRadius == 18
+	)
+
+	local exSplitWarn = SpellCompilerV2.Compile({ "mod_split" })
+	check(
+		"v2_warning_no_effect_only_split",
+		exSplitWarn.ok and hasWarning(exSplitWarn.warnings :: any, "no_effect")
+	)
+
+	local exMultiElement = SpellCompilerV2.Compile({ "elem_ember", "elem_stone", "mod_projectile" }, { playerLevel = 12 })
+	check(
+		"v2_multi_element_tags",
+		exMultiElement.ok
+			and exMultiElement.root ~= nil
+			and #exMultiElement.root.element == 2
+			and exMultiElement.root.element[1] == "elem_ember"
+			and exMultiElement.root.element[2] == "elem_stone"
+			and exMultiElement.root.stats.element == "ember"
 	)
 end
 
