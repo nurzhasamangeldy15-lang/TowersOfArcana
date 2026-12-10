@@ -9,6 +9,8 @@ local RunService = game:GetService("RunService")
 local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
+local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
@@ -43,7 +45,7 @@ type Session = {
 
 type LoadOutcome = "ok" | "locked" | "corrupt" | "cancelled"
 
-local SCHEMA_VERSION = 5
+local SCHEMA_VERSION = 6
 local STORE_NAME = "TowersOfArcana_Profile_v1"
 local AUTOSAVE_SECONDS = 60
 local LOCK_TTL_SECONDS = 180
@@ -154,6 +156,8 @@ local function mapCompileError(err: string?): ErrorCode
 		return "locked_floor"
 	elseif err == "invalid_delivery" or err == "invalid_element" or err == "invalid_augment" then
 		return "bad_module"
+	elseif err == "over_capacity" or err == "too_deep" or err == "too_many_shots" or err == "too_many_chains" then
+		return err :: ErrorCode
 	end
 	return "invalid_recipe"
 end
@@ -190,6 +194,33 @@ local function syncModulesBook(profile: Profile)
 	end
 end
 
+local function parseSequenceField(rawSequence: any): ({ string }?, ErrorCode?)
+	if typeof(rawSequence) ~= "table" then
+		return nil, "invalid_recipe"
+	end
+	local sequence: { string } = {}
+	for _, moduleId in rawSequence do
+		if typeof(moduleId) ~= "string" or moduleId == "" or Modules[moduleId] == nil or ModuleRegistry.Get(moduleId) == nil then
+			return nil, "bad_module"
+		end
+		table.insert(sequence, moduleId)
+	end
+	if #sequence == 0 then
+		return nil, "invalid_recipe"
+	end
+	return sequence, nil
+end
+
+local function copyStringArray(list: { string }?): { string }
+	local out: { string } = {}
+	if list then
+		for _, v in list do
+			table.insert(out, v)
+		end
+	end
+	return out
+end
+
 local function validateAndNormalizeRecipe(
 	raw: any,
 	unlockedModules: { [string]: boolean },
@@ -199,6 +230,34 @@ local function validateAndNormalizeRecipe(
 ): (SpellRecipe?, ErrorCode?)
 	if typeof(raw) ~= "table" then
 		return nil, "invalid_recipe"
+	end
+
+	if raw.sequence ~= nil then
+		local sequence, seqErr = parseSequenceField(raw.sequence)
+		if not sequence then
+			return nil, seqErr
+		end
+		for _, moduleId in sequence do
+			if not isModuleAvailable(moduleId, unlockedModules, bypassProgression) then
+				return nil, "not_unlocked"
+			end
+		end
+		local v2Res = SpellCompilerV2.Compile(sequence, {
+			playerLevel = playerLevel,
+			ignoreProgression = bypassProgression,
+			capacity = CastLimits.interimCapacity,
+		})
+		if not v2Res.ok or not v2Res.root then
+			return nil, mapCompileError(v2Res.error)
+		end
+		local root = v2Res.root
+		return {
+			delivery = root.carrier,
+			element = root.element[1],
+			augments = copyStringArray(root.stats.augments),
+			sequence = sequence,
+		},
+			nil
 	end
 
 	local hasDelivery = raw.delivery ~= nil and raw.delivery ~= ""
@@ -261,13 +320,111 @@ local function validateAndNormalizeRecipe(
 	end
 
 	local compiled = compiledRes.spell
-
-	return {
+	local normalized: SpellRecipe = {
 		delivery = if compiled.delivery ~= "" then compiled.delivery else nil,
 		element = if compiled.elementModule ~= "" then compiled.elementModule else nil,
 		augments = compiled.augments,
-	},
-		nil
+	}
+	normalized.sequence = SpellCompilerV2.FromLegacyRecipe(normalized)
+
+	return normalized, nil
+end
+
+local function grandfatherRecipe(
+	raw: any,
+	unlockedModules: { [string]: boolean },
+	playerLevel: number,
+	spellSlot: string,
+	bypassProgression: boolean?
+): SpellRecipe?
+	if typeof(raw) ~= "table" then
+		return nil
+	end
+
+	if raw.sequence ~= nil then
+		local sequence = parseSequenceField(raw.sequence)
+		if not sequence then
+			return nil
+		end
+		local v2Res = SpellCompilerV2.Compile(sequence, {
+			playerLevel = playerLevel,
+			ignoreProgression = true,
+			capacity = math.max(CastLimits.interimCapacity, #sequence),
+		})
+		if v2Res.ok and v2Res.root then
+			local root = v2Res.root
+			return {
+				delivery = root.carrier,
+				element = root.element[1],
+				augments = copyStringArray(root.stats.augments),
+				sequence = sequence,
+			}
+		end
+		-- Keep structurally valid sequence as-is (grandfathered) even if compilation fails limits
+		local keptAugments: { string }? = nil
+		if typeof(raw.augments) == "table" then
+			local list: { string } = {}
+			for _, augId in raw.augments do
+				if typeof(augId) == "string" and augId ~= "" then
+					table.insert(list, augId)
+				end
+			end
+			keptAugments = list
+		end
+		return {
+			delivery = if typeof(raw.delivery) == "string" and raw.delivery ~= "" then raw.delivery else nil,
+			element = if typeof(raw.element) == "string" and raw.element ~= "" then raw.element else nil,
+			augments = keptAugments,
+			sequence = sequence,
+		}
+	end
+
+	local normalized = validateAndNormalizeRecipe(raw, unlockedModules, playerLevel, spellSlot, bypassProgression)
+	if normalized then
+		return normalized
+	end
+
+	-- Legacy recipe failed strict checks (e.g., locked or incompatible): preserve if structurally parseable.
+	local hasDelivery = raw.delivery ~= nil and raw.delivery ~= ""
+	if hasDelivery and (typeof(raw.delivery) ~= "string" or Modules[raw.delivery] == nil) then
+		return nil
+	end
+	if raw.delivery ~= nil and typeof(raw.delivery) ~= "string" then
+		return nil
+	end
+
+	local hasElement = raw.element ~= nil and raw.element ~= ""
+	if hasElement and (typeof(raw.element) ~= "string" or Modules[raw.element] == nil) then
+		return nil
+	end
+	if raw.element ~= nil and typeof(raw.element) ~= "string" then
+		return nil
+	end
+
+	local augments: { string } = {}
+	if raw.augments ~= nil then
+		if typeof(raw.augments) ~= "table" then
+			return nil
+		end
+		for _, augId in raw.augments do
+			if typeof(augId) ~= "string" or augId == "" or Modules[augId] == nil then
+				return nil
+			end
+			table.insert(augments, augId)
+		end
+	end
+
+	if not hasDelivery and not hasElement and #augments == 0 then
+		return nil
+	end
+
+	local grandfathered: SpellRecipe = {
+		delivery = if hasDelivery then raw.delivery else nil,
+		element = if hasElement then raw.element else nil,
+		augments = augments,
+	}
+	grandfathered.sequence = SpellCompilerV2.FromLegacyRecipe(grandfathered)
+	return grandfathered
 end
 
 function PlayerDataService.CreateDefaultProfile(): Profile
@@ -378,6 +535,7 @@ local function reconcile(saved: any): Profile?
 		and savedVersion ~= 2
 		and savedVersion ~= 3
 		and savedVersion ~= 4
+		and savedVersion ~= 5
 		and savedVersion ~= SCHEMA_VERSION
 	then
 		return nil
@@ -504,7 +662,7 @@ local function reconcile(saved: any): Profile?
 				if typeof(rawRecipe) ~= "table" then
 					return nil
 				end
-				local normalized = validateAndNormalizeRecipe(
+				local normalized = grandfatherRecipe(
 					rawRecipe,
 					profile.unlockedModules,
 					profile.level,
@@ -613,6 +771,10 @@ local function reconcile(saved: any): Profile?
 	end
 
 	return profile
+end
+
+function PlayerDataService.ReconcileProfile(saved: any): Profile?
+	return reconcile(saved)
 end
 
 local function push(player: Player, profile: Profile)

@@ -9,7 +9,8 @@ local UnlockService = require(script.Parent.UnlockService)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local Net = require(ReplicatedStorage.Shared.Net)
-local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
+local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
@@ -18,6 +19,7 @@ type ActionResult = Types.ActionResult
 type ErrorCode = Types.ErrorCode
 type GrantReason = Types.GrantReason
 type Loadout = Types.Loadout
+type Profile = Types.Profile
 type SpellRecipe = Types.SpellRecipe
 
 local IS_STUDIO = RunService:IsStudio()
@@ -112,6 +114,19 @@ function ModuleService:Start()
 				return { ok = false, error = "invalid_recipe" }
 			end
 			return ModuleService:SetSpellRecipe(player, spellSlot, recipe)
+		end
+	end
+
+	local requestSetSequence = folder:FindFirstChild("RequestSetSpellSequence")
+	if requestSetSequence and requestSetSequence:IsA("RemoteFunction") then
+		requestSetSequence.OnServerInvoke = function(player: Player, spellSlot: any, sequence: any): ActionResult
+			if typeof(spellSlot) ~= "string" then
+				return { ok = false, error = "bad_slot" }
+			end
+			if sequence ~= nil and typeof(sequence) ~= "table" then
+				return { ok = false, error = "invalid_recipe" }
+			end
+			return ModuleService:SetSpellSequence(player, spellSlot, sequence)
 		end
 	end
 
@@ -232,6 +247,126 @@ function ModuleService:Unlock(player: Player, moduleId: string, reason: GrantRea
 	return result
 end
 
+local function mapV2CompileError(err: string?): ErrorCode
+	if err == "locked_element" then
+		return "locked_floor"
+	elseif err == "invalid_delivery" or err == "invalid_element" or err == "invalid_augment" then
+		return "bad_module"
+	elseif err == "over_capacity" or err == "too_deep" or err == "too_many_shots" or err == "too_many_chains" then
+		return err :: ErrorCode
+	end
+	return "invalid_recipe"
+end
+
+function ModuleService.ValidateAndBuildSequenceRecipe(
+	profile: Profile,
+	spellSlot: string,
+	sequence: { string },
+	hasModuleFn: ((string) -> boolean)?,
+	isUsableFn: ((string) -> boolean)?
+): (SpellRecipe?, ErrorCode?)
+	if typeof(spellSlot) ~= "string" or SPELL_SLOT_TO_LEVEL_SLOT[spellSlot] == nil then
+		return nil, "bad_slot"
+	end
+
+	local requiredLevel = getRequiredSlotLevel(SPELL_SLOT_TO_LEVEL_SLOT[spellSlot])
+	if not requiredLevel or (not ModuleRegistry.IsDevUnlockAll() and profile.level < requiredLevel) then
+		return nil, "bad_slot"
+	end
+
+	if typeof(sequence) ~= "table" or #sequence == 0 then
+		return nil, "invalid_recipe"
+	end
+
+	local cleanSequence: { string } = {}
+	for _, moduleId in sequence do
+		if typeof(moduleId) ~= "string" or moduleId == "" or Modules[moduleId] == nil or ModuleRegistry.Get(moduleId) == nil then
+			return nil, "bad_module"
+		end
+		local hasModule = if hasModuleFn
+			then hasModuleFn(moduleId)
+			else ModuleRegistry.IsUnlockedInProfile(profile, moduleId)
+		if not hasModule then
+			return nil, "not_unlocked"
+		end
+		local isUsable = if isUsableFn
+			then isUsableFn(moduleId)
+			else ModuleRegistry.IsUsableInProfile(profile, moduleId)
+		if not isUsable then
+			return nil, "not_usable"
+		end
+		table.insert(cleanSequence, moduleId)
+	end
+
+	local compiledRes = SpellCompilerV2.Compile(cleanSequence, {
+		playerLevel = profile.level,
+		mastery = CharacterData.GetMasteryBook(profile),
+		ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
+		capacity = CastLimits.interimCapacity,
+	})
+	if not compiledRes.ok or not compiledRes.root then
+		return nil, mapV2CompileError(compiledRes.error)
+	end
+
+	local root = compiledRes.root
+	local derivedAugments: { string } = {}
+	for _, augId in root.stats.augments do
+		table.insert(derivedAugments, augId)
+	end
+
+	return {
+		delivery = root.carrier,
+		element = root.element[1],
+		augments = derivedAugments,
+		sequence = cleanSequence,
+	},
+		nil
+end
+
+function ModuleService:SetSpellSequence(player: Player, spellSlot: string, sequence: { string }?): ActionResult
+	local profile = PlayerDataService:GetProfile(player)
+	if not profile then
+		return { ok = false, error = "not_ready" }
+	end
+	if typeof(spellSlot) ~= "string" or SPELL_SLOT_TO_LEVEL_SLOT[spellSlot] == nil then
+		return { ok = false, error = "bad_slot" }
+	end
+
+	local requiredLevel = getRequiredSlotLevel(SPELL_SLOT_TO_LEVEL_SLOT[spellSlot])
+	if not requiredLevel or (not ModuleRegistry.IsDevUnlockAll() and profile.level < requiredLevel) then
+		return { ok = false, error = "bad_slot" }
+	end
+
+	if sequence == nil then
+		local clearRes = PlayerDataService:SetSpellRecipe(player, spellSlot, nil)
+		if clearRes.ok then
+			ModuleService.RecipeUpdated:Fire(player, spellSlot, nil)
+		end
+		return clearRes
+	end
+
+	local normalized, err = ModuleService.ValidateAndBuildSequenceRecipe(
+		profile,
+		spellSlot,
+		sequence,
+		function(moduleId: string): boolean
+			return ModuleService:HasModule(player, moduleId)
+		end,
+		function(moduleId: string): boolean
+			return ModuleService:IsUsable(player, moduleId)
+		end
+	)
+	if not normalized then
+		return { ok = false, error = err or "invalid_recipe" }
+	end
+
+	local result = PlayerDataService:SetSpellRecipe(player, spellSlot, normalized)
+	if result.ok then
+		ModuleService.RecipeUpdated:Fire(player, spellSlot, normalized)
+	end
+	return result
+end
+
 function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe: SpellRecipe?): ActionResult
 	local profile = PlayerDataService:GetProfile(player)
 	if not profile then
@@ -247,102 +382,32 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 	end
 
 	if recipe == nil then
-		local clearRes = PlayerDataService:SetSpellRecipe(player, spellSlot, nil)
-		if clearRes.ok then
-			ModuleService.RecipeUpdated:Fire(player, spellSlot, nil)
-		end
-		return clearRes
+		return ModuleService:SetSpellSequence(player, spellSlot, nil)
 	end
 
 	if typeof(recipe) ~= "table" then
 		return { ok = false, error = "invalid_recipe" }
 	end
 
-	local hasDelivery = recipe.delivery ~= nil and recipe.delivery ~= ""
-	if hasDelivery then
-		if typeof(recipe.delivery) ~= "string" or Modules[recipe.delivery] == nil then
-			return { ok = false, error = "bad_module" }
-		end
-		if not ModuleService:HasModule(player, recipe.delivery) then
-			return { ok = false, error = "not_unlocked" }
-		end
-		if not ModuleService:IsUsable(player, recipe.delivery) then
-			return { ok = false, error = "not_usable" }
-		end
-	elseif recipe.delivery ~= nil and typeof(recipe.delivery) ~= "string" then
+	if recipe.delivery ~= nil and typeof(recipe.delivery) ~= "string" then
 		return { ok = false, error = "bad_module" }
 	end
-
-	local hasElement = recipe.element ~= nil and recipe.element ~= ""
-	if hasElement then
-		if typeof(recipe.element) ~= "string" or Modules[recipe.element] == nil then
-			return { ok = false, error = "bad_module" }
-		end
-		if not ModuleService:HasModule(player, recipe.element) then
-			return { ok = false, error = "not_unlocked" }
-		end
-		if not ModuleService:IsUsable(player, recipe.element) then
-			return { ok = false, error = "not_usable" }
-		end
-	elseif recipe.element ~= nil and typeof(recipe.element) ~= "string" then
+	if recipe.element ~= nil and typeof(recipe.element) ~= "string" then
 		return { ok = false, error = "bad_module" }
 	end
-
-	local augments: { string } = {}
 	if recipe.augments ~= nil then
 		if typeof(recipe.augments) ~= "table" then
 			return { ok = false, error = "invalid_recipe" }
 		end
 		for _, augId in recipe.augments do
-			if typeof(augId) ~= "string" or augId == "" or Modules[augId] == nil then
+			if typeof(augId) ~= "string" or augId == "" then
 				return { ok = false, error = "bad_module" }
 			end
-			if not ModuleService:HasModule(player, augId) then
-				return { ok = false, error = "not_unlocked" }
-			end
-			if not ModuleService:IsUsable(player, augId) then
-				return { ok = false, error = "not_usable" }
-			end
-			table.insert(augments, augId)
 		end
 	end
 
-	if not hasDelivery and not hasElement and #augments == 0 then
-		return { ok = false, error = "invalid_recipe" }
-	end
-
-	local compiledRes = SpellCompiler.Compile({
-		delivery = if hasDelivery then recipe.delivery else nil,
-		element = if hasElement then recipe.element else nil,
-		augments = augments,
-	}, {
-		playerLevel = profile.level,
-		ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
-	})
-	if not compiledRes.ok or not compiledRes.spell then
-		local err: ErrorCode = if compiledRes.error == "locked_element"
-			then "locked_floor"
-			elseif
-				compiledRes.error == "invalid_delivery"
-				or compiledRes.error == "invalid_element"
-				or compiledRes.error == "invalid_augment"
-			then "bad_module"
-			else "invalid_recipe"
-		return { ok = false, error = err }
-	end
-
-	local compiled = compiledRes.spell
-
-	local normalized: SpellRecipe = {
-		delivery = if compiled.delivery ~= "" then compiled.delivery else nil,
-		element = if compiled.elementModule ~= "" then compiled.elementModule else nil,
-		augments = compiled.augments,
-	}
-	local result = PlayerDataService:SetSpellRecipe(player, spellSlot, normalized)
-	if result.ok then
-		ModuleService.RecipeUpdated:Fire(player, spellSlot, normalized)
-	end
-	return result
+	local sequence = SpellCompilerV2.FromLegacyRecipe(recipe)
+	return ModuleService:SetSpellSequence(player, spellSlot, sequence)
 end
 
 function ModuleService:Equip(player: Player, slot: string, moduleId: string?): ActionResult

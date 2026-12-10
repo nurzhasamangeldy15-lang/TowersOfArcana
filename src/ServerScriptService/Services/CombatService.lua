@@ -12,6 +12,8 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
+local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
+local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
@@ -1100,6 +1102,8 @@ local function mapSpellCompileError(err: string?): ErrorCode
 		return "locked_floor"
 	elseif err == "invalid_delivery" or err == "invalid_element" or err == "invalid_augment" then
 		return "bad_module"
+	elseif err == "over_capacity" or err == "too_deep" or err == "too_many_shots" or err == "too_many_chains" then
+		return err :: ErrorCode
 	end
 	return "invalid_recipe"
 end
@@ -1123,6 +1127,35 @@ local function compileEquippedSpell(
 	local recipe = resolveRecipeForSlot(profile, spellSlot)
 	if not recipe then
 		return nil, "not_equipped"
+	end
+
+	if recipe.sequence ~= nil and #recipe.sequence > 0 then
+		for _, moduleId in recipe.sequence do
+			if typeof(moduleId) ~= "string" or Modules[moduleId] == nil then
+				return nil, "bad_module"
+			end
+			if not ModuleService:HasModule(player, moduleId) then
+				return nil, "not_unlocked"
+			end
+			if not ModuleService:IsUsable(player, moduleId) then
+				return nil, "not_usable"
+			end
+		end
+
+		local v2Res = SpellCompilerV2.Compile(recipe.sequence, {
+			playerLevel = profile.level,
+			mastery = CharacterData.GetMasteryBook(profile),
+			ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
+			capacity = math.max(CastLimits.interimCapacity, #recipe.sequence),
+		})
+		if not v2Res.ok or not v2Res.root then
+			return nil, mapSpellCompileError(v2Res.error)
+		end
+
+		-- Payload execution will be implemented in V2-3; execute only root node for now.
+		local payloadIgnored = v2Res.root.payload ~= nil
+		local _ = payloadIgnored
+		return v2Res.root.stats, nil
 	end
 
 	local hasDelivery = recipe.delivery ~= nil and recipe.delivery ~= ""
