@@ -3,6 +3,7 @@
 local RunService = game:GetService("RunService")
 
 local Types = require(script.Parent.Types)
+local CharacterData = require(script.Parent.CharacterData)
 local ModuleDefinition = require(script.Parent.ModuleDefinition)
 local ModuleTiers = require(script.Parent.Config.ModuleTiers)
 
@@ -270,16 +271,39 @@ function ModuleRegistry.IsUnlockedInProfile(
 	if not profile then
 		return false
 	end
-	if profile.modules then
-		local bucketMap = ModuleRegistry.GetProfileBucket(profile.modules, def.bucket)
+	local modulesBook = CharacterData.GetModulesBook(profile)
+	if modulesBook then
+		local bucketMap = ModuleRegistry.GetProfileBucket(modulesBook, def.bucket)
 		if bucketMap and bucketMap[def.id] == true then
 			return true
 		end
 	end
-	if profile.unlockedModules and profile.unlockedModules[def.moduleId] == true then
+	local unlockedModules = CharacterData.GetUnlockedModules(profile)
+	if unlockedModules and unlockedModules[def.moduleId] == true then
 		return true
 	end
 	return false
+end
+
+function ModuleRegistry.IsUsableInProfile(
+	profile: Profile?,
+	idOrModuleId: string,
+	ignoreDevOverride: boolean?
+): boolean
+	local def = ModuleRegistry.Get(idOrModuleId)
+	if not def then
+		return false
+	end
+	if not ModuleRegistry.IsUnlockedInProfile(profile, def.id, ignoreDevOverride) then
+		return false
+	end
+	if not ignoreDevOverride and ModuleRegistry.IsDevUnlockAll() then
+		return true
+	end
+	if def.requiredLevel == nil then
+		return true
+	end
+	return profile ~= nil and profile.level >= def.requiredLevel
 end
 
 function ModuleRegistry.CountUnlocked(profile: Profile?, ignoreDevOverride: boolean?): (number, number)
