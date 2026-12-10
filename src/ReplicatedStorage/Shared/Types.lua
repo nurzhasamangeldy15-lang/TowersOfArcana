@@ -421,4 +421,24 @@ export type Service = {
 	OnPlayerReady: (self: any, player: Player) -> (),
 }
 
+export type SpellWarningCode = "hits_caster" | "no_effect"
+
+export type SpellNode = {
+	carrier: string?,
+	element: { string },
+	augments: { string },
+	augmentWeights: { [string]: number },
+	stats: CompiledSpell,
+	payload: SpellNode?,
+}
+
+export type SpellCompileV2Result = {
+	ok: boolean,
+	root: SpellNode?,
+	focusCost: number?,
+	cooldown: number?,
+	warnings: { SpellWarningCode }?,
+	error: string?,
+}
+
 return Types
