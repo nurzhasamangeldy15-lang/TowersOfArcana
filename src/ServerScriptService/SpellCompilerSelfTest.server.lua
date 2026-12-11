@@ -17,6 +17,7 @@ local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
+local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 local ModuleService = require(script.Parent.Services.ModuleService)
 
@@ -1594,6 +1595,57 @@ do
 		allowUsable
 	)
 	check("v2_1_set_sequence_empty", emptyRes == nil and emptyErr == "invalid_recipe", tostring(emptyErr))
+end
+
+-- Step V2-6a: SpellTreeDescribe
+do
+	check("tree_describe_nil", SpellTreeDescribe.Describe(nil) == "")
+
+	local resWardChainEmber = SpellCompilerV2.Compile({ "mod_ward", "mod_chain", "elem_ember" })
+	local descWard = if resWardChainEmber.ok then SpellTreeDescribe.Describe(resWardChainEmber.root) else ""
+	check(
+		"tree_describe_ward_chain_ember",
+		string.find(descWard, "Ward", 1, true) ~= nil
+			and string.find(descWard, "при ударе:", 1, true) ~= nil
+			and string.find(descWard, "Chain", 1, true) ~= nil
+			and string.find(descWard, "Ember", 1, true) ~= nil
+			and string.find(descWard, "у щита", 1, true) ~= nil,
+		descWard
+	)
+
+	local resProjExpl = SpellCompilerV2.Compile({ "mod_projectile", "mod_explosion" })
+	local descProjExpl = if resProjExpl.ok then SpellTreeDescribe.Describe(resProjExpl.root) else ""
+	check(
+		"tree_describe_projectile_explosion",
+		string.find(descProjExpl, "Projectile", 1, true) ~= nil
+			and string.find(descProjExpl, "при ударе:", 1, true) ~= nil
+			and string.find(descProjExpl, "Explosion", 1, true) ~= nil
+			and string.find(descProjExpl, "у цели", 1, true) ~= nil,
+		descProjExpl
+	)
+
+	local resExpl = SpellCompilerV2.Compile({ "mod_explosion" })
+	local descExpl = if resExpl.ok then SpellTreeDescribe.Describe(resExpl.root) else ""
+	check(
+		"tree_describe_bare_explosion",
+		string.find(descExpl, "Explosion", 1, true) ~= nil
+			and string.find(descExpl, "взрыв-всплеск", 1, true) ~= nil
+			and string.find(descExpl, "->", 1, true) == nil,
+		descExpl
+	)
+
+	local resSplitProj = SpellCompilerV2.Compile({ "mod_split", "mod_projectile" })
+	local descSplitProj = if resSplitProj.ok then SpellTreeDescribe.Describe(resSplitProj.root) else ""
+	check("tree_describe_split_projectile", descSplitProj == "Split + Projectile", descSplitProj)
+
+	local resSplitBare = SpellCompilerV2.Compile({ "mod_split" })
+	local descSplitBare = if resSplitBare.ok then SpellTreeDescribe.Describe(resSplitBare.root) else ""
+	check(
+		"tree_describe_bare_split_no_effect",
+		string.find(descSplitBare, "Split", 1, true) ~= nil
+			and string.find(descSplitBare, "без эффекта", 1, true) ~= nil,
+		descSplitBare
+	)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

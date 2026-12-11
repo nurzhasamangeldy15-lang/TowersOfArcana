@@ -733,9 +733,9 @@ function SpellBuilderController.Start(remotes: Folder)
 	slotSwitch.BackgroundTransparency = 1
 	slotSwitch.Parent = header
 
-	local primaryTab = makeButton(slotSwitch, "Primary Spell", UDim2.new(0.5, -3, 1, 0), 1, COLORS.cardBg)
+	local primaryTab = makeButton(slotSwitch, "Staff 1", UDim2.new(0.5, -3, 1, 0), 1, COLORS.cardBg)
 	primaryTab.TextSize = 11
-	local defenseTab = makeButton(slotSwitch, "Defense Spell", UDim2.new(0.5, -3, 1, 0), 2, COLORS.tabInactive)
+	local defenseTab = makeButton(slotSwitch, "Staff 2", UDim2.new(0.5, -3, 1, 0), 2, COLORS.tabInactive)
 	defenseTab.Position = UDim2.new(0.5, 3, 0, 0)
 	defenseTab.TextSize = 11
 
@@ -1744,7 +1744,7 @@ function SpellBuilderController.Start(remotes: Folder)
 
 		primaryTab.BackgroundColor3 = if activeSlot == "primary" then activeTheme.accentSoft else COLORS.tabInactive
 		defenseTab.BackgroundColor3 = if activeSlot == "defense" then activeTheme.accentSoft else COLORS.tabInactive
-		defenseTab.Text = if not devUnlockAll and playerLevel < 5 then "Defense [Lv 5]" else "Defense Spell"
+		defenseTab.Text = if not devUnlockAll and playerLevel < 5 then "Staff 2 [Lv 5]" else "Staff 2"
 		augmentCountLabel.Text = if devUnlockAll
 			then string.format("%d Active (Dev Override)", #(draftRecipe.augments or {}))
 			else string.format("%d / %d Active", #(draftRecipe.augments or {}), maxAugments)
@@ -1915,7 +1915,7 @@ function SpellBuilderController.Start(remotes: Folder)
 		end
 
 		if not validationError and activeSlot == "defense" and not devUnlockAll and playerLevel < 5 then
-			validationError = "Defense slot requires Level 5"
+			validationError = "Staff 2 slot requires Level 5"
 		end
 
 		if not validationError and (not compileRes.ok or not compileRes.spell) then
@@ -1937,7 +1937,7 @@ function SpellBuilderController.Start(remotes: Folder)
 			statRangeVal.Text = "--"
 			statTargetsVal.Text = "--"
 			statCooldownVal.Text = "--"
-			statSlotVal.Text = if activeSlot == "defense" then "Defense" else "Primary"
+			statSlotVal.Text = if activeSlot == "defense" then "Staff 2" else "Staff 1"
 			effectsValue.Text = tostring(validationError)
 			effectsValue.TextColor3 = COLORS.errorRed
 			rebuild3DPreview(nil, activeTheme, false)
@@ -1977,7 +1977,7 @@ function SpellBuilderController.Start(remotes: Folder)
 					else "Area")
 				else formatTargetsText(compiled)
 			statCooldownVal.Text = string.format("%.1fs", compiled.cooldown)
-			statSlotVal.Text = if activeSlot == "defense" then "Defense" else "Primary"
+			statSlotVal.Text = if activeSlot == "defense" then "Staff 2" else "Staff 1"
 			effectsValue.Text = formatSpecialEffects(compiled)
 			effectsValue.TextColor3 = COLORS.textPrimary
 			rebuild3DPreview(compiled, activeTheme, true)
