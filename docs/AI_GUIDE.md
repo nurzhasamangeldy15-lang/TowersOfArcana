@@ -38,6 +38,8 @@ Core loop: explore, find a module, expand the Spellbook, build new spell combina
 - Read module, mastery, loadout, and spell data outside `PlayerDataService` only through `CharacterData`.
 - Prefer data in Config over new services.
 - Mobile and PC from day one: touch-friendly UI, no complex drag and drop.
+- No attack versus defense split in player-facing text or logic. Spell slots are staff slots: "Staff 1", "Staff 2", ... Any staff can hold any modules. Internal slot ids (`primary`, `defense`) are legacy and will be replaced by staff slots; never show them to players.
+- Current UI is functional placeholder. A full UI and visual polish pass is planned before release (do not spend effort on visual polish now, only on clarity and mobile usability).
 
 ## 5. Not now (do not build unless asked)
 
