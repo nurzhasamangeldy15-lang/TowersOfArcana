@@ -18,6 +18,7 @@ local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+local ModuleService = require(script.Parent.Services.ModuleService)
 
 local passed = 0
 local failed = 0
@@ -255,7 +256,7 @@ do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	check(
 		"default_profile_has_spells_mastery_and_modules",
-		defaultProfile.schemaVersion == 5
+		defaultProfile.schemaVersion == 6
 			and typeof(defaultProfile.spells) == "table"
 			and typeof(defaultProfile.mastery) == "table"
 			and typeof(defaultProfile.modules) == "table"
@@ -1415,6 +1416,184 @@ do
 			and exMultiElement.root.element[2] == "elem_stone"
 			and exMultiElement.root.stats.element == "ember"
 	)
+end
+
+-- Step V2-1: Schema v6 migration, grandfathering, and SetSpellSequence validation
+do
+	local function seqEquals(a: { string }?, b: { string }?): boolean
+		if a == nil or b == nil or #a ~= #b then
+			return false
+		end
+		for i = 1, #a do
+			if a[i] ~= b[i] then
+				return false
+			end
+		end
+		return true
+	end
+
+	local baseV5 = PlayerDataService.CreateDefaultProfile()
+	baseV5.schemaVersion = 5
+	baseV5.level = 12
+	baseV5.unlockedModules.mod_explosion = true
+	baseV5.unlockedModules.mod_ward = true
+	baseV5.unlockedModules.elem_stone = true
+	baseV5.mastery.ember = { xp = 250, rank = 1 }
+	baseV5.spells = {
+		primary = {
+			delivery = "mod_projectile",
+			element = "elem_ember",
+			augments = { "mod_explosion" },
+		},
+		defense = {
+			delivery = "mod_ward",
+			element = "elem_ember",
+			augments = {},
+		},
+	}
+
+	local migrated = PlayerDataService.ReconcileProfile(baseV5)
+	check("v2_1_v5_migrated_not_nil", migrated ~= nil)
+	if migrated then
+		check("v2_1_schema_v6", migrated.schemaVersion == 6)
+		check("v2_1_v5_preserves_modules", migrated.unlockedModules.mod_explosion == true and migrated.unlockedModules.elem_stone == true)
+		check("v2_1_v5_preserves_mastery", migrated.mastery.ember.xp == 250 and migrated.mastery.ember.rank == 1)
+		check(
+			"v2_1_v5_primary_sequence",
+			migrated.spells.primary ~= nil
+				and seqEquals(migrated.spells.primary.sequence, { "elem_ember", "mod_explosion", "mod_projectile" })
+				and migrated.spells.primary.delivery == "mod_projectile"
+				and migrated.spells.primary.element == "elem_ember"
+		)
+		check(
+			"v2_1_v5_defense_sequence",
+			migrated.spells.defense ~= nil
+				and seqEquals(migrated.spells.defense.sequence, { "elem_ember", "mod_ward" })
+				and migrated.spells.defense.delivery == "mod_ward"
+		)
+	end
+
+	-- Grandfathering: over-capacity sequence (> interimCapacity) is preserved on load, not deleted
+	local overCapSave = PlayerDataService.CreateDefaultProfile()
+	overCapSave.schemaVersion = 6
+	overCapSave.level = 12
+	overCapSave.spells = {
+		primary = {
+			delivery = "mod_projectile",
+			element = "elem_ember",
+			augments = { "mod_explosion" },
+			sequence = { "elem_ember", "mod_explosion", "mod_split", "mod_chain", "mod_explosion", "mod_projectile" },
+		},
+	}
+	local grandfathered = PlayerDataService.ReconcileProfile(overCapSave)
+	check(
+		"v2_1_grandfather_over_capacity",
+		grandfathered ~= nil
+			and grandfathered.spells.primary ~= nil
+			and grandfathered.spells.primary.sequence ~= nil
+			and #grandfathered.spells.primary.sequence == 6
+	)
+
+	-- Unparseable recipe is dropped as before
+	local badRecipeSave = PlayerDataService.CreateDefaultProfile()
+	badRecipeSave.schemaVersion = 5
+	badRecipeSave.spells = {
+		primary = {
+			delivery = "mod_unknown_invalid",
+			element = "elem_ember",
+			augments = {},
+		},
+	}
+	local cleaned = PlayerDataService.ReconcileProfile(badRecipeSave)
+	check("v2_1_unparseable_dropped", cleaned ~= nil and cleaned.spells.primary == nil)
+
+	-- ModuleService.ValidateAndBuildSequenceRecipe checks (matching SetSpellSequence path)
+	local testProfile = PlayerDataService.CreateDefaultProfile()
+	testProfile.level = 12
+	testProfile.unlockedModules.mod_explosion = true
+	testProfile.unlockedModules.mod_split = true
+
+	local allowUnlocked = function(id: string): boolean
+		return testProfile.unlockedModules[id] == true
+	end
+	local allowUsable = function(_id: string): boolean
+		return true
+	end
+
+	local okRecipe, okErr = ModuleService.ValidateAndBuildSequenceRecipe(
+		testProfile,
+		"primary",
+		{ "elem_ember", "mod_explosion", "mod_projectile" },
+		allowUnlocked,
+		allowUsable
+	)
+	check(
+		"v2_1_set_sequence_ok",
+		okRecipe ~= nil
+			and okErr == nil
+			and okRecipe.delivery == "mod_projectile"
+			and okRecipe.element == "elem_ember"
+			and okRecipe.augments ~= nil
+			and okRecipe.augments[1] == "mod_explosion"
+			and seqEquals(okRecipe.sequence, { "elem_ember", "mod_explosion", "mod_projectile" })
+	)
+
+	local legacySeq = SpellCompilerV2.FromLegacyRecipe({
+		delivery = "mod_projectile",
+		element = "elem_ember",
+		augments = { "mod_explosion" },
+	})
+	local legacyBuilt, legacyErr = ModuleService.ValidateAndBuildSequenceRecipe(
+		testProfile,
+		"primary",
+		legacySeq,
+		allowUnlocked,
+		allowUsable
+	)
+	check(
+		"v2_1_legacy_set_recipe_same_sequence",
+		legacyBuilt ~= nil and legacyErr == nil and okRecipe ~= nil and seqEquals(legacyBuilt.sequence, okRecipe.sequence)
+	)
+
+	local badModRes, badModErr = ModuleService.ValidateAndBuildSequenceRecipe(
+		testProfile,
+		"primary",
+		{ "mod_does_not_exist" },
+		allowUnlocked,
+		allowUsable
+	)
+	check("v2_1_set_sequence_unknown_id", badModRes == nil and badModErr == "bad_module", tostring(badModErr))
+
+	local lockedRes, lockedErr = ModuleService.ValidateAndBuildSequenceRecipe(
+		testProfile,
+		"primary",
+		{ "mod_chain", "mod_projectile" },
+		allowUnlocked,
+		allowUsable
+	)
+	check("v2_1_set_sequence_unowned", lockedRes == nil and lockedErr == "not_unlocked", tostring(lockedErr))
+
+	local overCapSeq: { string } = {}
+	for i = 1, CastLimits.interimCapacity + 1 do
+		table.insert(overCapSeq, if i == CastLimits.interimCapacity + 1 then "mod_projectile" else "mod_explosion")
+	end
+	local overCapRes, overCapErr = ModuleService.ValidateAndBuildSequenceRecipe(
+		testProfile,
+		"primary",
+		overCapSeq,
+		allowUnlocked,
+		allowUsable
+	)
+	check("v2_1_set_sequence_over_capacity", overCapRes == nil and overCapErr == "over_capacity", tostring(overCapErr))
+
+	local emptyRes, emptyErr = ModuleService.ValidateAndBuildSequenceRecipe(
+		testProfile,
+		"primary",
+		{},
+		allowUnlocked,
+		allowUsable
+	)
+	check("v2_1_set_sequence_empty", emptyRes == nil and emptyErr == "invalid_recipe", tostring(emptyErr))
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

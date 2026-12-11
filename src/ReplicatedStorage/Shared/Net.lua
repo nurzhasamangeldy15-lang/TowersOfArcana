@@ -15,6 +15,7 @@ local specs: { RemoteSpec } = {
 	{ name = "ProfileSnapshot", kind = "Event", direction = "ServerToClient" },
 	{ name = "RequestEquip", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestSetSpellRecipe", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestSetSpellSequence", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestMasteryRankUp", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestSell", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestCast", kind = "Function", direction = "ClientToServer" },
