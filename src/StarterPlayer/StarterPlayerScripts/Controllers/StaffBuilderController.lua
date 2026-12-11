@@ -73,9 +73,11 @@ local function addStroke(inst: GuiObject, color: Color3, thickness: number, tran
 end
 
 local function getDefenseRequiredLevel(): number
-	for _, entry in Levels.Slots do
-		if entry.slot == "defense" then
-			return entry.level
+	if typeof(Levels.slots) == "table" then
+		for _, entry in Levels.slots do
+			if entry.slot == "defense" and typeof(entry.level) == "number" then
+				return entry.level
+			end
 		end
 	end
 	return 5
@@ -261,7 +263,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	primarySlotBtn.Font = Enum.Font.GothamBold
 	primarySlotBtn.TextSize = 14
 	primarySlotBtn.TextColor3 = COLORS.textPrimary
-	primarySlotBtn.Text = "Primary Slot"
+	primarySlotBtn.Text = "Staff 1"
 	primarySlotBtn.Parent = slotBar
 	addCorner(primarySlotBtn, 8)
 	addStroke(primarySlotBtn, COLORS.slotActiveStroke, 1.5, 0.2)
@@ -273,7 +275,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	defenseSlotBtn.Font = Enum.Font.GothamBold
 	defenseSlotBtn.TextSize = 14
 	defenseSlotBtn.TextColor3 = COLORS.textSecondary
-	defenseSlotBtn.Text = "Defense Slot"
+	defenseSlotBtn.Text = "Staff 2"
 	defenseSlotBtn.Parent = slotBar
 	addCorner(defenseSlotBtn, 8)
 	local defenseStroke = Instance.new("UIStroke")
@@ -547,7 +549,8 @@ function StaffBuilderController.Start(remotes: Folder)
 		if not profile then
 			return false
 		end
-		return profile.level >= getDefenseRequiredLevel()
+		local level = if typeof(profile.level) == "number" then profile.level else 1
+		return level >= getDefenseRequiredLevel()
 	end
 
 	local function refreshSlotButtons()
@@ -569,17 +572,17 @@ function StaffBuilderController.Start(remotes: Folder)
 		end
 
 		if not defenseOpen then
-			defenseSlotBtn.Text = string.format("Defense (Lv %d)", defenseReq)
+			defenseSlotBtn.Text = string.format("Staff 2 (Lv %d)", defenseReq)
 			defenseSlotBtn.BackgroundColor3 = COLORS.slotLockedBg
 			defenseSlotBtn.TextColor3 = COLORS.textMuted
 			defenseStroke.Color = COLORS.cardStroke
 		elseif selectedSlot == "defense" then
-			defenseSlotBtn.Text = "Defense Slot"
+			defenseSlotBtn.Text = "Staff 2"
 			defenseSlotBtn.BackgroundColor3 = COLORS.slotActiveBg
 			defenseSlotBtn.TextColor3 = COLORS.textPrimary
 			defenseStroke.Color = COLORS.slotActiveStroke
 		else
-			defenseSlotBtn.Text = "Defense Slot"
+			defenseSlotBtn.Text = "Staff 2"
 			defenseSlotBtn.BackgroundColor3 = COLORS.cardBg
 			defenseSlotBtn.TextColor3 = COLORS.textSecondary
 			defenseStroke.Color = COLORS.cardStroke
@@ -625,8 +628,9 @@ function StaffBuilderController.Start(remotes: Folder)
 			return
 		end
 
+		local playerLevel = if typeof(latestProfile.level) == "number" then latestProfile.level else 1
 		local compileRes = SpellCompilerV2.Compile(workingSequence, {
-			playerLevel = latestProfile.level,
+			playerLevel = playerLevel,
 			mastery = CharacterData.GetMasteryBook(latestProfile),
 			ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
 			capacity = capacity,
@@ -891,7 +895,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	defenseSlotBtn.MouseButton1Click:Connect(function()
 		if not isDefenseUnlocked(latestProfile) then
-			setStatus(string.format("Defense открывается на %d уровне.", getDefenseRequiredLevel()), COLORS.warnYellowText)
+			setStatus(string.format("Посох 2 открывается на %d уровне.", getDefenseRequiredLevel()), COLORS.warnYellowText)
 			return
 		end
 		loadSlotSequence("defense")

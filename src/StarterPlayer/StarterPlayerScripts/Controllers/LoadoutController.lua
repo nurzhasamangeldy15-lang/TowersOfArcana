@@ -593,7 +593,7 @@ function LoadoutController.Start(remotes: Folder)
 
 			local devUnlockAll = ModuleRegistry.IsDevUnlockAll()
 			if slot == "defense" and profile and not devUnlockAll and profile.level < 5 then
-				button.Text = "Defense Spell (Unlocks Lv 5)"
+				button.Text = "Staff 2 (Unlocks Lv 5)"
 				button.BackgroundColor3 = COLORS.equippedBtn
 				button.TextColor3 = COLORS.textMuted
 				button.Active = false
@@ -602,7 +602,7 @@ function LoadoutController.Start(remotes: Folder)
 			end
 
 			if not recipe then
-				button.Text = (if slot == "defense" then "Defense" else "Primary") .. ": Craft in Spell Builder"
+				button.Text = (if slot == "defense" then "Staff 2" else "Staff 1") .. ": Craft in Spell Builder"
 				button.BackgroundColor3 = COLORS.equippedBtn
 				button.TextColor3 = COLORS.textMuted
 				button.Active = false
@@ -614,7 +614,7 @@ function LoadoutController.Start(remotes: Folder)
 			button.AutoButtonColor = true
 			button.TextColor3 = Color3.fromRGB(255, 255, 255)
 
-			local label = if slot == "defense" then "Defense Spell" else "Primary Spell"
+			local label = if slot == "defense" then "Staff 2" else "Staff 1"
 			local cost = 0
 			local baseCooldown = 0
 			local compiledRes = SpellCompiler.Compile(recipe, {
@@ -696,7 +696,7 @@ function LoadoutController.Start(remotes: Folder)
 		slotLayout.Padding = UDim.new(0, 2)
 		slotLayout.Parent = slotFrame
 
-		local defaultTitle = if slot == "defense" then "Defense Spell" else "Primary Spell"
+		local defaultTitle = if slot == "defense" then "Staff 2" else "Staff 1"
 		local summaryLabel = makeLabel(slotFrame, defaultTitle, 17, 1, COLORS.rowBg, COLORS.textMuted)
 		summaryLabel.TextSize = 10
 		recipeSummaryLabels[slot] = summaryLabel
@@ -887,7 +887,7 @@ function LoadoutController.Start(remotes: Folder)
 			if not summaryLabel then
 				continue
 			end
-			local titlePrefix = if slot == "defense" then "Defense: " else "Primary: "
+			local titlePrefix = if slot == "defense" then "Staff 2: " else "Staff 1: "
 			local spells = CharacterData.GetSpells(profile)
 			local recipe = if spells
 				then (if slot == "defense" then spells.defense else spells.primary)
