@@ -18,6 +18,8 @@ local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
+local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
+local Features = require(ReplicatedStorage.Shared.Config.Features)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 local ModuleService = require(script.Parent.Services.ModuleService)
 
@@ -1646,6 +1648,57 @@ do
 			and string.find(descSplitBare, "без эффекта", 1, true) ~= nil,
 		descSplitBare
 	)
+end
+
+-- V2-4a. Ward payload rules (pure logic; combat itself is checked manually in Studio)
+do
+	local enemy: WardPayload.SourceInfo = { kind = "enemy", alive = true }
+	local deadEnemy: WardPayload.SourceInfo = { kind = "enemy", alive = false }
+	local dummy: WardPayload.SourceInfo = { kind = "dummy", alive = true }
+
+	check("ward_payload_enemy_triggers", WardPayload.ShouldTrigger(true, enemy, 10, 0))
+	check("ward_payload_no_payload", not WardPayload.ShouldTrigger(false, enemy, 10, 0))
+	check("ward_payload_self_damage_never", not WardPayload.ShouldTrigger(true, nil, 10, 0))
+	check("ward_payload_dummy_never", not WardPayload.ShouldTrigger(true, dummy, 10, 0))
+	check("ward_payload_dead_enemy_never", not WardPayload.ShouldTrigger(true, deadEnemy, 10, 0))
+
+	local nextAt = WardPayload.NextAllowedAt(10)
+	check("ward_payload_interval_value", math.abs((nextAt - 10) - CastLimits.wardTriggerCooldown) < 1e-6)
+	check("ward_payload_cooldown_blocks", not WardPayload.ShouldTrigger(true, enemy, 10.3, nextAt))
+	check("ward_payload_cooldown_expires", WardPayload.ShouldTrigger(true, enemy, nextAt + 0.01, nextAt))
+
+	local wardChainEmber = SpellCompilerV2.Compile({ "mod_ward", "mod_chain", "elem_ember" })
+	check("ward_chain_ember_compiles", wardChainEmber.ok and wardChainEmber.root ~= nil)
+	if wardChainEmber.root then
+		check("ward_chain_ember_can_execute", WardPayload.CanExecute(wardChainEmber.root))
+		check("ward_chain_ember_fully_executed", WardPayload.IsFullyExecuted(wardChainEmber.root))
+	end
+
+	local wardExplosion = SpellCompilerV2.Compile({ "mod_ward", "mod_explosion" })
+	if wardExplosion.root then
+		check("ward_explosion_can_execute", WardPayload.CanExecute(wardExplosion.root))
+	end
+
+	local wardProjectile = SpellCompilerV2.Compile({ "mod_ward", "mod_projectile" })
+	if wardProjectile.root then
+		check("ward_projectile_not_executed_yet", not WardPayload.CanExecute(wardProjectile.root))
+		check("ward_projectile_shows_soon_label", not WardPayload.IsFullyExecuted(wardProjectile.root))
+	end
+
+	local bareWard = SpellCompilerV2.Compile({ "mod_ward" })
+	if bareWard.root then
+		check("ward_alone_has_no_payload", not WardPayload.CanExecute(bareWard.root))
+		check("ward_alone_fully_executed", WardPayload.IsFullyExecuted(bareWard.root))
+	end
+
+	local projectileExplosion = SpellCompilerV2.Compile({ "mod_projectile", "mod_explosion" })
+	if projectileExplosion.root then
+		check("projectile_payload_still_pending", not WardPayload.IsFullyExecuted(projectileExplosion.root))
+	end
+
+	check("features_ward_enabled", Features.PayloadExecutes("mod_ward"))
+	check("features_projectile_pending", not Features.PayloadExecutes("mod_projectile"))
+	check("features_bare_always_executes", Features.PayloadExecutes(nil))
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

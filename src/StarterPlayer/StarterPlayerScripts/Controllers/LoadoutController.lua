@@ -16,7 +16,7 @@ local SpellCompilerV2 = require(sharedFolder:WaitForChild("SpellCompilerV2") :: 
 local SpellTreeDescribe = require(sharedFolder:WaitForChild("SpellTreeDescribe") :: ModuleScript)
 local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: ModuleScript)
 local CastLimits = require(configFolder:WaitForChild("CastLimits") :: ModuleScript)
-local Features = require(configFolder:WaitForChild("Features") :: ModuleScript)
+local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 local SpellBuilderController = require(script.Parent:WaitForChild("SpellBuilderController"))
@@ -632,7 +632,7 @@ function LoadoutController.Start(remotes: Folder)
 					label = v2Res.root.stats.displayName
 					cost = v2Res.focusCost or v2Res.root.stats.focusCost
 					baseCooldown = v2Res.cooldown or v2Res.root.stats.cooldown
-					if not Features.payloadExecution and v2Res.root.payload ~= nil then
+					if not WardPayload.IsFullyExecuted(v2Res.root) then
 						label ..= " [нагрузка скоро]"
 					end
 				end

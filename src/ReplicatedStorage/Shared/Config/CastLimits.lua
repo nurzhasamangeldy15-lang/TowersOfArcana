@@ -8,7 +8,7 @@ local CastLimits = {
 	maxTotalShots = 12,
 	maxChainJumps = 6,
 	payloadCooldownStep = 0.2,
-	wardTriggerCooldown = 0.5,
+	wardTriggerCooldown = 0.6,
 }
 
 return CastLimits

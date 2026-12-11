@@ -14,6 +14,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
+local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
@@ -27,6 +28,8 @@ type CompiledSpell = Types.CompiledSpell
 type ErrorCode = Types.ErrorCode
 type MasteryCategoryId = Types.MasteryCategoryId
 type Profile = Types.Profile
+type SpellCompileV2Result = Types.SpellCompileV2Result
+type SpellNode = Types.SpellNode
 type SpellRecipe = Types.SpellRecipe
 type SpellSlotId = Types.SpellSlotId
 type SpellVfxHit = Types.SpellVfxHit
@@ -45,6 +48,8 @@ type PlayerCombatState = {
 	shieldExpiresAt: number,
 	shieldLastXpAt: number,
 	shieldXpRemainder: number,
+	wardPayload: SpellNode?,
+	wardPayloadNextAt: number,
 	burnUntil: number?,
 	nextBurnTickAt: number?,
 	cooldowns: { [string]: number },
@@ -170,6 +175,8 @@ local function ensurePlayerState(player: Player, now: number): PlayerCombatState
 			shieldExpiresAt = 0,
 			shieldLastXpAt = 0,
 			shieldXpRemainder = 0,
+			wardPayload = nil,
+			wardPayloadNextAt = 0,
 			cooldowns = {},
 		}
 		playerStates[player] = state
@@ -214,6 +221,7 @@ local function recomputeShield(state: PlayerCombatState, now: number): (number, 
 	if state.shieldExpiresAt <= now or state.shieldAmount <= 0 then
 		state.shieldAmount = 0
 		state.shieldExpiresAt = 0
+		state.wardPayload = nil
 		return 0, 0
 	end
 	return state.shieldAmount, state.shieldExpiresAt - now
@@ -353,6 +361,8 @@ local function bindCharacter(player: Player, character: Model)
 	state.shieldExpiresAt = 0
 	state.shieldLastXpAt = 0
 	state.shieldXpRemainder = 0
+	state.wardPayload = nil
+	state.wardPayloadNextAt = 0
 	state.burnUntil = nil
 	state.nextBurnTickAt = nil
 	setBurnFx(character, false)
@@ -1064,6 +1074,113 @@ local function applyDamageToTarget(
 	return applied, isCrit
 end
 
+-- Ward payload (V2-4a): runs the nodes that stand AFTER Ward when an enemy hits the shield.
+-- Event point = shield owner, event target = the attacker. Only the first payload level runs for now.
+-- TODO(V2-4b+): nested payloads, Split inside a payload, mastery XP for payload damage.
+local function executeWardPayload(owner: Player, node: SpellNode, attacker: CombatTarget)
+	local state = playerStates[owner]
+	if not state or state.dead or not attacker.alive then
+		return
+	end
+	local character = owner.Character
+	local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not rootPart or not rootPart:IsA("BasePart") then
+		return
+	end
+	local stats = node.stats
+	local bare = stats.bare
+	if not bare or not bare.hasEffect then
+		return
+	end
+
+	local now = os.clock()
+	local ownerPos = rootPart.Position
+	local hasExplosion = stats.aoeRadius > 0
+
+	-- 1. Primary target is the attacker; Chain jumps from the attacker to nearby enemies.
+	local resolved: { CombatTarget } = { attacker }
+	local chainLinks: { SpellVfxLink }? = nil
+	if bare.chain and stats.chainCount > 0 then
+		local hopRange = if stats.chainRange > 0 then stats.chainRange else 20
+		local maxHops = math.min(stats.chainCount, CastLimits.maxChainJumps)
+		resolved = collectChainTargets(resolved, maxHops, hopRange)
+		if #resolved > 1 then
+			local links: { SpellVfxLink } = {}
+			for index = 1, #resolved - 1 do
+				table.insert(links, {
+					from = getTargetPosition(resolved[index]),
+					to = getTargetPosition(resolved[index + 1]),
+				})
+			end
+			chainLinks = links
+		end
+	end
+
+	local hitEntries: { ResolvedSpellHit } = {}
+	local hitSet: { [string]: boolean } = {}
+	local falloff = stats.chainFalloff
+	for index, entry in resolved do
+		local hitDamage = bare.damage
+		if falloff and bare.damage > 0 then
+			local mult = falloff[index] or falloff[#falloff] or 1
+			hitDamage = math.max(1, math.floor(bare.damage * mult + 0.5))
+		end
+		hitSet[entry.id] = true
+		table.insert(hitEntries, { target = entry, damage = hitDamage, isChainHop = index > 1 })
+	end
+
+	-- 2. Explosion: area centered on the shield owner, hits enemies in radius (and the owner, below).
+	if hasExplosion then
+		for _, candidate in targets do
+			if candidate.alive and not hitSet[candidate.id] then
+				if (getTargetPosition(candidate) - ownerPos).Magnitude <= bare.radius then
+					hitSet[candidate.id] = true
+					table.insert(hitEntries, { target = candidate, damage = bare.damage, isChainHop = false })
+				end
+			end
+		end
+	end
+
+	-- 3. Apply damage to enemies.
+	local hitFeedback: { SpellVfxHit } = {}
+	for _, hitEntry in hitEntries do
+		local hitPos = getTargetPosition(hitEntry.target)
+		local applied, isCrit =
+			applyDamageToTarget(owner, hitEntry.target, hitEntry.damage, stats.element, stats.staggerDuration)
+		if applied > 0 then
+			if stats.igniteChance and stats.igniteChance > 0 and hitEntry.target.alive then
+				if math.random() < stats.igniteChance then
+					applyBurnToTarget(owner, hitEntry.target, now)
+				end
+			end
+			table.insert(hitFeedback, {
+				targetId = hitEntry.target.id,
+				position = hitPos,
+				damage = applied,
+				isCrit = isCrit,
+			})
+		end
+	end
+
+	-- 4. VFX so the player can see the shield fire.
+	emitSpellVfx({
+		casterUserId = owner.UserId,
+		deliveryMode = "single",
+		element = stats.element,
+		origin = ownerPos,
+		directTargets = { getTargetPosition(attacker) },
+		projectileSpeed = 600,
+		aoeRadius = if hasExplosion then bare.radius else nil,
+		chainLinks = chainLinks,
+		hits = if #hitFeedback > 0 then hitFeedback else nil,
+	})
+
+	-- 5. Self damage from the owner's own explosion. Source "self_spell" never re-triggers the payload.
+	if hasExplosion and not state.dead then
+		CombatService:DamagePlayer(owner, bare.damage, "self_spell")
+	end
+end
+
 local function collectWardDurationXP(state: PlayerCombatState, now: number, forceFlush: boolean?): number
 	if state.shieldLastXpAt <= 0 or state.shieldExpiresAt <= 0 then
 		return 0
@@ -1095,6 +1212,9 @@ local function applyShieldValues(player: Player, state: PlayerCombatState, now: 
 	state.shieldExpiresAt = now + duration
 	state.shieldLastXpAt = now
 	state.shieldXpRemainder = 0
+	-- A new Ward always replaces the previous payload. RequestCast sets the new one afterwards.
+	state.wardPayload = nil
+	state.wardPayloadNextAt = 0
 end
 
 local function mapSpellCompileError(err: string?): ErrorCode
@@ -1123,7 +1243,7 @@ local function compileEquippedSpell(
 	player: Player,
 	profile: Profile,
 	spellSlot: SpellSlotId
-): (CompiledSpell?, ErrorCode?)
+): (CompiledSpell?, ErrorCode?, SpellCompileV2Result?)
 	local recipe = resolveRecipeForSlot(profile, spellSlot)
 	if not recipe then
 		return nil, "not_equipped"
@@ -1152,10 +1272,8 @@ local function compileEquippedSpell(
 			return nil, mapSpellCompileError(v2Res.error)
 		end
 
-		-- Payload execution will be implemented in V2-3; execute only root node for now.
-		local payloadIgnored = v2Res.root.payload ~= nil
-		local _ = payloadIgnored
-		return v2Res.root.stats, nil
+		-- Ward payload is executed (V2-4a). Projectile/Beam payloads come in V2-4b.
+		return v2Res.root.stats, nil, v2Res
 	end
 
 	local hasDelivery = recipe.delivery ~= nil and recipe.delivery ~= ""
@@ -1308,6 +1426,9 @@ function CombatService:DamagePlayer(player: Player, amount: number, sourceId: st
 	recomputeHealth(state, now)
 	local wardDurationXp = collectWardDurationXP(state, now, false)
 	local shield = recomputeShield(state, now)
+	-- Read the payload BEFORE damage is applied: the hit that breaks the shield still triggers it once.
+	local payloadToFire: SpellNode? = if shield > 0 then state.wardPayload else nil
+	local payloadSource: CombatTarget? = if sourceId ~= nil then targets[sourceId] else nil
 	local wardAbsorbXp = 0
 	local remainingDamage = amount
 	if shield > 0 then
@@ -1319,6 +1440,7 @@ function CombatService:DamagePlayer(player: Player, amount: number, sourceId: st
 		end
 		if state.shieldAmount <= 0 then
 			state.shieldExpiresAt = 0
+			state.wardPayload = nil
 			wardDurationXp += collectWardDurationXP(state, now, true)
 		end
 	elseif wardDurationXp == 0 then
@@ -1347,6 +1469,17 @@ function CombatService:DamagePlayer(player: Player, amount: number, sourceId: st
 		CombatService.PlayerDied:Fire(player)
 	end
 	pushCombatState(player, state, now)
+
+	if payloadToFire and not state.dead then
+		local sourceInfo: WardPayload.SourceInfo? = if payloadSource
+			then { kind = payloadSource.kind, alive = payloadSource.alive }
+			else nil
+		if WardPayload.ShouldTrigger(true, sourceInfo, now, state.wardPayloadNextAt) and payloadSource then
+			state.wardPayloadNextAt = WardPayload.NextAllowedAt(now)
+			-- Deferred: the payload can kill enemies and touch `targets` while the caller iterates it.
+			task.defer(executeWardPayload, player, payloadToFire, payloadSource)
+		end
+	end
 	return applied
 end
 
@@ -1617,7 +1750,7 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	-- Recipe-driven spell execution ("primary" or "defense")
 	if VALID_SPELL_SLOTS[abilityId] then
 		local spellSlot = abilityId :: SpellSlotId
-		local compiled, compileErr = compileEquippedSpell(player, profile, spellSlot)
+		local compiled, compileErr, v2Res = compileEquippedSpell(player, profile, spellSlot)
 		if not compiled then
 			return { ok = false, error = compileErr or "invalid_recipe" }
 		end
@@ -1638,18 +1771,32 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			return { ok = false, error = targetErr or "no_target" }
 		end
 
+		-- Ward with an executed payload pays for the whole sequence (matches the Focus/cooldown shown in the UI).
+		local wardPayloadNode: SpellNode? = nil
+		if v2Res and v2Res.root and compiled.targeting == "self" and not compiled.bare then
+			if WardPayload.CanExecute(v2Res.root) then
+				wardPayloadNode = v2Res.root.payload
+			end
+		end
+		local castFocusCost = compiled.focusCost
+		local castCooldown = compiled.cooldown
+		if wardPayloadNode and v2Res then
+			castFocusCost = v2Res.focusCost or castFocusCost
+			castCooldown = v2Res.cooldown or castCooldown
+		end
+
 		if recomputeHealth(state, now) then
 			syncCharacterHumanoid(player, state)
 		end
 		local focus = recomputeFocus(state, now)
-		if focus < compiled.focusCost then
+		if focus < castFocusCost then
 			return { ok = false, error = "no_focus" }
 		end
 
 		local casterVelocity = rootPart.AssemblyLinearVelocity
-		state.focus = focus - compiled.focusCost
+		state.focus = focus - castFocusCost
 		state.lastFocusAt = now
-		state.cooldowns[spellSlot] = now + compiled.cooldown
+		state.cooldowns[spellSlot] = now + castCooldown
 
 		local hitFeedback: { SpellVfxHit } = {}
 		if compiled.targeting == "self" and not compiled.bare then
@@ -1661,6 +1808,8 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 					compiled.shield,
 					compiled.duration or DEFAULT_SHIELD_DURATION
 				)
+				state.wardPayload = wardPayloadNode
+				state.wardPayloadNextAt = 0
 			end
 		else
 			local hitCount = 0

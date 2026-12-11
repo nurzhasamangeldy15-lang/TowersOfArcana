@@ -13,7 +13,7 @@ local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: Mo
 local SpellCompilerV2 = require(sharedFolder:WaitForChild("SpellCompilerV2") :: ModuleScript)
 local SpellTreeDescribe = require(sharedFolder:WaitForChild("SpellTreeDescribe") :: ModuleScript)
 local CastLimits = require(configFolder:WaitForChild("CastLimits") :: ModuleScript)
-local Features = require(configFolder:WaitForChild("Features") :: ModuleScript)
+local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
@@ -638,7 +638,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 		if compileRes.ok and compileRes.root then
 			local hasPayload = compileRes.root.payload ~= nil
-			payloadNotice.Visible = (not Features.payloadExecution) and hasPayload
+			payloadNotice.Visible = hasPayload and not WardPayload.IsFullyExecuted(compileRes.root)
 
 			local desc = SpellTreeDescribe.Describe(compileRes.root)
 			treeDescLabel.Text = if desc ~= "" then desc else "Empty"
