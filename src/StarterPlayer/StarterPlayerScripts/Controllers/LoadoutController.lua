@@ -16,6 +16,7 @@ local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: Mo
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 local SpellBuilderController = require(script.Parent:WaitForChild("SpellBuilderController"))
+local StaffBuilderController = require(script.Parent:WaitForChild("StaffBuilderController"))
 local SpellbookController = require(script.Parent:WaitForChild("SpellbookController"))
 local MasteryController = require(script.Parent:WaitForChild("MasteryController"))
 
@@ -427,8 +428,18 @@ function LoadoutController.Start(remotes: Folder)
 	navColumn.LayoutOrder = 9
 	navColumn.Parent = panel
 
+	local topNavRow = Instance.new("Frame")
+	topNavRow.Size = UDim2.new(1, 0, 0, 24)
+	topNavRow.Position = UDim2.fromOffset(0, 0)
+	topNavRow.BackgroundTransparency = 1
+	topNavRow.Parent = navColumn
+
 	local spellBuilderButton =
-		makeButton(navColumn, "Spell Builder", UDim2.new(1, 0, 0, 24), 1, COLORS.equipBtn)
+		makeButton(topNavRow, "Spell Builder", UDim2.new(0.5, -2, 1, 0), 1, COLORS.equipBtn)
+	local staffEditorBtnColor = Color3.fromRGB(110, 74, 42)
+	local staffEditorButton =
+		makeButton(topNavRow, "Staff Editor", UDim2.new(0.5, -2, 1, 0), 2, staffEditorBtnColor)
+	staffEditorButton.Position = UDim2.new(0.5, 2, 0, 0)
 
 	local subNavRow = Instance.new("Frame")
 	subNavRow.Size = UDim2.new(1, 0, 0, 22)
@@ -720,6 +731,25 @@ function LoadoutController.Start(remotes: Folder)
 		spellBuilderButton.Text = if open then "Close Builder" else "Spell Builder"
 		spellBuilderButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.equipBtn
 		if open then
+			if StaffBuilderController.IsOpen() then
+				StaffBuilderController.SetOpen(false)
+			end
+			if SpellbookController.IsOpen() then
+				SpellbookController.SetOpen(false)
+			end
+			if MasteryController.IsOpen() then
+				MasteryController.SetOpen(false)
+			end
+		end
+	end
+
+	local function updateStaffEditorButton(open: boolean)
+		staffEditorButton.Text = if open then "Close Staff" else "Staff Editor"
+		staffEditorButton.BackgroundColor3 = if open then COLORS.unequipBtn else staffEditorBtnColor
+		if open then
+			if SpellBuilderController.IsOpen() then
+				SpellBuilderController.SetOpen(false)
+			end
 			if SpellbookController.IsOpen() then
 				SpellbookController.SetOpen(false)
 			end
@@ -736,6 +766,9 @@ function LoadoutController.Start(remotes: Folder)
 			if SpellBuilderController.IsOpen() then
 				SpellBuilderController.SetOpen(false)
 			end
+			if StaffBuilderController.IsOpen() then
+				StaffBuilderController.SetOpen(false)
+			end
 			if MasteryController.IsOpen() then
 				MasteryController.SetOpen(false)
 			end
@@ -749,6 +782,9 @@ function LoadoutController.Start(remotes: Folder)
 			if SpellBuilderController.IsOpen() then
 				SpellBuilderController.SetOpen(false)
 			end
+			if StaffBuilderController.IsOpen() then
+				StaffBuilderController.SetOpen(false)
+			end
 			if SpellbookController.IsOpen() then
 				SpellbookController.SetOpen(false)
 			end
@@ -758,6 +794,9 @@ function LoadoutController.Start(remotes: Folder)
 	spellBuilderButton.MouseButton1Click:Connect(function()
 		SpellBuilderController.Toggle()
 	end)
+	staffEditorButton.MouseButton1Click:Connect(function()
+		StaffBuilderController.Toggle()
+	end)
 	spellbookButton.MouseButton1Click:Connect(function()
 		SpellbookController.Toggle()
 	end)
@@ -765,9 +804,11 @@ function LoadoutController.Start(remotes: Folder)
 		MasteryController.Toggle()
 	end)
 	SpellBuilderController.OnVisibilityChanged(updateSpellBuilderButton)
+	StaffBuilderController.OnVisibilityChanged(updateStaffEditorButton)
 	SpellbookController.OnVisibilityChanged(updateSpellbookButton)
 	MasteryController.OnVisibilityChanged(updateMasteryButton)
 	updateSpellBuilderButton(SpellBuilderController.IsOpen())
+	updateStaffEditorButton(StaffBuilderController.IsOpen())
 	updateSpellbookButton(SpellbookController.IsOpen())
 	updateMasteryButton(MasteryController.IsOpen())
 
