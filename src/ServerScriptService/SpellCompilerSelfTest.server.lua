@@ -256,7 +256,7 @@ do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	check(
 		"default_profile_has_spells_mastery_and_modules",
-		defaultProfile.schemaVersion == 5
+		defaultProfile.schemaVersion == 6
 			and typeof(defaultProfile.spells) == "table"
 			and typeof(defaultProfile.mastery) == "table"
 			and typeof(defaultProfile.modules) == "table"
