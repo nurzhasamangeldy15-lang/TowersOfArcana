@@ -1691,13 +1691,49 @@ do
 		check("ward_alone_fully_executed", WardPayload.IsFullyExecuted(bareWard.root))
 	end
 
+	-- V2-4b: Projectile and Beam payloads execute on hit
 	local projectileExplosion = SpellCompilerV2.Compile({ "mod_projectile", "mod_explosion" })
+	check("projectile_explosion_compiles", projectileExplosion.ok and projectileExplosion.root ~= nil)
 	if projectileExplosion.root then
-		check("projectile_payload_still_pending", not WardPayload.IsFullyExecuted(projectileExplosion.root))
+		check("projectile_explosion_can_execute", WardPayload.CanExecute(projectileExplosion.root))
+		check("projectile_explosion_fully_executed", WardPayload.IsFullyExecuted(projectileExplosion.root))
+	end
+
+	local splitProjectileExplosion = SpellCompilerV2.Compile({ "mod_split", "mod_projectile", "mod_explosion" })
+	if splitProjectileExplosion.root then
+		check("split_projectile_explosion_can_execute", WardPayload.CanExecute(splitProjectileExplosion.root))
+		check(
+			"split_projectile_explosion_three_targets",
+			splitProjectileExplosion.root.stats.targetCount == 3,
+			tostring(splitProjectileExplosion.root.stats.targetCount)
+		)
+	end
+
+	local projectileEmber = SpellCompilerV2.Compile({ "mod_projectile", "elem_ember" })
+	if projectileEmber.root then
+		check("projectile_then_ember_can_execute", WardPayload.CanExecute(projectileEmber.root))
+	end
+
+	local beamChain = SpellCompilerV2.Compile({ "mod_beam", "mod_chain" })
+	if beamChain.root then
+		check("beam_chain_can_execute", WardPayload.CanExecute(beamChain.root))
+	end
+
+	-- A payload that has its own carrier is not executed yet (nested payloads come later)
+	local projectileProjectile = SpellCompilerV2.Compile({ "mod_projectile", "mod_projectile" })
+	if projectileProjectile.root then
+		check("projectile_projectile_not_executed", not WardPayload.CanExecute(projectileProjectile.root))
+		check("projectile_projectile_shows_soon_label", not WardPayload.IsFullyExecuted(projectileProjectile.root))
+	end
+
+	local plainProjectile = SpellCompilerV2.Compile({ "elem_ember", "mod_projectile" })
+	if plainProjectile.root then
+		check("plain_projectile_fully_executed", WardPayload.IsFullyExecuted(plainProjectile.root))
 	end
 
 	check("features_ward_enabled", Features.PayloadExecutes("mod_ward"))
-	check("features_projectile_pending", not Features.PayloadExecutes("mod_projectile"))
+	check("features_projectile_enabled", Features.PayloadExecutes("mod_projectile"))
+	check("features_beam_enabled", Features.PayloadExecutes("mod_beam"))
 	check("features_bare_always_executes", Features.PayloadExecutes(nil))
 end
 

@@ -9,8 +9,8 @@ local Features = {}
 
 Features.payloadExecution = {
 	mod_ward = true,
-	mod_projectile = false,
-	mod_beam = false,
+	mod_projectile = true,
+	mod_beam = true,
 } :: { [string]: boolean }
 
 -- carrier == nil means a bare cast, whose payload (if any) is the cast itself and always runs.

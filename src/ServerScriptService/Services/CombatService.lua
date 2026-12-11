@@ -683,6 +683,7 @@ type ResolvedSpellHit = {
 	target: CombatTarget,
 	damage: number,
 	isChainHop: boolean,
+	isDirect: boolean?,
 }
 
 local function resolveTargetsForCompiledSpell(
@@ -976,6 +977,8 @@ local function resolveTargetsForCompiledSpell(
 			target = entry,
 			damage = hitDamage,
 			isChainHop = isChainHop,
+			-- Direct = the carrier itself hit it (not a chain hop, not area splash). Payloads fire on these.
+			isDirect = index <= preChainCount,
 		})
 	end
 
@@ -1074,12 +1077,14 @@ local function applyDamageToTarget(
 	return applied, isCrit
 end
 
--- Ward payload (V2-4a): runs the nodes that stand AFTER Ward when an enemy hits the shield.
--- Event point = shield owner, event target = the attacker. Only the first payload level runs for now.
--- TODO(V2-4b+): nested payloads, Split inside a payload, mastery XP for payload damage.
-local function executeWardPayload(owner: Player, node: SpellNode, attacker: CombatTarget)
+-- Bare payload executor (V2-4a Ward, V2-4b Projectile/Beam): runs the nodes that stand AFTER a carrier.
+-- center  = event point (Ward: shield owner; Projectile/Beam: the hit position).
+-- primary = event target (Ward: the attacker; Projectile/Beam: the target that was hit).
+-- origin  = where the visual starts. Only the first payload level runs for now.
+-- TODO: nested payloads, Split inside a payload, mastery XP for payload damage.
+local function executeBarePayload(owner: Player, node: SpellNode, center: Vector3, primary: CombatTarget?, origin: Vector3)
 	local state = playerStates[owner]
-	if not state or state.dead or not attacker.alive then
+	if not state or state.dead then
 		return
 	end
 	local character = owner.Character
@@ -1097,22 +1102,44 @@ local function executeWardPayload(owner: Player, node: SpellNode, attacker: Comb
 	local ownerPos = rootPart.Position
 	local hasExplosion = stats.aoeRadius > 0
 
-	-- 1. Primary target is the attacker; Chain jumps from the attacker to nearby enemies.
-	local resolved: { CombatTarget } = { attacker }
+	-- 1. Primary target; Chain jumps from it to nearby enemies.
+	local resolved: { CombatTarget } = {}
+	if primary and primary.alive then
+		table.insert(resolved, primary)
+	end
 	local chainLinks: { SpellVfxLink }? = nil
 	if bare.chain and stats.chainCount > 0 then
 		local hopRange = if stats.chainRange > 0 then stats.chainRange else 20
-		local maxHops = math.min(stats.chainCount, CastLimits.maxChainJumps)
-		resolved = collectChainTargets(resolved, maxHops, hopRange)
-		if #resolved > 1 then
-			local links: { SpellVfxLink } = {}
-			for index = 1, #resolved - 1 do
-				table.insert(links, {
-					from = getTargetPosition(resolved[index]),
-					to = getTargetPosition(resolved[index + 1]),
-				})
+		if #resolved == 0 then
+			-- The primary target is already dead: start the chain from the nearest living enemy to the event point.
+			local nearest: CombatTarget? = nil
+			local nearestDist = hopRange
+			for _, candidate in targets do
+				if candidate.alive then
+					local dist = (getTargetPosition(candidate) - center).Magnitude
+					if dist <= nearestDist then
+						nearestDist = dist
+						nearest = candidate
+					end
+				end
 			end
-			chainLinks = links
+			if nearest then
+				table.insert(resolved, nearest)
+			end
+		end
+		if #resolved > 0 then
+			local maxHops = math.min(stats.chainCount, CastLimits.maxChainJumps)
+			resolved = collectChainTargets(resolved, maxHops, hopRange)
+			if #resolved > 1 then
+				local links: { SpellVfxLink } = {}
+				for index = 1, #resolved - 1 do
+					table.insert(links, {
+						from = getTargetPosition(resolved[index]),
+						to = getTargetPosition(resolved[index + 1]),
+					})
+				end
+				chainLinks = links
+			end
 		end
 	end
 
@@ -1129,11 +1156,11 @@ local function executeWardPayload(owner: Player, node: SpellNode, attacker: Comb
 		table.insert(hitEntries, { target = entry, damage = hitDamage, isChainHop = index > 1 })
 	end
 
-	-- 2. Explosion: area centered on the shield owner, hits enemies in radius (and the owner, below).
+	-- 2. Explosion: area around the event point, hits every enemy in radius.
 	if hasExplosion then
 		for _, candidate in targets do
 			if candidate.alive and not hitSet[candidate.id] then
-				if (getTargetPosition(candidate) - ownerPos).Magnitude <= bare.radius then
+				if (getTargetPosition(candidate) - center).Magnitude <= bare.radius then
 					hitSet[candidate.id] = true
 					table.insert(hitEntries, { target = candidate, damage = bare.damage, isChainHop = false })
 				end
@@ -1162,23 +1189,41 @@ local function executeWardPayload(owner: Player, node: SpellNode, attacker: Comb
 		end
 	end
 
-	-- 4. VFX so the player can see the shield fire.
+	-- 4. VFX. An explosion is drawn at the event point, other payloads at the primary target.
+	local vfxPoint = center
+	if not hasExplosion and primary then
+		vfxPoint = getTargetPosition(primary)
+	end
 	emitSpellVfx({
 		casterUserId = owner.UserId,
 		deliveryMode = "single",
 		element = stats.element,
-		origin = ownerPos,
-		directTargets = { getTargetPosition(attacker) },
+		origin = origin,
+		directTargets = { vfxPoint },
 		projectileSpeed = 600,
 		aoeRadius = if hasExplosion then bare.radius else nil,
 		chainLinks = chainLinks,
 		hits = if #hitFeedback > 0 then hitFeedback else nil,
 	})
 
-	-- 5. Self damage from the owner's own explosion. Source "self_spell" never re-triggers the payload.
-	if hasExplosion and not state.dead then
+	-- 5. Self damage: the explosion reaches the owner if the owner stands inside the radius.
+	-- Source "self_spell" never re-triggers a Ward payload.
+	if hasExplosion and not state.dead and (ownerPos - center).Magnitude <= bare.radius then
 		CombatService:DamagePlayer(owner, bare.damage, "self_spell")
 	end
+end
+
+-- Ward: event point is the shield owner, event target is the attacker.
+local function executeWardPayload(owner: Player, node: SpellNode, attacker: CombatTarget)
+	if not attacker.alive then
+		return
+	end
+	local character = owner.Character
+	local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not rootPart or not rootPart:IsA("BasePart") then
+		return
+	end
+	executeBarePayload(owner, node, rootPart.Position, attacker, rootPart.Position)
 end
 
 local function collectWardDurationXP(state: PlayerCombatState, now: number, forceFlush: boolean?): number
@@ -1771,16 +1816,20 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			return { ok = false, error = targetErr or "no_target" }
 		end
 
-		-- Ward with an executed payload pays for the whole sequence (matches the Focus/cooldown shown in the UI).
+		-- A carrier with an executed payload pays for the whole sequence (matches the Focus/cooldown shown in the UI).
+		-- Ward stores the payload on the shield; Projectile/Beam fire it right after the hit.
 		local wardPayloadNode: SpellNode? = nil
-		if v2Res and v2Res.root and compiled.targeting == "self" and not compiled.bare then
-			if WardPayload.CanExecute(v2Res.root) then
+		local hitPayloadNode: SpellNode? = nil
+		if v2Res and v2Res.root and not compiled.bare and WardPayload.CanExecute(v2Res.root) then
+			if compiled.targeting == "self" then
 				wardPayloadNode = v2Res.root.payload
+			else
+				hitPayloadNode = v2Res.root.payload
 			end
 		end
 		local castFocusCost = compiled.focusCost
 		local castCooldown = compiled.cooldown
-		if wardPayloadNode and v2Res then
+		if (wardPayloadNode or hitPayloadNode) and v2Res then
 			castFocusCost = v2Res.focusCost or castFocusCost
 			castCooldown = v2Res.cooldown or castCooldown
 		end
@@ -1816,8 +1865,12 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			local totalDamage = 0
 			local kills = 0
 			local chainHits = 0
+			local directHits: { { target: CombatTarget, pos: Vector3 } } = {}
 			for _, hitEntry in hitTargets do
 				local hitPos = getTargetPosition(hitEntry.target)
+				if hitEntry.isDirect then
+					table.insert(directHits, { target = hitEntry.target, pos = hitPos })
+				end
 				local wasAlive = hitEntry.target.alive
 				local applied, isCrit =
 					applyDamageToTarget(player, hitEntry.target, hitEntry.damage, compiled.element, compiled.staggerDuration)
@@ -1864,6 +1917,21 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 
 				if next(masteryAwards) ~= nil then
 					PlayerDataService:AddMasteryXPBatch(player, masteryAwards)
+				end
+			end
+
+			-- Payload that fires when the carrier hits (V2-4b). Projectile: at every direct hit.
+			-- Beam: once, on the first target hit.
+			if hitPayloadNode then
+				if compiled.deliveryMode == "line" then
+					local first = directHits[1]
+					if first then
+						executeBarePayload(player, hitPayloadNode, first.pos, first.target, first.pos)
+					end
+				else
+					for _, direct in directHits do
+						executeBarePayload(player, hitPayloadNode, direct.pos, direct.target, direct.pos)
+					end
 				end
 			end
 
