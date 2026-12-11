@@ -286,6 +286,7 @@ export type SpellVfxPayload = {
 	hits: { SpellVfxHit }?,
 	wardDuration: number?,
 	wardRadius: number?,
+	skipProjectile: boolean?,
 }
 
 export type ModuleDef = {

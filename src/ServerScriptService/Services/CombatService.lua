@@ -1156,6 +1156,21 @@ local function executeBarePayload(owner: Player, node: SpellNode, center: Vector
 		table.insert(hitEntries, { target = entry, damage = hitDamage, isChainHop = index > 1 })
 	end
 
+	-- Visual arc from the event point to the primary target (for example from the shield to the attacker).
+	if not hasExplosion and primary and primary.alive then
+		local primaryPos = getTargetPosition(primary)
+		if (primaryPos - center).Magnitude > 3 then
+			local links: { SpellVfxLink } = {}
+			table.insert(links, { from = center, to = primaryPos })
+			if chainLinks then
+				for _, link in chainLinks do
+					table.insert(links, link)
+				end
+			end
+			chainLinks = links
+		end
+	end
+
 	-- 2. Explosion: area around the event point, hits every enemy in radius.
 	if hasExplosion then
 		for _, candidate in targets do
@@ -1204,6 +1219,7 @@ local function executeBarePayload(owner: Player, node: SpellNode, center: Vector
 		aoeRadius = if hasExplosion then bare.radius else nil,
 		chainLinks = chainLinks,
 		hits = if #hitFeedback > 0 then hitFeedback else nil,
+		skipProjectile = true,
 	})
 
 	-- 5. Self damage: the explosion reaches the owner if the owner stands inside the radius.

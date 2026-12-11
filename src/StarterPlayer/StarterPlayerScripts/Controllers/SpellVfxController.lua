@@ -807,6 +807,25 @@ local function playSpellVfx(payload: SpellVfxPayload)
 		return
 	end
 
+	-- Payload events (Ward, Projectile, Beam): no flying bullet, only impact, explosion and chain arcs.
+	if payload.skipProjectile then
+		for _, pos in payload.directTargets or {} do
+			spawnImpactFlash(pos + Vector3.new(0, 0.4, 0), palette, 2.4)
+			if aoeRadius > 0 then
+				spawnExplosion(pos + Vector3.new(0, 0.2, 0), aoeRadius, palette)
+				fireHitsNear(pos, aoeRadius + 1)
+			else
+				fireHitsNear(pos, 0.5)
+			end
+		end
+		if #chainLinks > 0 then
+			triggerChains(0)
+		else
+			fireRemainingHits()
+		end
+		return
+	end
+
 	-- Projectile delivery ("single")
 	local targets = payload.directTargets or {}
 	if #targets == 0 then
