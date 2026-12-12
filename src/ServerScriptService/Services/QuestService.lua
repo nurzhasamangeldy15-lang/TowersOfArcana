@@ -1,27 +1,197 @@
 --!strict
 
+--[[
+	Quest service (docs/QUEST_SYSTEM.md, stage 3): accept, turn in, progress, rewards, snapshot.
+	Rules live in Shared/QuestEngine.lua (pure, unit tested). This file only connects them to the
+	profile, the reward services and the client.
+
+	Not here yet (later stages): event sources (kill, useModule, reach, talk, ...), NPC distance
+	checks (there are no NPC objects yet), abandon, temporary modules. Other services report events
+	through QuestService:ReportEvent().
+]]
+
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Signal = require(script.Parent.Parent.Internal.Signal)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Quests = require(ReplicatedStorage.Shared.Config.Quests)
+local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local Types = require(ReplicatedStorage.Shared.Types)
+local ModuleService = require(script.Parent.ModuleService)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+
 type ActionResult = Types.ActionResult
+type QuestReward = Types.QuestReward
+
+local REQUEST_COOLDOWN = 0.5
 
 local QuestService = {
 	Name = "QuestService",
 	QuestTurnedIn = Signal.new(),
 }
 
-function QuestService:Init() end
+local started = false
+local lastRequestAt: { [Player]: number } = {}
 
-function QuestService:Start() end
-
-function QuestService:OnPlayerReady(_player: Player) end
-
-function QuestService:Accept(_player: Player, _questId: string): ActionResult
-	return { ok = false, error = "not_implemented" }
+local function questStateRemote(): RemoteEvent?
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	local remote = if folder then folder:FindFirstChild("QuestState") else nil
+	if remote and remote:IsA("RemoteEvent") then
+		return remote
+	end
+	return nil
 end
 
-function QuestService:TurnIn(_player: Player, _questId: string): ActionResult
-	return { ok = false, error = "not_implemented" }
+-- The server is the source of truth: the client always receives the full state.
+function QuestService:PushSnapshot(player: Player)
+	local profile = PlayerDataService:GetProfile(player)
+	local remote = questStateRemote()
+	if not profile or not remote then
+		return
+	end
+	remote:FireClient(player, {
+		quests = profile.quests,
+		flags = profile.flags,
+	})
+end
+
+local function rateLimited(player: Player): boolean
+	local now = os.clock()
+	local last = lastRequestAt[player]
+	if last ~= nil and now - last < REQUEST_COOLDOWN then
+		return true
+	end
+	lastRequestAt[player] = now
+	return false
+end
+
+-- Grants one non-flag reward through the existing services. A failed grant is logged, never retried:
+-- the quest is already marked as rewarded, so a duplicate reward is impossible (section 5).
+local function grantReward(player: Player, reward: QuestReward)
+	local result: ActionResult? = nil
+	if reward.kind == "xp" and reward.amount ~= nil then
+		result = PlayerDataService:AddXP(player, reward.amount, "quest_turn_in")
+	elseif reward.kind == "arcana" and reward.amount ~= nil then
+		result = PlayerDataService:AddArcana(player, reward.amount, "quest_turn_in")
+	elseif reward.kind == "shards" and reward.amount ~= nil and reward.id ~= nil then
+		result = PlayerDataService:AddShards(player, reward.id, reward.amount, "quest_turn_in")
+	elseif reward.kind == "module" and reward.id ~= nil then
+		result = ModuleService:Unlock(player, reward.id, "quest_turn_in")
+		if result and not result.ok and result.error == "already_unlocked" then
+			result = { ok = true } -- not an error: the player already owns it
+		end
+	end
+	if result == nil or not result.ok then
+		warn(
+			string.format(
+				"[QuestService] reward %s failed for %s: %s",
+				reward.kind,
+				player.Name,
+				if result then tostring(result.error) else "unsupported reward"
+			)
+		)
+	end
+end
+
+function QuestService:Accept(player: Player, questId: string): ActionResult
+	local def = Quests[questId]
+	if def == nil then
+		return { ok = false, error = "unknown_quest" }
+	end
+	-- TODO: check the distance to the giver NPC when NPC objects exist (docs section 8).
+	local ok, result = PlayerDataService:Transact(player, function(profile)
+		return QuestEngine.Accept(profile, questId, def, Quests, os.time())
+	end)
+	if not ok then
+		return { ok = false, error = tostring(result) }
+	end
+	local actionResult = result :: ActionResult
+	if actionResult.ok then
+		QuestService:PushSnapshot(player)
+	end
+	return actionResult
+end
+
+function QuestService:TurnIn(player: Player, questId: string): ActionResult
+	local def = Quests[questId]
+	if def == nil then
+		return { ok = false, error = "unknown_quest" }
+	end
+	-- TODO: check the distance to the turn-in NPC when NPC objects exist (docs section 8).
+	local ok, result = PlayerDataService:Transact(player, function(profile)
+		return QuestEngine.TurnIn(profile, questId, def, os.time())
+	end)
+	if not ok then
+		return { ok = false, error = tostring(result) }
+	end
+	local turnIn = result :: QuestEngine.TurnInResult
+	if not turnIn.ok then
+		return { ok = false, error = turnIn.error or "cannot_turn_in" }
+	end
+	-- No yield between marking the quest and granting: the reward cannot be duplicated.
+	for _, reward in turnIn.rewards or {} do
+		grantReward(player, reward)
+	end
+	QuestService:PushSnapshot(player)
+	QuestService.QuestTurnedIn:Fire(player, questId)
+	return { ok = true }
+end
+
+-- Other services report server-side events here (docs section 3). Stage 4 connects the sources.
+function QuestService:ReportEvent(player: Player, kind: string, targetId: string, amount: number?)
+	local ok, changed = PlayerDataService:Transact(player, function(profile)
+		return QuestEngine.RecordEvent(profile, Quests, kind, targetId, amount or 1, os.time())
+	end)
+	if ok and #(changed :: { string }) > 0 then
+		QuestService:PushSnapshot(player)
+	end
+end
+
+function QuestService:Init() end
+
+function QuestService:Start()
+	if started then
+		return
+	end
+	started = true
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastRequestAt[player] = nil
+	end)
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	if not folder then
+		return
+	end
+
+	local requestAccept = folder:FindFirstChild("RequestQuestAccept")
+	if requestAccept and requestAccept:IsA("RemoteFunction") then
+		requestAccept.OnServerInvoke = function(player: Player, questId: any): ActionResult
+			if typeof(questId) ~= "string" then
+				return { ok = false, error = "bad_quest" }
+			end
+			if rateLimited(player) then
+				return { ok = false, error = "rate_limited" }
+			end
+			return QuestService:Accept(player, questId)
+		end
+	end
+
+	local requestTurnIn = folder:FindFirstChild("RequestQuestTurnIn")
+	if requestTurnIn and requestTurnIn:IsA("RemoteFunction") then
+		requestTurnIn.OnServerInvoke = function(player: Player, questId: any): ActionResult
+			if typeof(questId) ~= "string" then
+				return { ok = false, error = "bad_quest" }
+			end
+			if rateLimited(player) then
+				return { ok = false, error = "rate_limited" }
+			end
+			return QuestService:TurnIn(player, questId)
+		end
+	end
+end
+
+function QuestService:OnPlayerReady(player: Player)
+	QuestService:PushSnapshot(player)
 end
 
 return QuestService

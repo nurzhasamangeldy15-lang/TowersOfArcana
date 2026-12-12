@@ -1009,6 +1009,23 @@ function PlayerDataService:GetProfile(player: Player): Profile?
 	return deepCopy(session.profile)
 end
 
+-- Runs fn on the LIVE profile in one synchronous step and pushes the result to the client.
+-- fn must not yield (no task.wait, no network calls) so no other request can interleave.
+-- Used by the quest system for atomic accept / progress / turn-in (docs/QUEST_SYSTEM.md section 5).
+function PlayerDataService:Transact(player: Player, fn: (Profile) -> any): (boolean, any)
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return false, "not_ready"
+	end
+	local ok, result = pcall(fn, session.profile)
+	if not ok then
+		warn(string.format("[PlayerDataService] Transact failed for %s: %s", player.Name, tostring(result)))
+		return false, "internal_error"
+	end
+	push(player, session.profile)
+	return true, result
+end
+
 function PlayerDataService:Load(player: Player): boolean
 	if sessions[player] and sessions[player].lockHeld then
 		return true
