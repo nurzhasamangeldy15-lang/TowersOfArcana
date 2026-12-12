@@ -264,7 +264,7 @@ do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	check(
 		"default_profile_has_spells_mastery_and_modules",
-		defaultProfile.schemaVersion == 6
+		defaultProfile.schemaVersion == 7
 			and typeof(defaultProfile.spells) == "table"
 			and typeof(defaultProfile.mastery) == "table"
 			and typeof(defaultProfile.modules) == "table"
@@ -1463,7 +1463,7 @@ do
 	local migrated = PlayerDataService.ReconcileProfile(baseV5)
 	check("v2_1_v5_migrated_not_nil", migrated ~= nil)
 	if migrated then
-		check("v2_1_schema_v6", migrated.schemaVersion == 6)
+		check("v2_1_schema_v7", migrated.schemaVersion == 7)
 		check("v2_1_v5_preserves_modules", migrated.unlockedModules.mod_explosion == true and migrated.unlockedModules.elem_stone == true)
 		check("v2_1_v5_preserves_mastery", migrated.mastery.ember.xp == 250 and migrated.mastery.ember.rank == 1)
 		check(
@@ -1927,6 +1927,115 @@ do
 	check("areas_training_yard_inside", Areas.IsInside("training_yard", TrainingYard.floorCenter + Vector3.new(0, 3, 0)) == true)
 	check("areas_training_yard_outside", Areas.IsInside("training_yard", Vector3.new(0, 3, 24)) == false)
 	check("areas_unknown_is_false", Areas.IsInside("nowhere", Vector3.new(0, 0, 0)) == false)
+end
+
+-- Quests stage 2. Profile v7 migration (quest records, ledger, flags)
+do
+	local function v6Base(): any
+		local base: any = PlayerDataService.CreateDefaultProfile()
+		base.schemaVersion = 6
+		base.level = 7
+		base.xp = 33
+		base.arcana = 120
+		base.unlockedModules.mod_explosion = true
+		base.mastery.ember = { xp = 90, rank = 1 }
+		base.questLedger = nil
+		base.flags = nil
+		return base
+	end
+
+	local defaultV7 = PlayerDataService.CreateDefaultProfile()
+	check("quests_v7_default_has_ledger_and_flags", typeof(defaultV7.questLedger) == "table" and typeof(defaultV7.flags) == "table")
+
+	-- v6 with no quests: nothing lost, new fields empty
+	local emptyV6 = PlayerDataService.ReconcileProfile(v6Base())
+	check("quests_v6_empty_migrates", emptyV6 ~= nil)
+	if emptyV6 then
+		check("quests_v6_schema_becomes_v7", emptyV6.schemaVersion == 7)
+		check("quests_v6_keeps_progress", emptyV6.level == 7 and emptyV6.xp == 33 and emptyV6.arcana == 120)
+		check("quests_v6_keeps_modules_and_mastery", emptyV6.unlockedModules.mod_explosion == true and emptyV6.mastery.ember.xp == 90)
+		check("quests_v6_empty_ledger_and_flags", next(emptyV6.quests) == nil and next(emptyV6.questLedger) == nil and next(emptyV6.flags) == nil)
+	end
+
+	-- v6 old-shaped records
+	local oldShape = v6Base()
+	oldShape.quests = {
+		q_done = { state = "turnedIn", step = 2, progress = 1 },
+		q_ready = { state = "completed", step = 1, progress = 1 },
+		q_active = { state = "active", step = 1, progress = 0 },
+	}
+	local migratedQuests = PlayerDataService.ReconcileProfile(oldShape)
+	check("quests_v6_old_records_migrate", migratedQuests ~= nil)
+	if migratedQuests then
+		check("quests_old_turnedin_is_rewarded", migratedQuests.quests.q_done.rewardClaimed == true)
+		check("quests_old_turnedin_in_ledger", migratedQuests.questLedger.q_done == 1)
+		check("quests_old_completed_still_claimable", migratedQuests.quests.q_ready.state == "completed" and migratedQuests.quests.q_ready.rewardClaimed == false)
+		check("quests_old_completed_not_in_ledger", migratedQuests.questLedger.q_ready == nil)
+		check("quests_old_active_stays_active", migratedQuests.quests.q_active.state == "active" and migratedQuests.quests.q_active.rewardClaimed == false)
+		check("quests_old_records_get_objectives_table", typeof(migratedQuests.quests.q_active.objectives) == "table")
+		check("quests_old_legacy_fields_kept", migratedQuests.quests.q_done.step == 2)
+	end
+
+	-- damaged entries are dropped, the profile still loads
+	local damaged = v6Base()
+	damaged.quests = {
+		good = { state = "active", objectives = { a = 2 }, acceptedAt = 10, rewardClaimed = false },
+		junk = "not a table",
+		badState = { state = "finished" },
+	}
+	local damagedLoaded = PlayerDataService.ReconcileProfile(damaged)
+	check("quests_damaged_profile_still_loads", damagedLoaded ~= nil)
+	if damagedLoaded then
+		check("quests_damaged_entries_dropped", damagedLoaded.quests.junk == nil and damagedLoaded.quests.badState == nil)
+		check("quests_good_entry_kept", damagedLoaded.quests.good ~= nil and damagedLoaded.quests.good.objectives.a == 2)
+	end
+
+	-- v7 round trip keeps everything
+	local v7 = PlayerDataService.CreateDefaultProfile()
+	v7.quests = {
+		q1 = { state = "completed", objectives = { kill = 5, talk = 1 }, acceptedAt = 100, completedAt = 200, rewardClaimed = false },
+		q2 = { state = "turnedIn", objectives = { kill = 3 }, acceptedAt = 50, completedAt = 60, turnedInAt = 70, rewardClaimed = true },
+	}
+	v7.questLedger = { q2 = 1 }
+	v7.flags = { prologue_seen = true }
+	local round = PlayerDataService.ReconcileProfile(v7)
+	check("quests_v7_round_trip_loads", round ~= nil)
+	if round then
+		check("quests_v7_objectives_kept", round.quests.q1.objectives.kill == 5 and round.quests.q1.objectives.talk == 1)
+		check("quests_v7_timestamps_kept", round.quests.q1.completedAt == 200 and round.quests.q2.turnedInAt == 70)
+		check("quests_v7_ledger_kept", round.questLedger.q2 == 1)
+		check("quests_v7_flags_kept", round.flags.prologue_seen == true)
+		check("quests_v7_is_a_copy", round.quests ~= v7.quests and round.flags ~= v7.flags)
+	end
+
+	-- double reward guards
+	local inconsistent = PlayerDataService.CreateDefaultProfile()
+	inconsistent.quests = { q = { state = "turnedIn", objectives = {}, acceptedAt = 1, rewardClaimed = false } }
+	local fixed = PlayerDataService.ReconcileProfile(inconsistent)
+	check("quests_turnedin_always_rewarded", fixed ~= nil and fixed.quests.q.rewardClaimed == true and fixed.questLedger.q == 1)
+
+	local ledgerOnly: any = PlayerDataService.CreateDefaultProfile()
+	ledgerOnly.quests = {}
+	ledgerOnly.questLedger = { gone = 2, zero = 0, bad = "x" }
+	local ledgerLoaded = PlayerDataService.ReconcileProfile(ledgerOnly)
+	check("quests_ledger_survives_missing_record", ledgerLoaded ~= nil and ledgerLoaded.questLedger.gone == 2)
+	check("quests_ledger_drops_invalid_values", ledgerLoaded ~= nil and ledgerLoaded.questLedger.zero == nil and ledgerLoaded.questLedger.bad == nil)
+
+	local badCounters: any = PlayerDataService.CreateDefaultProfile()
+	badCounters.quests = { q = { state = "active", objectives = { ok = 3, neg = -1, frac = 1.5, text = "x" }, acceptedAt = 1, rewardClaimed = false } }
+	local counters = PlayerDataService.ReconcileProfile(badCounters)
+	check(
+		"quests_invalid_counters_dropped",
+		counters ~= nil
+			and counters.quests.q.objectives.ok == 3
+			and counters.quests.q.objectives.neg == nil
+			and counters.quests.q.objectives.frac == nil
+			and counters.quests.q.objectives.text == nil
+	)
+
+	local future = PlayerDataService.CreateDefaultProfile()
+	future.schemaVersion = 99
+	check("quests_unknown_future_version_rejected", PlayerDataService.ReconcileProfile(future) == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

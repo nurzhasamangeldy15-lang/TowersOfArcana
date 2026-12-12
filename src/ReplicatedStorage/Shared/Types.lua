@@ -116,8 +116,14 @@ export type TowerRecord = {
 
 export type QuestRecord = {
 	state: QuestState,
-	step: number,
-	progress: number,
+	objectives: { [string]: number }, -- objectiveId -> counter
+	acceptedAt: number,
+	completedAt: number?,
+	turnedInAt: number?,
+	rewardClaimed: boolean, -- set in the same synchronous step as the reward (docs/QUEST_SYSTEM.md section 5)
+	dayKey: string?, -- reserved for repeatable quests
+	step: number?, -- legacy (schema <= 6), unused
+	progress: number?, -- legacy (schema <= 6), unused
 }
 
 export type AchievementRecord = {
@@ -168,6 +174,8 @@ export type Profile = {
 	mastery: MasteryBook,
 	towers: { [string]: TowerRecord },
 	quests: { [string]: QuestRecord },
+	questLedger: { [string]: number }, -- questId -> number of rewards already granted (second guard against double rewards)
+	flags: { [string]: boolean }, -- story flags (cutscene seen, prologue done, ...)
 	dailies: {
 		dayKey: string,
 		offered: { string },
