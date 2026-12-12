@@ -19,6 +19,8 @@ local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
+local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+local Types = require(ReplicatedStorage.Shared.Types)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local Interactions = require(ReplicatedStorage.Shared.Config.Interactions)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
@@ -2036,6 +2038,137 @@ do
 	local future = PlayerDataService.CreateDefaultProfile()
 	future.schemaVersion = 99
 	check("quests_unknown_future_version_rejected", PlayerDataService.ReconcileProfile(future) == nil)
+end
+
+-- Quests stage 3: QuestEngine (accept, progress, turn-in, double reward guards)
+do
+	local defs: { [string]: Types.QuestDef } = {
+		q_a = {
+			name = "A",
+			giver = "npc",
+			kind = "main",
+			objectives = { { id = "kill", kind = "kill", targetId = "shadow", count = 3 } },
+			rewards = { { kind = "xp", amount = 40 }, { kind = "flag", id = "a_done" }, { kind = "module", id = "mod_split" } },
+		},
+		q_b = {
+			name = "B",
+			giver = "npc",
+			kind = "side",
+			requires = { quests = { "q_a" } },
+			objectives = { { id = "kill", kind = "kill", targetId = "*", count = 1 } },
+		},
+		q_c = { name = "C", giver = "npc", kind = "main", objectives = { { id = "x", kind = "floor", targetId = "f1", count = 1 } } },
+		q_hi = {
+			name = "Hi",
+			giver = "npc",
+			kind = "side",
+			requires = { level = 50 },
+			objectives = { { id = "x", kind = "floor", targetId = "f1", count = 1 } },
+		},
+		q_seq = {
+			name = "Seq",
+			giver = "npc",
+			kind = "side",
+			sequential = true,
+			objectives = {
+				{ id = "one", kind = "talk", targetId = "npc1", count = 1 },
+				{ id = "two", kind = "kill", targetId = "shadow", count = 2 },
+			},
+		},
+	}
+	local function freshProfile(): Types.Profile
+		return PlayerDataService.CreateDefaultProfile()
+	end
+	local function accept(profile: Types.Profile, questId: string): (boolean, string?)
+		local result = QuestEngine.Accept(profile, questId, defs[questId], defs, 1000)
+		return result.ok, result.error
+	end
+
+	-- accept
+	local p = freshProfile()
+	local okAccept = accept(p, "q_a")
+	check("quest_accept_ok", okAccept and p.quests.q_a ~= nil and p.quests.q_a.state == "active")
+	check("quest_accept_counters_zero", p.quests.q_a.objectives.kill == 0 and p.quests.q_a.rewardClaimed == false)
+	local _, againErr = accept(p, "q_a")
+	check("quest_accept_twice_rejected", againErr == "already_active", tostring(againErr))
+	local _, lowErr = accept(p, "q_hi")
+	check("quest_accept_level_too_low", lowErr == "level_too_low", tostring(lowErr))
+	local _, reqErr = accept(p, "q_b")
+	check("quest_accept_requires_quest", reqErr == "requirements_not_met", tostring(reqErr))
+	local _, limitErr = accept(p, "q_c")
+	check("quest_accept_main_limit", limitErr == "quest_limit", tostring(limitErr))
+
+	-- progress
+	check("quest_event_wrong_kind_ignored", #QuestEngine.RecordEvent(p, defs, "floor", "shadow", 1, 1001) == 0)
+	check("quest_event_wrong_target_ignored", #QuestEngine.RecordEvent(p, defs, "kill", "wolf", 1, 1001) == 0)
+	local changed = QuestEngine.RecordEvent(p, defs, "kill", "shadow", 1, 1001)
+	check("quest_event_counts", #changed == 1 and p.quests.q_a.objectives.kill == 1 and p.quests.q_a.state == "active")
+	QuestEngine.RecordEvent(p, defs, "kill", "shadow", 10, 1002)
+	check("quest_counter_capped_and_completed", p.quests.q_a.objectives.kill == 3 and p.quests.q_a.state == "completed")
+	check("quest_completed_at_set", p.quests.q_a.completedAt == 1002)
+	QuestEngine.RecordEvent(p, defs, "kill", "shadow", 1, 1003)
+	check("quest_event_after_completed_ignored", p.quests.q_a.objectives.kill == 3)
+	check("quest_bad_amount_ignored", #QuestEngine.RecordEvent(p, defs, "kill", "shadow", 0, 1) == 0)
+	local _, completedLimitErr = accept(p, "q_c")
+	check("quest_completed_still_occupies_slot", completedLimitErr == "quest_limit", tostring(completedLimitErr))
+
+	-- turn-in
+	local early = freshProfile()
+	accept(early, "q_a")
+	local earlyTurn = QuestEngine.TurnIn(early, "q_a", defs.q_a, 2000)
+	check("quest_turn_in_before_complete", not earlyTurn.ok and earlyTurn.error == "not_completed")
+	check("quest_turn_in_unknown_record", QuestEngine.TurnIn(early, "q_b", defs.q_b, 2000).error == "not_active")
+
+	local turn = QuestEngine.TurnIn(p, "q_a", defs.q_a, 2000)
+	check("quest_turn_in_ok", turn.ok and p.quests.q_a.state == "turnedIn" and p.quests.q_a.rewardClaimed)
+	check("quest_turn_in_ledger", p.questLedger.q_a == 1)
+	check("quest_turn_in_flag_written", p.flags.a_done == true)
+	local granted = turn.rewards or {}
+	local kinds: { string } = {}
+	for _, reward in granted do
+		table.insert(kinds, reward.kind)
+	end
+	table.sort(kinds)
+	check("quest_turn_in_returns_non_flag_rewards", table.concat(kinds, ",") == "module,xp", table.concat(kinds, ","))
+	local second = QuestEngine.TurnIn(p, "q_a", defs.q_a, 2001)
+	check("quest_double_turn_in_rejected", not second.ok and second.error == "already_turned_in")
+	check("quest_double_turn_in_ledger_unchanged", p.questLedger.q_a == 1)
+	local _, doneErr = accept(p, "q_a")
+	check("quest_accept_after_done_rejected", doneErr == "already_done", tostring(doneErr))
+
+	-- requirements now met, slot freed
+	check("quest_side_unlocked_after_prerequisite", (accept(p, "q_b")))
+	check("quest_main_slot_freed_after_turn_in", (accept(p, "q_c")))
+
+	-- ledger guard when the record is lost or forged
+	local lost = freshProfile()
+	lost.questLedger.q_a = 1
+	local _, lostErr = accept(lost, "q_a")
+	check("quest_ledger_blocks_accept_when_record_lost", lostErr == "already_done", tostring(lostErr))
+	local forged = freshProfile()
+	forged.questLedger.q_a = 1
+	forged.quests.q_a = QuestEngine.NewRecord(defs.q_a, 1)
+	forged.quests.q_a.state = "completed"
+	local forgedTurn = QuestEngine.TurnIn(forged, "q_a", defs.q_a, 2)
+	check("quest_ledger_blocks_turn_in", not forgedTurn.ok and forgedTurn.error == "already_rewarded")
+
+	-- wildcard target and two quests from one event
+	local multi = freshProfile()
+	accept(multi, "q_a")
+	multi.quests.q_a.state = "turnedIn"
+	multi.questLedger.q_a = 1
+	accept(multi, "q_b")
+	QuestEngine.RecordEvent(multi, defs, "kill", "anything", 1, 5)
+	check("quest_wildcard_target_matches", multi.quests.q_b.state == "completed")
+
+	-- sequential objectives
+	local seq = freshProfile()
+	accept(seq, "q_seq")
+	QuestEngine.RecordEvent(seq, defs, "kill", "shadow", 2, 5)
+	check("quest_sequential_blocks_later_objective", seq.quests.q_seq.objectives.two == 0)
+	QuestEngine.RecordEvent(seq, defs, "talk", "npc1", 1, 6)
+	QuestEngine.RecordEvent(seq, defs, "kill", "shadow", 2, 7)
+	check("quest_sequential_completes_in_order", seq.quests.q_seq.state == "completed")
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
