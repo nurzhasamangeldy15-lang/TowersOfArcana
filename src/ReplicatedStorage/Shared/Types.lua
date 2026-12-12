@@ -385,6 +385,8 @@ export type EnemyDef = {
 	name: string,
 	element: ElementId,
 	boss: boolean,
+	kind: ("dummy" | "enemy")?,
+	countsForProgress: boolean?,
 	maxHealth: number?,
 	damage: number?,
 	attackInterval: number?,

@@ -43,6 +43,16 @@ local Enemies: { [string]: EnemyDef } = {
 		xpReward = 150,
 	},
 	hollow_pyre = { name = "Hollow Pyre", element = "ember", boss = true },
+	training_dummy = {
+		name = "Training Dummy",
+		element = "neutral",
+		boss = false,
+		kind = "dummy",
+		maxHealth = 400,
+		damage = 0,
+		xpReward = 0,
+		countsForProgress = false,
+	},
 }
 
 return Enemies
