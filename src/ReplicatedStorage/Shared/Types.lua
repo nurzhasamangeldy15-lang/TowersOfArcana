@@ -28,9 +28,22 @@ export type SpellTargeting =
 	| "multi_chain"
 	| "line_multi_area"
 	| "custom"
-export type QuestKind = "main" | "side" | "daily" | "bounty"
+export type QuestKind = "main" | "side" | "trial" | "daily" | "bounty"
 export type QuestState = "active" | "completed" | "turnedIn"
-export type ObjectiveKind = "talk" | "defeat" | "floor" | "equip" | "shard" | "trade" | "boss_damage"
+export type ObjectiveKind =
+	| "kill"
+	| "useModule"
+	| "reach"
+	| "talk"
+	| "saveSpell"
+	| "defeatBoss"
+	| "reachLevel"
+	| "floor"
+	| "equip"
+	| "defeat"
+	| "shard"
+	| "trade"
+	| "boss_damage"
 export type AchievementCategory = "tower" | "combat" | "quest" | "trade" | "world_boss" | "collection"
 
 export type ErrorCode =
@@ -363,16 +376,36 @@ export type ElementDef = {
 }
 
 export type QuestObjective = {
+	id: string,
 	kind: ObjectiveKind,
 	targetId: string,
 	count: number,
 }
 
+export type QuestRewardKind = "xp" | "arcana" | "module" | "shards" | "flag"
+
+export type QuestReward = {
+	kind: QuestRewardKind,
+	amount: number?, -- xp, arcana, shards
+	id: string?, -- module id, flag id, element id (shards)
+}
+
+export type QuestRequires = {
+	level: number?,
+	quests: { string }?, -- must be turned in before this quest is offered
+}
+
 export type QuestDef = {
 	name: string,
 	giver: string,
+	turnInTo: string?,
 	kind: QuestKind,
+	requires: QuestRequires?,
 	objectives: { QuestObjective },
+	sequential: boolean?,
+	rewards: { QuestReward }?,
+	abandonable: boolean?, -- only for kind "trial"; main never, side always
+	repeatable: string?, -- reserved for later (daily / weekly); not accepted yet
 }
 
 export type AchievementDef = {
