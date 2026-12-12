@@ -1825,4 +1825,16 @@ do
 	check("sanctum_hall_cast_blocked_safe_zone", (not hallCast.ok) and hallCast.error == "safe_zone")
 end
 
+-- V2-4c. Explosion reaches the caster
+do
+	local AreaSelfHit = require(ReplicatedStorage.Shared.AreaSelfHit)
+	local me = Vector3.new(0, 0, 0)
+	check("area_self_inside", AreaSelfHit.Reaches(me, { Vector3.new(3, 0, 0) }, 6) == true)
+	check("area_self_boundary", AreaSelfHit.Reaches(me, { Vector3.new(6, 0, 0) }, 6) == true)
+	check("area_self_outside", AreaSelfHit.Reaches(me, { Vector3.new(20, 0, 0) }, 6) == false)
+	check("area_self_no_epicenters", AreaSelfHit.Reaches(me, {}, 6) == false)
+	check("area_self_zero_radius", AreaSelfHit.Reaches(me, { Vector3.new(0, 0, 0) }, 0) == false)
+	check("area_self_any_epicenter", AreaSelfHit.Reaches(me, { Vector3.new(30, 0, 0), Vector3.new(2, 0, 0) }, 6) == true)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

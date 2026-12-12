@@ -16,6 +16,7 @@ local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
+local AreaSelfHit = require(ReplicatedStorage.Shared.AreaSelfHit)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
@@ -1961,8 +1962,12 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			local kills = 0
 			local chainHits = 0
 			local directHits: { { target: CombatTarget, pos: Vector3 } } = {}
+			local areaEpicenters: { Vector3 } = {}
 			for _, hitEntry in hitTargets do
 				local hitPos = getTargetPosition(hitEntry.target)
+				if hitEntry.isDirect or hitEntry.isChainHop then
+					table.insert(areaEpicenters, hitPos)
+				end
 				if hitEntry.isDirect then
 					table.insert(directHits, { target = hitEntry.target, pos = hitPos })
 				end
@@ -1992,6 +1997,15 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 						isCrit = isCrit,
 					})
 				end
+			end
+
+			-- Explosion also reaches the caster if they stand inside the area (V2-4c).
+			if
+				compiled.aoeRadius > 0
+				and not state.dead
+				and AreaSelfHit.Reaches(rootPart.Position, areaEpicenters, compiled.aoeRadius)
+			then
+				CombatService:DamagePlayer(player, compiled.damage, "self_spell")
 			end
 
 			if totalDamage > 0 or hitCount > 0 then
