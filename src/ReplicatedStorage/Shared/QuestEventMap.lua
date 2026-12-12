@@ -92,6 +92,12 @@ function QuestEventMap.UseModule(recipe: any): { Event }
 	return eventsForRecipe("useModule", recipe)
 end
 
+-- CombatService.SpellCast(player, slot, recipe, hitDummy) with hitDummy == true: the cast hit a training dummy.
+-- One event per module in the spell, so an objective can require a given module to be used on a dummy.
+function QuestEventMap.HitDummy(recipe: any): { Event }
+	return eventsForRecipe("hitDummy", recipe)
+end
+
 -- What the player already has right now, as events for the kinds that describe a state
 -- (saveSpell: modules in saved spells; equip: modules in the loadout). Each module counts once even if it
 -- sits in several slots. Applied only to a quest that was just accepted, so it cannot be stuck waiting for

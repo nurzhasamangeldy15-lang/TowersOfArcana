@@ -138,7 +138,8 @@ local CombatService = {
 	Name = "CombatService",
 	DamageDealt = Signal.new(),
 	EnemyDefeated = Signal.new(),
-	-- Fired after a recipe spell cast fully succeeded (zone, cooldown and Focus checks passed): (player, spellSlot, recipe).
+	-- Fired after a recipe spell cast fully succeeded (zone, cooldown and Focus checks passed):
+	-- (player, spellSlot, recipe, hitTrainingDummy). hitTrainingDummy is true when the cast damaged a training dummy.
 	SpellCast = Signal.new(),
 	BossUpdated = Signal.new(),
 	PlayerDamaged = Signal.new(),
@@ -1947,6 +1948,7 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 		state.cooldowns[spellSlot] = now + castCooldown
 
 		local hitFeedback: { SpellVfxHit } = {}
+		local hitTrainingDummy = false
 		if compiled.targeting == "self" and not compiled.bare then
 			if compiled.shield and compiled.shield > 0 then
 				applyShieldValues(
@@ -1978,6 +1980,9 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 				local applied, isCrit =
 					applyDamageToTarget(player, hitEntry.target, hitEntry.damage, compiled.element, compiled.staggerDuration)
 				if applied > 0 then
+					if hitEntry.target.kind == "dummy" then
+						hitTrainingDummy = true
+					end
 					if hitEntry.target.countsForProgress then
 						hitCount += 1
 						totalDamage += applied
@@ -2072,7 +2077,7 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 			end
 			emitSpellVfx(vfxPayload)
 		end
-		CombatService.SpellCast:Fire(player, spellSlot, resolveRecipeForSlot(profile, spellSlot))
+		CombatService.SpellCast:Fire(player, spellSlot, resolveRecipeForSlot(profile, spellSlot), hitTrainingDummy)
 		return { ok = true }
 	end
 

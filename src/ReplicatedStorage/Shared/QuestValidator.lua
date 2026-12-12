@@ -15,6 +15,7 @@ local QuestValidator = {}
 QuestValidator.ObjectiveKinds = {
 	kill = true,
 	useModule = true,
+	hitDummy = true,
 	reach = true,
 	talk = true,
 	saveSpell = true,

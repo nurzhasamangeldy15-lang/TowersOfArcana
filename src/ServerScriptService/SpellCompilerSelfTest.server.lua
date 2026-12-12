@@ -2202,6 +2202,8 @@ do
 	check("quest_map_save_spell_one_event_per_module", #saved == 2 and saved[1].kind == "saveSpell" and saved[2].targetId == "mod_split")
 	local used = QuestEventMap.UseModule({ sequence = { "mod_projectile" } })
 	check("quest_map_use_module", #used == 1 and used[1].kind == "useModule" and used[1].targetId == "mod_projectile")
+	local dummyHit = QuestEventMap.HitDummy({ sequence = { "mod_projectile" } })
+	check("quest_map_hit_dummy", #dummyHit == 1 and dummyHit[1].kind == "hitDummy" and dummyHit[1].targetId == "mod_projectile")
 	check("quest_map_cleared_slot_gives_no_events", #QuestEventMap.SaveSpell(nil) == 0)
 
 	-- current state (applied once right after accepting)
@@ -2225,7 +2227,7 @@ do
 			local known = true
 			if objective.kind == "floor" then
 				known = floorIds[objective.targetId] == true
-			elseif objective.kind == "equip" or objective.kind == "saveSpell" or objective.kind == "useModule" then
+			elseif objective.kind == "equip" or objective.kind == "saveSpell" or objective.kind == "useModule" or objective.kind == "hitDummy" then
 				known = Modules[objective.targetId] ~= nil
 			elseif objective.kind == "kill" then
 				known = objective.targetId == "*" or Enemies[objective.targetId] ~= nil
@@ -2277,25 +2279,29 @@ do
 	for _ = 1, 3 do
 		feed(fullFlow, QuestEventMap.UseModule(projectileSpell))
 	end
-	check("quest_first_spark_completes_after_save_and_three_casts", fullFlow.quests.first_spark.state == "completed")
+	check("quest_first_spark_casts_away_from_dummy_do_not_count", fullFlow.quests.first_spark.state == "active" and fullFlow.quests.first_spark.objectives.hit_dummy == 0)
+	for _ = 1, 3 do
+		feed(fullFlow, QuestEventMap.HitDummy(projectileSpell))
+	end
+	check("quest_first_spark_completes_after_save_and_three_dummy_hits", fullFlow.quests.first_spark.state == "completed")
 
 	local twoCasts = startFirstSpark()
 	feed(twoCasts, QuestEventMap.SaveSpell(projectileSpell))
-	feed(twoCasts, QuestEventMap.UseModule(projectileSpell))
-	feed(twoCasts, QuestEventMap.UseModule(projectileSpell))
-	check("quest_first_spark_two_casts_not_enough", twoCasts.quests.first_spark.state == "active" and twoCasts.quests.first_spark.objectives.cast_spell == 2)
+	feed(twoCasts, QuestEventMap.HitDummy(projectileSpell))
+	feed(twoCasts, QuestEventMap.HitDummy(projectileSpell))
+	check("quest_first_spark_two_dummy_hits_not_enough", twoCasts.quests.first_spark.state == "active" and twoCasts.quests.first_spark.objectives.hit_dummy == 2)
 
 	local withExtra = startFirstSpark()
 	feed(withExtra, QuestEventMap.SaveSpell({ sequence = { "mod_projectile", "mod_explosion" } }))
 	for _ = 1, 3 do
-		feed(withExtra, QuestEventMap.UseModule({ sequence = { "mod_projectile", "mod_explosion" } }))
+		feed(withExtra, QuestEventMap.HitDummy({ sequence = { "mod_projectile", "mod_explosion" } }))
 	end
 	check("quest_first_spark_counts_per_cast_with_extra_modules", withExtra.quests.first_spark.state == "completed")
 
 	local wrongModule = startFirstSpark()
 	feed(wrongModule, QuestEventMap.SaveSpell({ sequence = { "mod_beam" } }))
-	feed(wrongModule, QuestEventMap.UseModule({ sequence = { "mod_beam" } }))
-	check("quest_first_spark_other_module_does_not_count", wrongModule.quests.first_spark.objectives.build_spell == 0 and wrongModule.quests.first_spark.objectives.cast_spell == 0)
+	feed(wrongModule, QuestEventMap.HitDummy({ sequence = { "mod_beam" } }))
+	check("quest_first_spark_other_module_does_not_count", wrongModule.quests.first_spark.objectives.build_spell == 0 and wrongModule.quests.first_spark.objectives.hit_dummy == 0)
 
 	local turned = fullFlow
 	local turnIn = QuestEngine.TurnIn(turned, "first_spark", Quests.first_spark, 30)
@@ -2331,7 +2337,7 @@ do
 
 	-- Events for a quest that was never accepted change nothing.
 	local idle = PlayerDataService.CreateDefaultProfile()
-	feed(idle, QuestEventMap.UseModule(projectileSpell))
+	feed(idle, QuestEventMap.HitDummy(projectileSpell))
 	check("quest_event_without_accepted_quest_ignored", next(idle.quests) == nil)
 end
 

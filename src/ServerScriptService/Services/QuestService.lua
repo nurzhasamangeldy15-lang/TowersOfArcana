@@ -7,7 +7,8 @@
 
 	Event sources connected (stage 4): kill (CombatService.EnemyDefeated), floor
 	(TowerService.FloorCleared), equip (ModuleService.ModuleEquipped), saveSpell
-	(ModuleService.RecipeUpdated), useModule (CombatService.SpellCast, only after a successful cast).
+	(ModuleService.RecipeUpdated), useModule (CombatService.SpellCast, only after a successful cast),
+	hitDummy (the same signal, only when the cast damaged a training dummy).
 	The mapping from a service event to a quest event lives in Shared/QuestEventMap.lua. Other services can still report
 	events through QuestService:ReportEvent().
 
@@ -222,8 +223,14 @@ local function connectEventSources()
 	ModuleService.RecipeUpdated:Connect(function(player: any, _slot: any, recipe: any)
 		reportMapped(player, QuestEventMap.SaveSpell(recipe))
 	end)
-	CombatService.SpellCast:Connect(function(player: any, _slot: any, recipe: any)
-		reportMapped(player, QuestEventMap.UseModule(recipe))
+	CombatService.SpellCast:Connect(function(player: any, _slot: any, recipe: any, hitDummy: any)
+		local events = QuestEventMap.UseModule(recipe)
+		if hitDummy == true then
+			for _, event in QuestEventMap.HitDummy(recipe) do
+				table.insert(events, event)
+			end
+		end
+		reportMapped(player, events)
 	end)
 end
 

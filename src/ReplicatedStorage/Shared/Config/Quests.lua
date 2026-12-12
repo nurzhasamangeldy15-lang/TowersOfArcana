@@ -19,14 +19,15 @@ type QuestDef = Types.QuestDef
 
 local Quests: { [string]: QuestDef } = {
 	-- CHAPTER1_SCRIPT quest 1. Captain Talia leads the hero to the training yard.
-	-- Teaches the core loop in its smallest form: put a module in the staff, cast it.
+	-- Teaches the core loop in its smallest form: put a module in the staff, hit a training dummy with it.
 	first_spark = {
 		name = "First Spark",
 		giver = "talia",
 		kind = "main",
 		objectives = {
 			{ id = "build_spell", kind = "saveSpell", targetId = "mod_projectile", count = 1 },
-			{ id = "cast_spell", kind = "useModule", targetId = "mod_projectile", count = 3 },
+			-- A cast counts only if it hits a training dummy in the yard (the quest is about the yard).
+			{ id = "hit_dummy", kind = "hitDummy", targetId = "mod_projectile", count = 3 },
 		},
 		rewards = {
 			{ kind = "xp", amount = 50 },

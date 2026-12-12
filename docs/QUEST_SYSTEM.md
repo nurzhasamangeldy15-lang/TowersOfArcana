@@ -38,6 +38,7 @@ quest_id = {
 |---|---|---|
 | `kill` | победить N врагов `target` (defId; `*` любой; можно ограничить `zone`) | `CombatService.EnemyDefeated` (убийца и враг известны серверу; манекены не считаются: `countsForProgress`) |
 | `useModule` | применить заклинание, содержащее модуль `target`, N раз | успешный каст в `CombatService` (после проверок, не за неудачный каст) |
+| `hitDummy` | попасть по тренировочному манекену заклинанием с модулем `target`, N раз (каст, задевший несколько манекенов, считается один раз) | тот же сигнал `SpellCast` с признаком попадания по манекену |
 | `reach` | побывать в области `target` | проверка позиции игрока на сервере раз в 0.5 с, только пока цель активна; области в `Config/Areas.lua` (боксы/радиусы) |
 | `talk` | поговорить с NPC `target` | ProximityPrompt на сервере + проверка дистанции и допуска |
 
@@ -134,7 +135,7 @@ QuestRecord = {
 1. Данные: `Types` (расширение), `Config/Quests.lua` (формат), `Config/Areas.lua`. Чистый валидатор данных квестов (`QuestValidator`) + тесты формата.
 2. Профиль v7: `SCHEMA_VERSION = 7`, миграция, `questLedger`, `flags`. Тесты миграции (раздел 4).
 3. `QuestService`: Accept, TurnIn, прогресс, выдача наград (раздел 5), снимок для клиента. Тесты наград: двойная сдача, награда-модуль, повтор. **Сделано в ветке `feat/quest-service`** (чистая логика `Shared/QuestEngine.lua`, метод `PlayerDataService:Transact`, 30 проверок). Не входит: источники событий (этап 4), проверка дистанции до NPC (NPC ещё нет), отказ от квеста.
-4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), `saveSpell` (`ModuleService.RecipeUpdated`), `useModule` (`CombatService.SpellCast`, только после успешного каста). Сопоставление в `Shared/QuestEventMap.lua`. Осталось: `reach`, `talk`.
+4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), `saveSpell` (`ModuleService.RecipeUpdated`), `useModule` и `hitDummy` (`CombatService.SpellCast`, только после успешного каста; `hitDummy` ещё и только если каст задел тренировочный манекен). Сопоставление в `Shared/QuestEventMap.lua`. Осталось: `reach`, `talk`.
 5. Типы от себя: `saveSpell`, `defeatBoss`, `reachLevel`.
 6. Временные модули и пробный слот (раздел 7). Тесты: не попадает в профиль, снимается, лимиты те же.
 7. Подключение первого квеста: «Очнувшийся» и «Первая искра» (CHAPTER1_SCRIPT 0-1), диалоги минимально.
