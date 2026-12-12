@@ -20,6 +20,9 @@ local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
+local Quests = require(ReplicatedStorage.Shared.Config.Quests)
+local Towers = require(ReplicatedStorage.Shared.Config.Towers)
 local Types = require(ReplicatedStorage.Shared.Types)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local Interactions = require(ReplicatedStorage.Shared.Config.Interactions)
@@ -2169,6 +2172,94 @@ do
 	QuestEngine.RecordEvent(seq, defs, "talk", "npc1", 1, 6)
 	QuestEngine.RecordEvent(seq, defs, "kill", "shadow", 2, 7)
 	check("quest_sequential_completes_in_order", seq.quests.q_seq.state == "completed")
+end
+
+-- Quests stage 4: event mapping and compatibility of the real quest data with the event sources
+do
+	local kill = QuestEventMap.Kill("ember_wisp")
+	check("quest_map_kill", kill ~= nil and kill.kind == "kill" and kill.targetId == "ember_wisp")
+	local killNoDef = QuestEventMap.Kill(nil)
+	check(
+		"quest_map_kill_without_def_uses_fallback",
+		killNoDef ~= nil and killNoDef.targetId == QuestEventMap.UnknownTarget
+	)
+	local killEmpty = QuestEventMap.Kill("")
+	check("quest_map_kill_empty_def_uses_fallback", killEmpty ~= nil and killEmpty.targetId == QuestEventMap.UnknownTarget)
+	local floor = QuestEventMap.Floor("cinder_1")
+	check("quest_map_floor", floor ~= nil and floor.kind == "floor" and floor.targetId == "cinder_1")
+	check("quest_map_floor_nil_ignored", QuestEventMap.Floor(nil) == nil)
+	check("quest_map_floor_non_string_ignored", QuestEventMap.Floor(5) == nil)
+	local equip = QuestEventMap.Equip("cinder_spark")
+	check("quest_map_equip", equip ~= nil and equip.kind == "equip" and equip.targetId == "cinder_spark")
+	check("quest_map_unequip_ignored", QuestEventMap.Equip(nil) == nil)
+
+	-- Every floor / equip / kill target in the real quest data must be something the sources can report.
+	local floorIds: { [string]: boolean } = {}
+	for _, tower in Towers do
+		for _, floorDef in tower.floors do
+			floorIds[floorDef.id] = true
+		end
+	end
+	local badTargets: { string } = {}
+	for questId, def in Quests do
+		for _, objective in def.objectives do
+			local known = true
+			if objective.kind == "floor" then
+				known = floorIds[objective.targetId] == true
+			elseif objective.kind == "equip" then
+				known = Modules[objective.targetId] ~= nil
+			elseif objective.kind == "kill" then
+				known = objective.targetId == "*" or Enemies[objective.targetId] ~= nil
+			end
+			if not known then
+				table.insert(badTargets, questId .. "." .. objective.id)
+			end
+		end
+	end
+	check("quest_data_targets_exist", #badTargets == 0, table.concat(badTargets, ", "))
+
+	-- The shipped quest completes from mapped events, in any order (it is not sequential).
+	local function playThrough(first: "equip" | "floor"): Types.Profile
+		local profile = PlayerDataService.CreateDefaultProfile()
+		local def = Quests.the_gate_is_open
+		QuestEngine.Accept(profile, "the_gate_is_open", def, Quests, 10)
+		local events = {
+			QuestEventMap.Equip("cinder_spark"),
+			QuestEventMap.Floor("cinder_1"),
+		}
+		if first == "floor" then
+			events = { events[2], events[1] }
+		end
+		for index, event in events do
+			if event ~= nil then
+				QuestEngine.RecordEvent(profile, Quests, event.kind, event.targetId, 1, 20 + index)
+			end
+		end
+		return profile
+	end
+	check("quest_gate_completes_equip_then_floor", playThrough("equip").quests.the_gate_is_open.state == "completed")
+	check("quest_gate_completes_floor_then_equip", playThrough("floor").quests.the_gate_is_open.state == "completed")
+
+	local partial = PlayerDataService.CreateDefaultProfile()
+	QuestEngine.Accept(partial, "the_gate_is_open", Quests.the_gate_is_open, Quests, 10)
+	local floorOnly = QuestEventMap.Floor("cinder_1")
+	if floorOnly ~= nil then
+		QuestEngine.RecordEvent(partial, Quests, floorOnly.kind, floorOnly.targetId, 1, 11)
+	end
+	check(
+		"quest_gate_not_complete_with_one_objective",
+		partial.quests.the_gate_is_open.state == "active"
+			and partial.quests.the_gate_is_open.objectives.clear_floor_1 == 1
+			and partial.quests.the_gate_is_open.objectives.equip_spark == 0
+	)
+
+	-- Events for a quest that was never accepted change nothing.
+	local idle = PlayerDataService.CreateDefaultProfile()
+	local idleEvent = QuestEventMap.Floor("cinder_1")
+	local idleChanged = if idleEvent ~= nil
+		then QuestEngine.RecordEvent(idle, Quests, idleEvent.kind, idleEvent.targetId, 1, 5)
+		else { "x" }
+	check("quest_event_without_accepted_quest_ignored", #idleChanged == 0 and next(idle.quests) == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

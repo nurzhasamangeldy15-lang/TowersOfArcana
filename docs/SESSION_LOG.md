@@ -118,3 +118,12 @@ Spellbook показывает три состояния (usable, owned but pend
 - `QuestService`: `Accept`, `TurnIn`, `ReportEvent`, снимок `QuestState` при входе и после изменений, remote'ы `RequestQuestAccept` и `RequestQuestTurnIn` с лимитом частоты 0.5 с. Награды: xp, arcana, shards через существующие методы, module через `ModuleService:Unlock` (`already_unlocked` не ошибка), flag пишется в профиль внутри сдачи.
 - 30 проверок в самотесте. Ожидаемо Passed = прежнее число + 30.
 **Не сделано (следующие этапы):** источники событий (`kill`, `useModule`, `reach`, `talk`, а также подключение уже существующих `floor` и `equip` для квеста `the_gate_is_open`), проверка дистанции до NPC, отказ от квеста, временные модули, интерфейс квестов.
+
+## 2026-12-13 (квесты, этап 4a: источники событий)
+**Подготовлено, не проверено (ветка `feat/quest-events`):**
+- `Shared/QuestEventMap.lua`: чистое сопоставление событий сервисов в пару (kind, targetId). Убийство без defId получает `unknown`, чтобы цели `*` считались.
+- `QuestService` подписан на `CombatService.EnemyDefeated` (`kill`), `TowerService.FloorCleared` (`floor`), `ModuleService.ModuleEquipped` (`equip`). Каждый слушатель обёрнут в `pcall`, так как `Signal:Fire` вызывает слушателей без защиты, а ошибка квеста не должна ломать бой или башню.
+- 13 проверок в самотесте, в том числе: цели `floor`, `equip`, `kill` в реальных данных квестов существуют в `Towers`, `Modules`, `Enemies`; квест `the_gate_is_open` завершается из событий в любом порядке. Ожидаемо Passed = прежнее число + 13.
+**Известное ограничение:** `equip` засчитывается только при смене модуля в слоте. Если игрок уже носил `cinder_spark` до принятия квеста, цель не засчитается, пока он не переставит модуль. Решить при подключении NPC и интерфейса квестов (проверка текущего состояния при принятии).
+**Дальше:** `useModule` и `reach`, затем `saveSpell`, `defeatBoss`, `reachLevel`.
+

@@ -5,9 +5,13 @@
 	Rules live in Shared/QuestEngine.lua (pure, unit tested). This file only connects them to the
 	profile, the reward services and the client.
 
-	Not here yet (later stages): event sources (kill, useModule, reach, talk, ...), NPC distance
-	checks (there are no NPC objects yet), abandon, temporary modules. Other services report events
-	through QuestService:ReportEvent().
+	Event sources connected (stage 4): kill (CombatService.EnemyDefeated), floor
+	(TowerService.FloorCleared), equip (ModuleService.ModuleEquipped). The mapping from a service
+	event to a quest event lives in Shared/QuestEventMap.lua. Other services can still report
+	events through QuestService:ReportEvent().
+
+	Not here yet (later stages): useModule, reach, talk and the other kinds, NPC distance checks
+	(there are no NPC objects yet), abandon, temporary modules.
 ]]
 
 local Players = game:GetService("Players")
@@ -17,9 +21,12 @@ local Signal = require(script.Parent.Parent.Internal.Signal)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Quests = require(ReplicatedStorage.Shared.Config.Quests)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
 local Types = require(ReplicatedStorage.Shared.Types)
+local CombatService = require(script.Parent.CombatService)
 local ModuleService = require(script.Parent.ModuleService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local TowerService = require(script.Parent.TowerService)
 
 type ActionResult = Types.ActionResult
 type QuestReward = Types.QuestReward
@@ -138,7 +145,7 @@ function QuestService:TurnIn(player: Player, questId: string): ActionResult
 	return { ok = true }
 end
 
--- Other services report server-side events here (docs section 3). Stage 4 connects the sources.
+-- Server-side events arrive here (docs section 3). Sources are connected in connectEventSources().
 function QuestService:ReportEvent(player: Player, kind: string, targetId: string, amount: number?)
 	local ok, changed = PlayerDataService:Transact(player, function(profile)
 		return QuestEngine.RecordEvent(profile, Quests, kind, targetId, amount or 1, os.time())
@@ -148,6 +155,32 @@ function QuestService:ReportEvent(player: Player, kind: string, targetId: string
 	end
 end
 
+-- Source signals call listeners synchronously and without pcall. A quest bug must never break
+-- combat or tower flow, so every listener is wrapped and failures only log a warning.
+local function reportMapped(player: any, event: QuestEventMap.Event?)
+	if event == nil or typeof(player) ~= "Instance" or not player:IsA("Player") then
+		return
+	end
+	local ok, err = pcall(function()
+		QuestService:ReportEvent(player, event.kind, event.targetId, 1)
+	end)
+	if not ok then
+		warn(string.format("[QuestService] event %s failed for %s: %s", event.kind, player.Name, tostring(err)))
+	end
+end
+
+local function connectEventSources()
+	CombatService.EnemyDefeated:Connect(function(killer: any, _targetId: any, defId: any)
+		reportMapped(killer, QuestEventMap.Kill(defId))
+	end)
+	TowerService.FloorCleared:Connect(function(player: any, _towerId: any, floorId: any, _floorIndex: any)
+		reportMapped(player, QuestEventMap.Floor(floorId))
+	end)
+	ModuleService.ModuleEquipped:Connect(function(player: any, moduleId: any, _slot: any)
+		reportMapped(player, QuestEventMap.Equip(moduleId))
+	end)
+end
+
 function QuestService:Init() end
 
 function QuestService:Start()
@@ -155,6 +188,7 @@ function QuestService:Start()
 		return
 	end
 	started = true
+	connectEventSources()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastRequestAt[player] = nil
 	end)

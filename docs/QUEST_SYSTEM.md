@@ -128,7 +128,7 @@ QuestRecord = {
 1. Данные: `Types` (расширение), `Config/Quests.lua` (формат), `Config/Areas.lua`. Чистый валидатор данных квестов (`QuestValidator`) + тесты формата.
 2. Профиль v7: `SCHEMA_VERSION = 7`, миграция, `questLedger`, `flags`. Тесты миграции (раздел 4).
 3. `QuestService`: Accept, TurnIn, прогресс, выдача наград (раздел 5), снимок для клиента. Тесты наград: двойная сдача, награда-модуль, повтор. **Сделано в ветке `feat/quest-service`** (чистая логика `Shared/QuestEngine.lua`, метод `PlayerDataService:Transact`, 30 проверок). Не входит: источники событий (этап 4), проверка дистанции до NPC (NPC ещё нет), отказ от квеста.
-4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции).
+4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), сопоставление в `Shared/QuestEventMap.lua`. Осталось: `useModule`, `reach`, `talk`.
 5. Типы от себя: `saveSpell`, `defeatBoss`, `reachLevel`.
 6. Временные модули и пробный слот (раздел 7). Тесты: не попадает в профиль, снимается, лимиты те же.
 7. Подключение первого квеста: «Очнувшийся» и «Первая искра» (CHAPTER1_SCRIPT 0-1), диалоги минимально.
