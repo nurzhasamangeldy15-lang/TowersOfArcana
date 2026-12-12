@@ -19,6 +19,8 @@ local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
+local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
+local Interactions = require(ReplicatedStorage.Shared.Config.Interactions)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 local ModuleService = require(script.Parent.Services.ModuleService)
@@ -1735,6 +1737,60 @@ do
 	check("features_projectile_enabled", Features.PayloadExecutes("mod_projectile"))
 	check("features_beam_enabled", Features.PayloadExecutes("mod_beam"))
 	check("features_bare_always_executes", Features.PayloadExecutes(nil))
+end
+
+-- V2-5. Interaction rules (pure lookup; combat effects are checked manually in Studio)
+do
+	local function ids(found: { InteractionRules.Rule }): string
+		local out: { string } = {}
+		for _, rule in found do
+			table.insert(out, rule.id)
+		end
+		return table.concat(out, ",")
+	end
+
+	local galeOnBurning = InteractionRules.Find("gale", { burning = true, staggered = false })
+	check("interaction_gale_on_burning", ids(galeOnBurning) == "gale_fans_fire", ids(galeOnBurning))
+	check("interaction_gale_on_cold_none", #InteractionRules.Find("gale", { burning = false, staggered = false }) == 0)
+	check("interaction_stone_on_burning_none", #InteractionRules.Find("stone", { burning = true, staggered = false }) == 0)
+	check("interaction_nil_element_none", #InteractionRules.Find(nil, { burning = true, staggered = true }) == 0)
+
+	local emberOnStaggered = InteractionRules.Find("ember", { burning = false, staggered = true })
+	check("interaction_ember_on_staggered", ids(emberOnStaggered) == "ember_on_staggered", ids(emberOnStaggered))
+	check(
+		"interaction_ember_multiplier_125",
+		math.abs(InteractionRules.DamageMultiplier(emberOnStaggered) - 1.25) < 1e-6
+	)
+	check("interaction_multiplier_default_one", InteractionRules.DamageMultiplier({}) == 1)
+	check(
+		"interaction_spread_has_no_multiplier",
+		InteractionRules.DamageMultiplier(galeOnBurning) == 1
+	)
+
+	-- Data-driven: a custom rule list works without any code change
+	local custom: { InteractionRules.Rule } = {
+		{ id = "t_double", name = "Test", element = "stone", targetHas = "burning", kind = "damageMultiplier", value = 2 },
+	}
+	local customFound = InteractionRules.Find("stone", { burning = true }, custom)
+	check("interaction_custom_rule_found", #customFound == 1)
+	check("interaction_custom_multiplier", InteractionRules.DamageMultiplier(customFound) == 2)
+
+	-- Sanity of the shipped rule table
+	local seen: { [string]: boolean } = {}
+	local allValid = true
+	for _, rule in Interactions do
+		if seen[rule.id] or not InteractionRules.KNOWN_KINDS[rule.kind] then
+			allValid = false
+		end
+		seen[rule.id] = true
+		if rule.kind == "damageMultiplier" and (rule.value == nil or rule.value <= 0) then
+			allValid = false
+		end
+		if rule.kind == "spreadBurn" and (rule.radius == nil or rule.radius <= 0 or rule.maxTargets == nil) then
+			allValid = false
+		end
+	end
+	check("interaction_rules_table_valid", allValid)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
