@@ -20,6 +20,7 @@ local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
+local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
 
 type ActionResult = Types.ActionResult
 type BossSnapshot = Types.BossSnapshot
@@ -72,6 +73,7 @@ type CombatTarget = {
 	xpReward: number,
 	alive: boolean,
 	noRespawn: boolean,
+	countsForProgress: boolean,
 	lastAttackAt: number,
 	staggeredUntil: number?,
 	burnUntil: number?,
@@ -102,6 +104,7 @@ local ENEMY_APPEARANCES: { [string]: { size: Vector3, color: Color3 } } = {
 	ash_crawler = { size = Vector3.new(4.2, 2.4, 4.2), color = Color3.fromRGB(92, 86, 98) },
 	fire_imp = { size = Vector3.new(3.5, 5, 3.5), color = Color3.fromRGB(196, 48, 36) },
 	cindermote = { size = Vector3.new(5.5, 6.5, 5.5), color = Color3.fromRGB(235, 52, 24) },
+	training_dummy = { size = Vector3.new(3, 4.5, 3), color = Color3.fromRGB(168, 132, 92) },
 }
 
 local DEFAULT_ENEMY_POSITION = Vector3.new(0, 2.8, -18)
@@ -125,6 +128,7 @@ local DEFAULT_SHIELD_DURATION = 6
 local playerStates: { [Player]: PlayerCombatState } = {}
 local targets: { [string]: CombatTarget } = {}
 local nextEnemyIndex = 0
+local lastDamageSeq = 0
 local started = false
 
 local CombatService = {
@@ -289,6 +293,7 @@ local function setBurnFx(model: Model?, active: boolean)
 	if not model or not model.Parent then
 		return
 	end
+	model:SetAttribute("Burning", active)
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Body")
 	if active then
 		if root and root:IsA("BasePart") and not root:FindFirstChild("BurnFx") then
@@ -999,11 +1004,17 @@ local function resolveTargetsForCompiledSpell(
 end
 
 local function handleTargetDeath(player: Player, target: CombatTarget)
-	CombatService.EnemyDefeated:Fire(player, target.id, target.defId)
+	if target.countsForProgress then
+		CombatService.EnemyDefeated:Fire(player, target.id, target.defId)
+	end
 	target.burnUntil = nil
 	target.nextBurnTickAt = nil
 	target.burnOwner = nil
+	target.staggeredUntil = nil
 	setBurnFx(target.model, false)
+	if target.model and target.model.Parent then
+		target.model:SetAttribute("Staggered", false)
+	end
 
 	if target.kind == "dummy" then
 		target.health = target.maxHealth
@@ -1017,7 +1028,7 @@ local function handleTargetDeath(player: Player, target: CombatTarget)
 		target.model:Destroy()
 		target.model = nil
 	end
-	if target.xpReward > 0 then
+	if target.countsForProgress and target.xpReward > 0 then
 		PlayerDataService:AddXP(player, target.xpReward, "enemy_defeat")
 	end
 	if not target.noRespawn and target.defId then
@@ -1048,7 +1059,16 @@ local function applyDamageToTarget(
 		local effectiveStagger = staggerSeconds or (if element == "stone" then 0.85 else nil)
 		if effectiveStagger and effectiveStagger > 0 then
 			target.staggeredUntil = math.max(target.staggeredUntil or 0, os.clock() + effectiveStagger)
+			if target.model and target.model.Parent then
+				target.model:SetAttribute("Staggered", true)
+			end
 		end
+	end
+
+	if applied > 0 and target.model and target.model.Parent then
+		lastDamageSeq += 1
+		target.model:SetAttribute("LastDamage", applied)
+		target.model:SetAttribute("LastDamageSeq", lastDamageSeq)
 	end
 
 	if target.isBoss and target.health > 0 and target.phase == 1 then
@@ -1393,12 +1413,22 @@ end
 function CombatService:Init() end
 
 function CombatService:IsInSafeZone(position: Vector3): boolean
+	if TrainingYard.IsInBounds(position) then
+		return false
+	end
 	return position.X >= SANCTUM_SAFE_MIN.X
 		and position.X <= SANCTUM_SAFE_MAX.X
 		and position.Y >= SANCTUM_SAFE_MIN.Y
 		and position.Y <= SANCTUM_SAFE_MAX.Y
 		and position.Z >= SANCTUM_SAFE_MIN.Z
 		and position.Z <= SANCTUM_SAFE_MAX.Z
+end
+
+function CombatService:CanCastAt(position: Vector3): ActionResult
+	if CombatService:IsInSafeZone(position) then
+		return { ok = false, error = "safe_zone" }
+	end
+	return { ok = true }
 end
 
 function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn: boolean?): string?
@@ -1417,7 +1447,7 @@ function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn
 
 	local enemy: CombatTarget = {
 		id = targetId,
-		kind = "enemy",
+		kind = def.kind or "enemy",
 		defId = enemyId,
 		name = def.name,
 		isBoss = def.boss,
@@ -1432,6 +1462,7 @@ function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn
 		xpReward = def.xpReward or 0,
 		alive = true,
 		noRespawn = noRespawn == true,
+		countsForProgress = def.countsForProgress ~= false,
 		lastAttackAt = 0,
 		defaultPosition = spawnPosition,
 		model = model,
@@ -1589,6 +1620,12 @@ local function stepEnemyAttacks()
 	local now = os.clock()
 	stepTargetBurns(now)
 	for _, target in targets do
+		if target.staggeredUntil and now >= target.staggeredUntil then
+			target.staggeredUntil = nil
+			if target.model and target.model.Parent then
+				target.model:SetAttribute("Staggered", false)
+			end
+		end
 		if target.kind ~= "enemy" or not target.alive or target.damage <= 0 then
 			continue
 		end
@@ -1684,6 +1721,10 @@ function CombatService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		playerStates[player] = nil
 	end)
+
+	for _, dummyPos in TrainingYard.dummyPositions do
+		CombatService:SpawnEnemy("training_dummy", dummyPos, true)
+	end
 
 	task.spawn(function()
 		while started do
@@ -1801,8 +1842,9 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	if humanoid and humanoid.Health <= 0 then
 		return { ok = false, error = "not_ready" }
 	end
-	if CombatService:IsInSafeZone(rootPart.Position) then
-		return { ok = false, error = "safe_zone" }
+	local zoneCheck = CombatService:CanCastAt(rootPart.Position)
+	if not zoneCheck.ok then
+		return zoneCheck
 	end
 
 	local now = os.clock()
@@ -1891,18 +1933,20 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 				local applied, isCrit =
 					applyDamageToTarget(player, hitEntry.target, hitEntry.damage, compiled.element, compiled.staggerDuration)
 				if applied > 0 then
-					hitCount += 1
-					totalDamage += applied
+					if hitEntry.target.countsForProgress then
+						hitCount += 1
+						totalDamage += applied
+						if hitEntry.isChainHop then
+							chainHits += 1
+						end
+						if wasAlive and not hitEntry.target.alive then
+							kills += 1
+						end
+					end
 					if compiled.igniteChance and compiled.igniteChance > 0 and hitEntry.target.alive then
 						if math.random() < compiled.igniteChance then
 							applyBurnToTarget(player, hitEntry.target, now)
 						end
-					end
-					if hitEntry.isChainHop then
-						chainHits += 1
-					end
-					if wasAlive and not hitEntry.target.alive then
-						kills += 1
 					end
 					table.insert(hitFeedback, {
 						targetId = hitEntry.target.id,
