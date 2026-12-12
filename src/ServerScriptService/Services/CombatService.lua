@@ -17,6 +17,7 @@ local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local AreaSelfHit = require(ReplicatedStorage.Shared.AreaSelfHit)
+local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
@@ -1385,7 +1386,7 @@ local function compileEquippedSpell(
 			playerLevel = profile.level,
 			mastery = CharacterData.GetMasteryBook(profile),
 			ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
-			capacity = math.max(CastLimits.interimCapacity, #recipe.sequence),
+			capacity = StaffData.EffectiveCapacity(spellSlot, #recipe.sequence),
 		})
 		if not v2Res.ok or not v2Res.root then
 			return nil, mapSpellCompileError(v2Res.error)

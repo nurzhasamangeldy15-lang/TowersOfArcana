@@ -1837,4 +1837,32 @@ do
 	check("area_self_any_epicenter", AreaSelfHit.Reaches(me, { Vector3.new(30, 0, 0), Vector3.new(2, 0, 0) }, 6) == true)
 end
 
+-- V2-8 S1. Staff data (capacity lookup)
+do
+	local StaffData = require(ReplicatedStorage.Shared.StaffData)
+	local Staves = require(ReplicatedStorage.Shared.Config.Staves)
+	check("staff_primary_capacity_interim", StaffData.CapacityForSlot("primary") == CastLimits.interimCapacity)
+	check("staff_defense_capacity_interim", StaffData.CapacityForSlot("defense") == CastLimits.interimCapacity)
+	check("staff_unknown_slot_falls_back", StaffData.CapacityForSlot("nope") == StaffData.CapacityForSlot("primary"))
+	check("staff_nil_slot_falls_back", StaffData.GetDefForSlot(nil).id == Staves.fallbackId)
+	check("staff_unknown_def_falls_back", StaffData.GetDef("missing").id == Staves.fallbackId)
+	check("staff_order_capacity_8", StaffData.GetDef("order_staff").capacity == 8)
+	check("staff_effective_keeps_long_sequence", StaffData.EffectiveCapacity("primary", 9) == 9)
+	check("staff_effective_uses_capacity_when_short", StaffData.EffectiveCapacity("primary", 1) == StaffData.CapacityForSlot("primary"))
+	local defsValid = true
+	for _, def in Staves.defs do
+		if def.capacity < 1 or def.cooldownMultiplier <= 0 or def.focusCostMultiplier <= 0 or def.elementBonus <= 0 then
+			defsValid = false
+		end
+	end
+	check("staff_defs_valid", defsValid)
+	local slotsPointToDefs = true
+	for _, defId in Staves.slotDefaults do
+		if Staves.defs[defId] == nil then
+			slotsPointToDefs = false
+		end
+	end
+	check("staff_slot_defaults_exist", slotsPointToDefs)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

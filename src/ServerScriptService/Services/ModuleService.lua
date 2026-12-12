@@ -10,7 +10,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
-local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
+local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
@@ -302,7 +302,7 @@ function ModuleService.ValidateAndBuildSequenceRecipe(
 		playerLevel = profile.level,
 		mastery = CharacterData.GetMasteryBook(profile),
 		ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
-		capacity = CastLimits.interimCapacity,
+		capacity = StaffData.CapacityForSlot(spellSlot),
 	})
 	if not compiledRes.ok or not compiledRes.root then
 		return nil, mapV2CompileError(compiledRes.error)

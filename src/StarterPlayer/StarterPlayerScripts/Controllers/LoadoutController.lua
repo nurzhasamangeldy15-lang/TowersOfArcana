@@ -15,7 +15,7 @@ local SpellCompiler = require(sharedFolder:WaitForChild("SpellCompiler") :: Modu
 local SpellCompilerV2 = require(sharedFolder:WaitForChild("SpellCompilerV2") :: ModuleScript)
 local SpellTreeDescribe = require(sharedFolder:WaitForChild("SpellTreeDescribe") :: ModuleScript)
 local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: ModuleScript)
-local CastLimits = require(configFolder:WaitForChild("CastLimits") :: ModuleScript)
+local StaffData = require(sharedFolder:WaitForChild("StaffData") :: ModuleScript)
 local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
@@ -783,7 +783,7 @@ function LoadoutController.Start(remotes: Folder)
 					playerLevel = if profile then profile.level else 1,
 					mastery = CharacterData.GetMasteryBook(profile),
 					ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
-					capacity = math.max(CastLimits.interimCapacity, #recipe.sequence),
+					capacity = StaffData.EffectiveCapacity(slot, #recipe.sequence),
 				})
 				if v2Res.ok and v2Res.root then
 					label = v2Res.root.stats.displayName
@@ -1091,7 +1091,7 @@ function LoadoutController.Start(remotes: Folder)
 						playerLevel = profile.level,
 						mastery = CharacterData.GetMasteryBook(profile),
 						ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
-						capacity = math.max(CastLimits.interimCapacity, #recipe.sequence),
+						capacity = StaffData.EffectiveCapacity(slot, #recipe.sequence),
 					})
 					if v2Res.ok and v2Res.root then
 						local treeText = SpellTreeDescribe.Describe(v2Res.root)

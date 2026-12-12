@@ -13,6 +13,7 @@ local ModuleRegistry = require(sharedFolder:WaitForChild("ModuleRegistry") :: Mo
 local SpellCompilerV2 = require(sharedFolder:WaitForChild("SpellCompilerV2") :: ModuleScript)
 local SpellTreeDescribe = require(sharedFolder:WaitForChild("SpellTreeDescribe") :: ModuleScript)
 local CastLimits = require(configFolder:WaitForChild("CastLimits") :: ModuleScript)
+local StaffData = require(sharedFolder:WaitForChild("StaffData") :: ModuleScript)
 local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
 
@@ -342,7 +343,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	capacityLabel.TextSize = 13
 	capacityLabel.TextColor3 = COLORS.textSecondary
 	capacityLabel.TextXAlignment = Enum.TextXAlignment.Right
-	capacityLabel.Text = string.format("0 / %d", CastLimits.interimCapacity)
+	capacityLabel.Text = string.format("0 / %d", StaffData.CapacityForSlot("primary"))
 	capacityLabel.Parent = seqHeader
 
 	local seqScroll = Instance.new("ScrollingFrame")
@@ -615,7 +616,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	local function refreshPreview()
 		clearChildrenOfClass(warningsContainer, true)
 
-		local capacity = CastLimits.interimCapacity
+		local capacity = StaffData.CapacityForSlot(selectedSlot)
 		local count = #workingSequence
 		capacityLabel.Text = string.format("%d / %d", count, capacity)
 		capacityLabel.TextColor3 = if count > capacity then COLORS.warnRedText else COLORS.textSecondary
@@ -933,7 +934,7 @@ function StaffBuilderController.Start(remotes: Folder)
 		if result.ok then
 			setStatus("Сохранено!", Color3.fromRGB(134, 234, 160))
 		else
-			setStatus(formatCompilerError(result.error, #workingSequence, CastLimits.interimCapacity), COLORS.warnRedText)
+			setStatus(formatCompilerError(result.error, #workingSequence, StaffData.CapacityForSlot(selectedSlot)), COLORS.warnRedText)
 		end
 	end)
 
