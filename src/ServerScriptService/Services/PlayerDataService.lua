@@ -10,7 +10,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
-local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
+local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
@@ -245,7 +245,7 @@ local function validateAndNormalizeRecipe(
 		local v2Res = SpellCompilerV2.Compile(sequence, {
 			playerLevel = playerLevel,
 			ignoreProgression = bypassProgression,
-			capacity = CastLimits.interimCapacity,
+			capacity = StaffData.CapacityForSlot(spellSlot),
 		})
 		if not v2Res.ok or not v2Res.root then
 			return nil, mapCompileError(v2Res.error)
@@ -349,7 +349,7 @@ local function grandfatherRecipe(
 		local v2Res = SpellCompilerV2.Compile(sequence, {
 			playerLevel = playerLevel,
 			ignoreProgression = true,
-			capacity = math.max(CastLimits.interimCapacity, #sequence),
+			capacity = StaffData.EffectiveCapacity(spellSlot, #sequence),
 		})
 		if v2Res.ok and v2Res.root then
 			local root = v2Res.root
