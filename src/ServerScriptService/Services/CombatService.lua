@@ -15,6 +15,7 @@ local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
+local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
@@ -1031,6 +1032,24 @@ local function handleTargetDeath(player: Player, target: CombatTarget)
 	end
 end
 
+-- Interaction "spreadBurn": ignite up to maxTargets other living enemies near the source.
+local function spreadBurnFrom(owner: Player, source: CombatTarget, radius: number, maxTargets: number, now: number)
+	local origin = getTargetPosition(source)
+	local spread = 0
+	for _, candidate in targets do
+		if spread >= maxTargets then
+			break
+		end
+		if candidate ~= source and candidate.alive then
+			local alreadyBurning = candidate.burnUntil ~= nil and candidate.burnUntil > now
+			if not alreadyBurning and (getTargetPosition(candidate) - origin).Magnitude <= radius then
+				applyBurnToTarget(owner, candidate, now)
+				spread += 1
+			end
+		end
+	end
+end
+
 local function applyDamageToTarget(
 	player: Player,
 	target: CombatTarget,
@@ -1041,6 +1060,16 @@ local function applyDamageToTarget(
 	if not target or not target.alive then
 		return 0, false
 	end
+	-- Interaction rules (V2-5): read the target's statuses at the moment of impact.
+	local interactionNow = os.clock()
+	local foundRules = InteractionRules.Find(element, {
+		burning = target.burnUntil ~= nil and target.burnUntil > interactionNow,
+		staggered = target.staggeredUntil ~= nil and target.staggeredUntil > interactionNow,
+	})
+	if #foundRules > 0 then
+		damage = damage * InteractionRules.DamageMultiplier(foundRules)
+	end
+
 	local applied = math.min(target.health, math.max(0, damage))
 	local isCrit = false
 	target.health -= applied
@@ -1070,6 +1099,14 @@ local function applyDamageToTarget(
 		CombatService.BossUpdated:Fire(target.id, makeBossSnapshot(target))
 	end
 	CombatService.DamageDealt:Fire(player, target.id, applied, element)
+
+	if applied > 0 then
+		for _, rule in foundRules do
+			if rule.kind == "spreadBurn" then
+				spreadBurnFrom(player, target, rule.radius or 12, rule.maxTargets or 3, interactionNow)
+			end
+		end
+	end
 
 	if target.health <= 0 then
 		handleTargetDeath(player, target)
