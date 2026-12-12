@@ -28,6 +28,7 @@ type Item = Types.Item
 type Loadout = Types.Loadout
 type SpellBook = Types.SpellBook
 type SpellRecipe = Types.SpellRecipe
+type QuestRecord = Types.QuestRecord
 
 type Envelope = {
 	schemaVersion: number,
@@ -45,7 +46,7 @@ type Session = {
 
 type LoadOutcome = "ok" | "locked" | "corrupt" | "cancelled"
 
-local SCHEMA_VERSION = 6
+local SCHEMA_VERSION = 7
 local STORE_NAME = "TowersOfArcana_Profile_v1"
 local AUTOSAVE_SECONDS = 60
 local LOCK_TTL_SECONDS = 180
@@ -455,6 +456,8 @@ function PlayerDataService.CreateDefaultProfile(): Profile
 		mastery = Mastery.CreateDefaultBook(),
 		towers = {},
 		quests = {},
+		questLedger = {},
+		flags = {},
 		dailies = {
 			dayKey = "",
 			offered = {},
@@ -524,6 +527,90 @@ local function readStringMap(saved: any): { [string]: boolean }?
 	return map
 end
 
+local QUEST_STATES = { active = true, completed = true, turnedIn = true }
+
+local function readNonNegativeInteger(value: any): number?
+	if typeof(value) == "number" and value == value and value >= 0 and value <= MAX_CURRENCY and math.floor(value) == value then
+		return value
+	end
+	return nil
+end
+
+-- One quest record from a saved profile. Returns nil when the record is unusable (it is dropped, the profile still loads).
+-- Handles the schema v6 shape { state, step, progress } and the v7 shape.
+local function readQuestRecord(raw: any): QuestRecord?
+	if typeof(raw) ~= "table" then
+		return nil
+	end
+	local state = raw.state
+	if typeof(state) ~= "string" or not QUEST_STATES[state] then
+		return nil
+	end
+	local objectives: { [string]: number } = {}
+	if typeof(raw.objectives) == "table" then
+		for objectiveId, counter in raw.objectives do
+			local value = readNonNegativeInteger(counter)
+			if typeof(objectiveId) == "string" and value ~= nil then
+				objectives[objectiveId] = value
+			end
+		end
+	end
+	-- A turned-in quest always counts as rewarded (prevents a second payout after migration or a damaged flag).
+	local rewardClaimed = raw.rewardClaimed == true or state == "turnedIn"
+	local record: QuestRecord = {
+		state = state :: Types.QuestState,
+		objectives = objectives,
+		acceptedAt = readNonNegativeInteger(raw.acceptedAt) or 0,
+		completedAt = readNonNegativeInteger(raw.completedAt),
+		turnedInAt = readNonNegativeInteger(raw.turnedInAt),
+		rewardClaimed = rewardClaimed,
+		dayKey = if typeof(raw.dayKey) == "string" then raw.dayKey else nil,
+		step = readNonNegativeInteger(raw.step),
+		progress = readNonNegativeInteger(raw.progress),
+	}
+	return record
+end
+
+-- Quest records + ledger + flags. Never fails the whole profile: bad entries are dropped with a warning.
+local function readQuestData(saved: any, profile: Profile)
+	local quests: { [string]: QuestRecord } = {}
+	for questId, raw in saved.quests do
+		local record = if typeof(questId) == "string" then readQuestRecord(raw) else nil
+		if record then
+			quests[questId] = record
+		else
+			warn("[PlayerDataService] dropped unreadable quest record", tostring(questId))
+		end
+	end
+	profile.quests = quests
+
+	local ledger: { [string]: number } = {}
+	if typeof(saved.questLedger) == "table" then
+		for questId, count in saved.questLedger do
+			local value = readNonNegativeInteger(count)
+			if typeof(questId) == "string" and value ~= nil and value >= 1 then
+				ledger[questId] = value
+			end
+		end
+	end
+	for questId, record in quests do
+		if record.state == "turnedIn" and (ledger[questId] or 0) < 1 then
+			ledger[questId] = 1
+		end
+	end
+	profile.questLedger = ledger
+
+	local flags: { [string]: boolean } = {}
+	if typeof(saved.flags) == "table" then
+		for flagId, value in saved.flags do
+			if typeof(flagId) == "string" and typeof(value) == "boolean" then
+				flags[flagId] = value
+			end
+		end
+	end
+	profile.flags = flags
+end
+
 local function reconcile(saved: any): Profile?
 	if typeof(saved) ~= "table" then
 		return nil
@@ -536,6 +623,7 @@ local function reconcile(saved: any): Profile?
 		and savedVersion ~= 3
 		and savedVersion ~= 4
 		and savedVersion ~= 5
+		and savedVersion ~= 6
 		and savedVersion ~= SCHEMA_VERSION
 	then
 		return nil
@@ -711,7 +799,7 @@ local function reconcile(saved: any): Profile?
 		return nil
 	end
 	profile.towers = deepCopy(saved.towers)
-	profile.quests = deepCopy(saved.quests)
+	readQuestData(saved, profile)
 	profile.achievements = deepCopy(saved.achievements)
 
 	if typeof(saved.dailies) ~= "table" or typeof(saved.dailies.dayKey) ~= "string" then
