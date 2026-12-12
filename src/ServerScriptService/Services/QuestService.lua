@@ -6,11 +6,12 @@
 	profile, the reward services and the client.
 
 	Event sources connected (stage 4): kill (CombatService.EnemyDefeated), floor
-	(TowerService.FloorCleared), equip (ModuleService.ModuleEquipped). The mapping from a service
-	event to a quest event lives in Shared/QuestEventMap.lua. Other services can still report
+	(TowerService.FloorCleared), equip (ModuleService.ModuleEquipped), saveSpell
+	(ModuleService.RecipeUpdated), useModule (CombatService.SpellCast, only after a successful cast).
+	The mapping from a service event to a quest event lives in Shared/QuestEventMap.lua. Other services can still report
 	events through QuestService:ReportEvent().
 
-	Not here yet (later stages): useModule, reach, talk and the other kinds, NPC distance checks
+	Not here yet (later stages): reach, talk, defeatBoss, reachLevel, NPC distance checks
 	(there are no NPC objects yet), abandon, temporary modules.
 ]]
 
@@ -23,6 +24,7 @@ local Quests = require(ReplicatedStorage.Shared.Config.Quests)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
 local Types = require(ReplicatedStorage.Shared.Types)
+local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local CombatService = require(script.Parent.CombatService)
 local ModuleService = require(script.Parent.ModuleService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -108,7 +110,18 @@ function QuestService:Accept(player: Player, questId: string): ActionResult
 	end
 	-- TODO: check the distance to the giver NPC when NPC objects exist (docs section 8).
 	local ok, result = PlayerDataService:Transact(player, function(profile)
-		return QuestEngine.Accept(profile, questId, def, Quests, os.time())
+		local now = os.time()
+		local accepted = QuestEngine.Accept(profile, questId, def, Quests, now)
+		if accepted.ok then
+			-- Count what the player already has (a saved spell, an equipped module), only for this quest:
+			-- otherwise an objective could wait for an action the player did before accepting.
+			local events =
+				QuestEventMap.StateEvents(CharacterData.GetSpells(profile), CharacterData.GetLoadout(profile))
+			for _, event in events do
+				QuestEngine.RecordEventForQuest(profile, questId, def, event.kind, event.targetId, 1, now)
+			end
+		end
+		return accepted
 	end)
 	if not ok then
 		return { ok = false, error = tostring(result) }
@@ -146,6 +159,25 @@ function QuestService:TurnIn(player: Player, questId: string): ActionResult
 end
 
 -- Server-side events arrive here (docs section 3). Sources are connected in connectEventSources().
+-- Several events from one source (the modules of one spell) go through ONE transaction and ONE snapshot.
+function QuestService:ReportEvents(player: Player, events: { QuestEventMap.Event })
+	if #events == 0 then
+		return
+	end
+	local ok, changed = PlayerDataService:Transact(player, function(profile)
+		local touched: { string } = {}
+		for _, event in events do
+			for _, questId in QuestEngine.RecordEvent(profile, Quests, event.kind, event.targetId, 1, os.time()) do
+				table.insert(touched, questId)
+			end
+		end
+		return touched
+	end)
+	if ok and #(changed :: { string }) > 0 then
+		QuestService:PushSnapshot(player)
+	end
+end
+
 function QuestService:ReportEvent(player: Player, kind: string, targetId: string, amount: number?)
 	local ok, changed = PlayerDataService:Transact(player, function(profile)
 		return QuestEngine.RecordEvent(profile, Quests, kind, targetId, amount or 1, os.time())
@@ -157,27 +189,41 @@ end
 
 -- Source signals call listeners synchronously and without pcall. A quest bug must never break
 -- combat or tower flow, so every listener is wrapped and failures only log a warning.
-local function reportMapped(player: any, event: QuestEventMap.Event?)
-	if event == nil or typeof(player) ~= "Instance" or not player:IsA("Player") then
+local function reportMapped(player: any, events: { QuestEventMap.Event })
+	if typeof(player) ~= "Instance" or not player:IsA("Player") or #events == 0 then
 		return
 	end
 	local ok, err = pcall(function()
-		QuestService:ReportEvent(player, event.kind, event.targetId, 1)
+		QuestService:ReportEvents(player, events)
 	end)
 	if not ok then
-		warn(string.format("[QuestService] event %s failed for %s: %s", event.kind, player.Name, tostring(err)))
+		warn(string.format("[QuestService] events failed for %s: %s", player.Name, tostring(err)))
 	end
+end
+
+local function single(event: QuestEventMap.Event?): { QuestEventMap.Event }
+	if event == nil then
+		return {}
+	end
+	return { event }
 end
 
 local function connectEventSources()
 	CombatService.EnemyDefeated:Connect(function(killer: any, _targetId: any, defId: any)
-		reportMapped(killer, QuestEventMap.Kill(defId))
+		reportMapped(killer, single(QuestEventMap.Kill(defId)))
 	end)
 	TowerService.FloorCleared:Connect(function(player: any, _towerId: any, floorId: any, _floorIndex: any)
-		reportMapped(player, QuestEventMap.Floor(floorId))
+		reportMapped(player, single(QuestEventMap.Floor(floorId)))
 	end)
 	ModuleService.ModuleEquipped:Connect(function(player: any, moduleId: any, _slot: any)
-		reportMapped(player, QuestEventMap.Equip(moduleId))
+		reportMapped(player, single(QuestEventMap.Equip(moduleId)))
+	end)
+	-- A saved spell: recipe is nil when the slot was cleared, which maps to no events.
+	ModuleService.RecipeUpdated:Connect(function(player: any, _slot: any, recipe: any)
+		reportMapped(player, QuestEventMap.SaveSpell(recipe))
+	end)
+	CombatService.SpellCast:Connect(function(player: any, _slot: any, recipe: any)
+		reportMapped(player, QuestEventMap.UseModule(recipe))
 	end)
 end
 

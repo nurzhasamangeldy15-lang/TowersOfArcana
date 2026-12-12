@@ -9,6 +9,12 @@
 - **Награда выдаётся ровно один раз** (раздел 5).
 - **Существующие системы не ломаем:** XP, Arcana, модули, башня, ачивки остаются как есть, квесты только подключаются к ним.
 
+## 1a. Правило туториальных квестов (уровни 1-10)
+Квесты ниже 10 уровня используют только нейтральную магию (PROJECT_CONTEXT 3.1): в целях и наградах нет стихий и Order-модулей (`elem_*`, старые `cinder_spark`, `ash_lance`, `kiln_ward`). Элементы появляются с выбором Ордена на 10 уровне. Правило проверяется самотестом (`quest_tutorial_quests_are_neutral_magic`).
+
+## 1b. Состояние на момент принятия
+Цели `saveSpell` и `equip` описывают состояние. При принятии квеста `QuestService` один раз засчитывает то, что у игрока уже есть (сохранённое заклинание, экипированный модуль), только для принимаемого квеста (`QuestEngine.RecordEventForQuest`). Иначе цель ждала бы действия, сделанного до принятия.
+
 ## 2. Формат данных квеста (`Config/Quests.lua`)
 ```lua
 quest_id = {
@@ -23,7 +29,7 @@ quest_id = {
   onAccept = { grants = { {kind="tempModule", id="mod_ward", scope="trial:cindermote"} } },  -- см. раздел 7
 }
 ```
-Совместимость: поля `giver`, `kind`, `objectives` уже есть в `QuestDef`. Старый квест `the_gate_is_open` с целями `equip` и `floor` остаётся: типы `equip` и `floor` сохраняются как поддерживаемые.
+Совместимость: поля `giver`, `kind`, `objectives` уже есть в `QuestDef`. Старый тестовый квест `the_gate_is_open` (цель: экипировать Ember-модуль) удалён: он противоречил правилу нейтральной магии 1-10 уровней. Типы целей `equip` и `floor` остаются поддерживаемыми для будущих квестов.
 
 ## 3. Типы целей (реестр обработчиков)
 Каждый тип: `validate(def)` для проверки данных, `onEvent(player, event, objective, state) -> прибавка` для подсчёта. События приходят только с сервера.
@@ -128,7 +134,7 @@ QuestRecord = {
 1. Данные: `Types` (расширение), `Config/Quests.lua` (формат), `Config/Areas.lua`. Чистый валидатор данных квестов (`QuestValidator`) + тесты формата.
 2. Профиль v7: `SCHEMA_VERSION = 7`, миграция, `questLedger`, `flags`. Тесты миграции (раздел 4).
 3. `QuestService`: Accept, TurnIn, прогресс, выдача наград (раздел 5), снимок для клиента. Тесты наград: двойная сдача, награда-модуль, повтор. **Сделано в ветке `feat/quest-service`** (чистая логика `Shared/QuestEngine.lua`, метод `PlayerDataService:Transact`, 30 проверок). Не входит: источники событий (этап 4), проверка дистанции до NPC (NPC ещё нет), отказ от квеста.
-4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), сопоставление в `Shared/QuestEventMap.lua`. Осталось: `useModule`, `reach`, `talk`.
+4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), `saveSpell` (`ModuleService.RecipeUpdated`), `useModule` (`CombatService.SpellCast`, только после успешного каста). Сопоставление в `Shared/QuestEventMap.lua`. Осталось: `reach`, `talk`.
 5. Типы от себя: `saveSpell`, `defeatBoss`, `reachLevel`.
 6. Временные модули и пробный слот (раздел 7). Тесты: не попадает в профиль, снимается, лимиты те же.
 7. Подключение первого квеста: «Очнувшийся» и «Первая искра» (CHAPTER1_SCRIPT 0-1), диалоги минимально.

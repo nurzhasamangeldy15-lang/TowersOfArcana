@@ -2174,15 +2174,13 @@ do
 	check("quest_sequential_completes_in_order", seq.quests.q_seq.state == "completed")
 end
 
--- Quests stage 4: event mapping and compatibility of the real quest data with the event sources
+-- Quests stage 4: event mapping, new sources (saveSpell, useModule), chapter 1 data rules
 do
+	-- kill / floor / equip mapping
 	local kill = QuestEventMap.Kill("ember_wisp")
 	check("quest_map_kill", kill ~= nil and kill.kind == "kill" and kill.targetId == "ember_wisp")
 	local killNoDef = QuestEventMap.Kill(nil)
-	check(
-		"quest_map_kill_without_def_uses_fallback",
-		killNoDef ~= nil and killNoDef.targetId == QuestEventMap.UnknownTarget
-	)
+	check("quest_map_kill_without_def_uses_fallback", killNoDef ~= nil and killNoDef.targetId == QuestEventMap.UnknownTarget)
 	local killEmpty = QuestEventMap.Kill("")
 	check("quest_map_kill_empty_def_uses_fallback", killEmpty ~= nil and killEmpty.targetId == QuestEventMap.UnknownTarget)
 	local floor = QuestEventMap.Floor("cinder_1")
@@ -2193,7 +2191,28 @@ do
 	check("quest_map_equip", equip ~= nil and equip.kind == "equip" and equip.targetId == "cinder_spark")
 	check("quest_map_unequip_ignored", QuestEventMap.Equip(nil) == nil)
 
-	-- Every floor / equip / kill target in the real quest data must be something the sources can report.
+	-- recipe modules: sequence (v6) and the legacy shape
+	local seqModules = QuestEventMap.RecipeModules({ sequence = { "mod_projectile", "mod_explosion", "mod_projectile" } })
+	check("quest_map_recipe_sequence_distinct_in_order", #seqModules == 2 and seqModules[1] == "mod_projectile" and seqModules[2] == "mod_explosion")
+	local legacyModules = QuestEventMap.RecipeModules({ delivery = "mod_projectile", element = "elem_ember", augments = { "mod_split" } })
+	check("quest_map_recipe_legacy_shape", #legacyModules == 3 and legacyModules[3] == "mod_split")
+	check("quest_map_recipe_nil_is_empty", #QuestEventMap.RecipeModules(nil) == 0 and #QuestEventMap.RecipeModules(5) == 0)
+	check("quest_map_recipe_skips_malformed", #QuestEventMap.RecipeModules({ sequence = { 5, "", "mod_beam" } }) == 1)
+	local saved = QuestEventMap.SaveSpell({ sequence = { "mod_projectile", "mod_split" } })
+	check("quest_map_save_spell_one_event_per_module", #saved == 2 and saved[1].kind == "saveSpell" and saved[2].targetId == "mod_split")
+	local used = QuestEventMap.UseModule({ sequence = { "mod_projectile" } })
+	check("quest_map_use_module", #used == 1 and used[1].kind == "useModule" and used[1].targetId == "mod_projectile")
+	check("quest_map_cleared_slot_gives_no_events", #QuestEventMap.SaveSpell(nil) == 0)
+
+	-- current state (applied once right after accepting)
+	local stateEvents = QuestEventMap.StateEvents(
+		{ primary = { sequence = { "mod_projectile" } }, defense = { sequence = { "mod_projectile", "mod_split" } } },
+		{ core = "cinder_spark" }
+	)
+	check("quest_map_state_events_dedupe_modules_across_slots", #stateEvents == 3)
+	check("quest_map_state_events_empty", #QuestEventMap.StateEvents(nil, nil) == 0)
+
+	-- Real quest data: every target is something the sources can report.
 	local floorIds: { [string]: boolean } = {}
 	for _, tower in Towers do
 		for _, floorDef in tower.floors do
@@ -2206,7 +2225,7 @@ do
 			local known = true
 			if objective.kind == "floor" then
 				known = floorIds[objective.targetId] == true
-			elseif objective.kind == "equip" then
+			elseif objective.kind == "equip" or objective.kind == "saveSpell" or objective.kind == "useModule" then
 				known = Modules[objective.targetId] ~= nil
 			elseif objective.kind == "kill" then
 				known = objective.targetId == "*" or Enemies[objective.targetId] ~= nil
@@ -2218,48 +2237,102 @@ do
 	end
 	check("quest_data_targets_exist", #badTargets == 0, table.concat(badTargets, ", "))
 
-	-- The shipped quest completes from mapped events, in any order (it is not sequential).
-	local function playThrough(first: "equip" | "floor"): Types.Profile
-		local profile = PlayerDataService.CreateDefaultProfile()
-		local def = Quests.the_gate_is_open
-		QuestEngine.Accept(profile, "the_gate_is_open", def, Quests, 10)
-		local events = {
-			QuestEventMap.Equip("cinder_spark"),
-			QuestEventMap.Floor("cinder_1"),
-		}
-		if first == "floor" then
-			events = { events[2], events[1] }
-		end
-		for index, event in events do
-			if event ~= nil then
-				QuestEngine.RecordEvent(profile, Quests, event.kind, event.targetId, 1, 20 + index)
+	-- Neutral magic rule (PROJECT_CONTEXT 3.1): quests below level 10 never ask for or give an element or Order module.
+	local function isElemental(id: string): boolean
+		return string.sub(id, 1, 5) == "elem_" or id == "cinder_spark" or id == "ash_lance" or id == "kiln_ward"
+	end
+	local elementalInTutorial: { string } = {}
+	for questId, def in Quests do
+		local requiredLevel = if def.requires and def.requires.level then def.requires.level else 1
+		if requiredLevel < 10 then
+			for _, objective in def.objectives do
+				if isElemental(objective.targetId) then
+					table.insert(elementalInTutorial, questId .. "." .. objective.id)
+				end
+			end
+			for _, reward in def.rewards or {} do
+				if reward.kind == "module" and reward.id ~= nil and isElemental(reward.id) then
+					table.insert(elementalInTutorial, questId .. ".reward." .. reward.id)
+				end
 			end
 		end
+	end
+	check("quest_tutorial_quests_are_neutral_magic", #elementalInTutorial == 0, table.concat(elementalInTutorial, ", "))
+
+	-- first_spark played through the real mapping and engine
+	local function startFirstSpark(): Types.Profile
+		local profile = PlayerDataService.CreateDefaultProfile()
+		QuestEngine.Accept(profile, "first_spark", Quests.first_spark, Quests, 10)
 		return profile
 	end
-	check("quest_gate_completes_equip_then_floor", playThrough("equip").quests.the_gate_is_open.state == "completed")
-	check("quest_gate_completes_floor_then_equip", playThrough("floor").quests.the_gate_is_open.state == "completed")
-
-	local partial = PlayerDataService.CreateDefaultProfile()
-	QuestEngine.Accept(partial, "the_gate_is_open", Quests.the_gate_is_open, Quests, 10)
-	local floorOnly = QuestEventMap.Floor("cinder_1")
-	if floorOnly ~= nil then
-		QuestEngine.RecordEvent(partial, Quests, floorOnly.kind, floorOnly.targetId, 1, 11)
+	local function feed(profile: Types.Profile, events: { QuestEventMap.Event })
+		for _, event in events do
+			QuestEngine.RecordEvent(profile, Quests, event.kind, event.targetId, 1, 20)
+		end
 	end
-	check(
-		"quest_gate_not_complete_with_one_objective",
-		partial.quests.the_gate_is_open.state == "active"
-			and partial.quests.the_gate_is_open.objectives.clear_floor_1 == 1
-			and partial.quests.the_gate_is_open.objectives.equip_spark == 0
-	)
+	local projectileSpell = { sequence = { "mod_projectile" } }
+	local fullFlow = startFirstSpark()
+	feed(fullFlow, QuestEventMap.SaveSpell(projectileSpell))
+	check("quest_first_spark_save_counts_build_objective", fullFlow.quests.first_spark.objectives.build_spell == 1 and fullFlow.quests.first_spark.state == "active")
+	for _ = 1, 3 do
+		feed(fullFlow, QuestEventMap.UseModule(projectileSpell))
+	end
+	check("quest_first_spark_completes_after_save_and_three_casts", fullFlow.quests.first_spark.state == "completed")
+
+	local twoCasts = startFirstSpark()
+	feed(twoCasts, QuestEventMap.SaveSpell(projectileSpell))
+	feed(twoCasts, QuestEventMap.UseModule(projectileSpell))
+	feed(twoCasts, QuestEventMap.UseModule(projectileSpell))
+	check("quest_first_spark_two_casts_not_enough", twoCasts.quests.first_spark.state == "active" and twoCasts.quests.first_spark.objectives.cast_spell == 2)
+
+	local withExtra = startFirstSpark()
+	feed(withExtra, QuestEventMap.SaveSpell({ sequence = { "mod_projectile", "mod_explosion" } }))
+	for _ = 1, 3 do
+		feed(withExtra, QuestEventMap.UseModule({ sequence = { "mod_projectile", "mod_explosion" } }))
+	end
+	check("quest_first_spark_counts_per_cast_with_extra_modules", withExtra.quests.first_spark.state == "completed")
+
+	local wrongModule = startFirstSpark()
+	feed(wrongModule, QuestEventMap.SaveSpell({ sequence = { "mod_beam" } }))
+	feed(wrongModule, QuestEventMap.UseModule({ sequence = { "mod_beam" } }))
+	check("quest_first_spark_other_module_does_not_count", wrongModule.quests.first_spark.objectives.build_spell == 0 and wrongModule.quests.first_spark.objectives.cast_spell == 0)
+
+	local turned = fullFlow
+	local turnIn = QuestEngine.TurnIn(turned, "first_spark", Quests.first_spark, 30)
+	check("quest_first_spark_turn_in_ok", turnIn.ok and turned.flags.first_spark_done == true and turned.questLedger.first_spark == 1)
+	local hasXp = false
+	for _, reward in turnIn.rewards or {} do
+		if reward.kind == "xp" and reward.amount == 50 then
+			hasXp = true
+		end
+	end
+	check("quest_first_spark_xp_reward_returned", hasXp)
+
+	-- A spell saved BEFORE accepting still counts (applied to the new quest only).
+	local early = PlayerDataService.CreateDefaultProfile()
+	early.spells.primary = { sequence = { "mod_projectile" } }
+	QuestEngine.Accept(early, "first_spark", Quests.first_spark, Quests, 10)
+	for _, event in QuestEventMap.StateEvents(early.spells, early.loadout) do
+		QuestEngine.RecordEventForQuest(early, "first_spark", Quests.first_spark, event.kind, event.targetId, 1, 11)
+	end
+	check("quest_state_seeding_counts_spell_saved_before_accept", early.quests.first_spark.objectives.build_spell == 1)
+
+	local seedDefs: { [string]: Types.QuestDef } = {
+		a = { name = "A", giver = "n", kind = "side", objectives = { { id = "s", kind = "saveSpell", targetId = "mod_projectile", count = 3 } } },
+		b = { name = "B", giver = "n", kind = "side", objectives = { { id = "s", kind = "saveSpell", targetId = "mod_projectile", count = 3 } } },
+	}
+	local both = PlayerDataService.CreateDefaultProfile()
+	QuestEngine.Accept(both, "a", seedDefs.a, seedDefs, 1)
+	QuestEngine.Accept(both, "b", seedDefs.b, seedDefs, 2)
+	QuestEngine.RecordEventForQuest(both, "b", seedDefs.b, "saveSpell", "mod_projectile", 1, 3)
+	check("quest_record_for_quest_touches_only_that_quest", both.quests.b.objectives.s == 1 and both.quests.a.objectives.s == 0)
+	check("quest_record_for_quest_ignores_missing_quest", not QuestEngine.RecordEventForQuest(both, "zzz", seedDefs.a, "saveSpell", "mod_projectile", 1, 3))
+	check("quest_record_for_quest_ignores_bad_amount", not QuestEngine.RecordEventForQuest(both, "b", seedDefs.b, "saveSpell", "mod_projectile", 0, 3))
 
 	-- Events for a quest that was never accepted change nothing.
 	local idle = PlayerDataService.CreateDefaultProfile()
-	local idleEvent = QuestEventMap.Floor("cinder_1")
-	local idleChanged = if idleEvent ~= nil
-		then QuestEngine.RecordEvent(idle, Quests, idleEvent.kind, idleEvent.targetId, 1, 5)
-		else { "x" }
-	check("quest_event_without_accepted_quest_ignored", #idleChanged == 0 and next(idle.quests) == nil)
+	feed(idle, QuestEventMap.UseModule(projectileSpell))
+	check("quest_event_without_accepted_quest_ignored", next(idle.quests) == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

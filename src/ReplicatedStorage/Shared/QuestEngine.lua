@@ -101,6 +101,29 @@ local function allObjectivesDone(def: QuestDef, record: QuestRecord): boolean
 	return true
 end
 
+-- Applies one event to one quest record. Returns true when progress changed.
+-- Counters never exceed the objective count; sequential quests progress only the first unfinished objective.
+local function applyEventToQuest(def: QuestDef, record: QuestRecord, kind: string, targetId: string, amount: number, now: number): boolean
+	local touched = false
+	for _, objective in def.objectives do
+		local current = record.objectives[objective.id] or 0
+		local matches = objective.kind == kind and (objective.targetId == targetId or objective.targetId == "*")
+		if matches and current < objective.count then
+			record.objectives[objective.id] = math.min(objective.count, current + amount)
+			touched = true
+		end
+		-- Sequential quests: only the first unfinished objective may progress.
+		if def.sequential and (record.objectives[objective.id] or 0) < objective.count then
+			break
+		end
+	end
+	if touched and allObjectivesDone(def, record) then
+		record.state = "completed"
+		record.completedAt = now
+	end
+	return touched
+end
+
 -- Applies one server-side event ("kill", "floor", ...) to every active quest.
 -- Returns the ids of quests that changed (progress or completion). Events for completed or
 -- turned-in quests are ignored, counters never exceed the objective count.
@@ -118,30 +141,32 @@ function QuestEngine.RecordEvent(
 	end
 	for questId, record in profile.quests do
 		local def = defs[questId]
-		if def ~= nil and record.state == "active" then
-			local touched = false
-			for _, objective in def.objectives do
-				local current = record.objectives[objective.id] or 0
-				local matches = objective.kind == kind and (objective.targetId == targetId or objective.targetId == "*")
-				if matches and current < objective.count then
-					record.objectives[objective.id] = math.min(objective.count, current + amount)
-					touched = true
-				end
-				-- Sequential quests: only the first unfinished objective may progress.
-				if def.sequential and (record.objectives[objective.id] or 0) < objective.count then
-					break
-				end
-			end
-			if touched then
-				table.insert(changed, questId)
-				if allObjectivesDone(def, record) then
-					record.state = "completed"
-					record.completedAt = now
-				end
-			end
+		if def ~= nil and record.state == "active" and applyEventToQuest(def, record, kind, targetId, amount, now) then
+			table.insert(changed, questId)
 		end
 	end
 	return changed
+end
+
+-- Same as RecordEvent but for ONE quest. Used right after accepting, to count what the player
+-- already has (a saved spell, an equipped module) without touching other active quests.
+function QuestEngine.RecordEventForQuest(
+	profile: Profile,
+	questId: string,
+	def: QuestDef,
+	kind: string,
+	targetId: string,
+	amount: number,
+	now: number
+): boolean
+	if amount < 1 or amount % 1 ~= 0 then
+		return false
+	end
+	local record = profile.quests[questId]
+	if record == nil or record.state ~= "active" then
+		return false
+	end
+	return applyEventToQuest(def, record, kind, targetId, amount, now)
 end
 
 -- Turn-in is one synchronous step: check, mark, ledger, flags. Nothing here can yield.
