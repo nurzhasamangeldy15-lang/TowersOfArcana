@@ -22,8 +22,11 @@ local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local Interactions = require(ReplicatedStorage.Shared.Config.Interactions)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
+local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
+local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 local ModuleService = require(script.Parent.Services.ModuleService)
+local CombatService = require(script.Parent.Services.CombatService)
 
 local passed = 0
 local failed = 0
@@ -1791,6 +1794,35 @@ do
 		end
 	end
 	check("interaction_rules_table_valid", allValid)
+end
+
+-- V2-7. Training Yard (safe zone bounds, dummy definition, cast zone check)
+do
+	local yardPoint = TrainingYard.floorCenter + Vector3.new(0, 3, 0)
+	local hallPoint = Vector3.new(0, 3.5, 24)
+	local yardBoundary = Vector3.new(TrainingYard.boundsMin.X, 3, -10)
+	local hallBoundary = Vector3.new(TrainingYard.boundsMin.X - 0.1, 3, -10)
+
+	check("training_yard_not_safe_zone", not CombatService:IsInSafeZone(yardPoint))
+	check("sanctum_hall_is_safe_zone", CombatService:IsInSafeZone(hallPoint))
+	check("training_yard_boundary_not_safe_zone", not CombatService:IsInSafeZone(yardBoundary))
+	check("sanctum_hall_boundary_is_safe_zone", CombatService:IsInSafeZone(hallBoundary))
+
+	local dummyDef = Enemies.training_dummy
+	check("training_dummy_defined", dummyDef ~= nil)
+	if dummyDef then
+		check("training_dummy_max_health_400", dummyDef.maxHealth == 400)
+		check("training_dummy_damage_zero", dummyDef.damage == 0)
+		check("training_dummy_xp_zero", dummyDef.xpReward == 0)
+		check("training_dummy_counts_for_progress_false", dummyDef.countsForProgress == false)
+		check("training_dummy_kind_dummy", dummyDef.kind == "dummy")
+	end
+	check("normal_enemy_counts_for_progress", Enemies.ember_wisp ~= nil and Enemies.ember_wisp.countsForProgress ~= false)
+
+	local yardCast = CombatService:CanCastAt(yardPoint)
+	local hallCast = CombatService:CanCastAt(hallPoint)
+	check("training_yard_can_cast_ok", yardCast.ok == true and yardCast.error ~= "safe_zone")
+	check("sanctum_hall_cast_blocked_safe_zone", (not hallCast.ok) and hallCast.error == "safe_zone")
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

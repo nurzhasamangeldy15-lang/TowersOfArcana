@@ -19,6 +19,7 @@ local CastLimits = require(configFolder:WaitForChild("CastLimits") :: ModuleScri
 local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
+local TrainingYard = require(configFolder:WaitForChild("TrainingYard") :: ModuleScript)
 local SpellBuilderController = require(script.Parent:WaitForChild("SpellBuilderController"))
 local StaffBuilderController = require(script.Parent:WaitForChild("StaffBuilderController"))
 local SpellbookController = require(script.Parent:WaitForChild("SpellbookController"))
@@ -359,6 +360,162 @@ local function attachEnemyBillboard(model: Model)
 	refresh()
 end
 
+local function attachDummyBillboard(model: Model)
+	if model:GetAttribute("DummyId") == nil then
+		return
+	end
+	if model:FindFirstChild("DummyStatusBillboard") then
+		return
+	end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "DummyStatusBillboard"
+	billboard.Size = UDim2.fromOffset(170, 72)
+	billboard.StudsOffset = Vector3.new(0, 4.2, 0)
+	billboard.AlwaysOnTop = true
+	billboard.MaxDistance = 90
+	billboard.Adornee = model.PrimaryPart or model
+	billboard.Parent = model
+
+	local damageLabel = Instance.new("TextLabel")
+	damageLabel.Size = UDim2.new(1, 0, 0, 18)
+	damageLabel.Position = UDim2.fromOffset(0, 0)
+	damageLabel.BackgroundTransparency = 1
+	damageLabel.Font = Enum.Font.GothamBold
+	damageLabel.TextSize = 14
+	damageLabel.TextColor3 = Color3.fromRGB(255, 224, 102)
+	damageLabel.TextStrokeTransparency = 0.25
+	damageLabel.Text = ""
+	damageLabel.Visible = false
+	damageLabel.Parent = billboard
+
+	local box = Instance.new("Frame")
+	box.Size = UDim2.new(1, 0, 0, 52)
+	box.Position = UDim2.fromOffset(0, 20)
+	box.BackgroundColor3 = COLORS.panelBg
+	box.BackgroundTransparency = 0.2
+	box.BorderSizePixel = 0
+	box.Parent = billboard
+	addCorner(box, 6)
+	addStroke(box, COLORS.panelStroke, 1, 0.3)
+
+	local boxPad = Instance.new("UIPadding")
+	boxPad.PaddingTop = UDim.new(0, 3)
+	boxPad.PaddingBottom = UDim.new(0, 4)
+	boxPad.PaddingLeft = UDim.new(0, 5)
+	boxPad.PaddingRight = UDim.new(0, 5)
+	boxPad.Parent = box
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Size = UDim2.new(1, 0, 0, 14)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextSize = 11
+	nameLabel.TextColor3 = COLORS.enemyNameText
+	nameLabel.Text = "Training Dummy"
+	nameLabel.Parent = box
+
+	local track = Instance.new("Frame")
+	track.Size = UDim2.new(1, 0, 0, 14)
+	track.Position = UDim2.fromOffset(0, 16)
+	track.BackgroundColor3 = COLORS.hpTrack
+	track.BorderSizePixel = 0
+	track.ClipsDescendants = true
+	track.Parent = box
+	addCorner(track, 4)
+
+	local fill = Instance.new("Frame")
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = COLORS.hpFill
+	fill.BorderSizePixel = 0
+	fill.ZIndex = 1
+	fill.Parent = track
+	addCorner(fill, 4)
+
+	local hpText = Instance.new("TextLabel")
+	hpText.Size = UDim2.fromScale(1, 1)
+	hpText.BackgroundTransparency = 1
+	hpText.Font = Enum.Font.GothamBold
+	hpText.TextSize = 10
+	hpText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	hpText.Text = "-- / --"
+	hpText.ZIndex = 2
+	hpText.Parent = track
+
+	local statusRow = Instance.new("Frame")
+	statusRow.Size = UDim2.new(1, 0, 0, 14)
+	statusRow.Position = UDim2.fromOffset(0, 32)
+	statusRow.BackgroundTransparency = 1
+	statusRow.Parent = box
+
+	local statusLayout = Instance.new("UIListLayout")
+	statusLayout.FillDirection = Enum.FillDirection.Horizontal
+	statusLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	statusLayout.Padding = UDim.new(0, 4)
+	statusLayout.Parent = statusRow
+
+	local function makeBadge(text: string, bg: Color3): TextLabel
+		local badge = Instance.new("TextLabel")
+		badge.Size = UDim2.fromOffset(66, 14)
+		badge.BackgroundColor3 = bg
+		badge.BorderSizePixel = 0
+		badge.Font = Enum.Font.GothamBold
+		badge.TextSize = 9
+		badge.TextColor3 = Color3.fromRGB(255, 255, 255)
+		badge.Text = text
+		badge.Visible = false
+		badge.Parent = statusRow
+		addCorner(badge, 3)
+		return badge
+	end
+
+	local burnBadge = makeBadge("Горит", Color3.fromRGB(204, 72, 24))
+	local staggerBadge = makeBadge("Оглушён", Color3.fromRGB(168, 128, 32))
+
+	local function refresh()
+		local dummyName = model:GetAttribute("Name")
+		if typeof(dummyName) == "string" and dummyName ~= "" then
+			nameLabel.Text = dummyName
+		end
+		local hp = model:GetAttribute("Health")
+		local maxHp = model:GetAttribute("MaxHealth")
+		if typeof(hp) == "number" and typeof(maxHp) == "number" then
+			local ratio = if maxHp > 0 then math.clamp(hp / maxHp, 0, 1) else 0
+			fill.Size = UDim2.fromScale(ratio, 1)
+			hpText.Text = string.format("%d / %d", hp, maxHp)
+		end
+		burnBadge.Visible = model:GetAttribute("Burning") == true
+		staggerBadge.Visible = model:GetAttribute("Staggered") == true
+	end
+
+	local function refreshDamage()
+		local dmg = model:GetAttribute("LastDamage")
+		local seq = model:GetAttribute("LastDamageSeq")
+		if typeof(dmg) == "number" and dmg > 0 and typeof(seq) == "number" then
+			damageLabel.Text = string.format("-%d", math.floor(dmg + 0.5))
+			damageLabel.Visible = true
+			task.delay(TrainingYard.lastDamageDuration, function()
+				if billboard.Parent and model:GetAttribute("LastDamageSeq") == seq then
+					damageLabel.Visible = false
+				end
+			end)
+		end
+	end
+
+	model:GetPropertyChangedSignal("PrimaryPart"):Connect(function()
+		if billboard.Parent then
+			billboard.Adornee = model.PrimaryPart or model
+		end
+	end)
+	model:GetAttributeChangedSignal("Name"):Connect(refresh)
+	model:GetAttributeChangedSignal("Health"):Connect(refresh)
+	model:GetAttributeChangedSignal("MaxHealth"):Connect(refresh)
+	model:GetAttributeChangedSignal("Burning"):Connect(refresh)
+	model:GetAttributeChangedSignal("Staggered"):Connect(refresh)
+	model:GetAttributeChangedSignal("LastDamageSeq"):Connect(refreshDamage)
+	refresh()
+end
+
 function LoadoutController.Start(remotes: Folder)
 	local snapshot = remotes:WaitForChild("ProfileSnapshot") :: RemoteEvent
 	local combatStateRemote = remotes:WaitForChild("CombatState") :: RemoteEvent
@@ -682,6 +839,9 @@ function LoadoutController.Start(remotes: Folder)
 		if not instance:IsA("Model") then
 			return
 		end
+		if instance:GetAttribute("DummyId") ~= nil then
+			attachDummyBillboard(instance)
+		end
 		if instance.Name == "TrainingDummy" then
 			bindDummy(instance)
 		elseif instance:GetAttribute("IsBoss") == true then
@@ -689,6 +849,11 @@ function LoadoutController.Start(remotes: Folder)
 		elseif instance:GetAttribute("EnemyId") ~= nil or instance.Name == "EmberWisp" then
 			attachEnemyBillboard(instance)
 		else
+			instance:GetAttributeChangedSignal("DummyId"):Connect(function()
+				if instance:GetAttribute("DummyId") ~= nil then
+					attachDummyBillboard(instance)
+				end
+			end)
 			instance:GetAttributeChangedSignal("EnemyId"):Connect(function()
 				if instance:GetAttribute("EnemyId") ~= nil and instance:GetAttribute("IsBoss") ~= true then
 					attachEnemyBillboard(instance)

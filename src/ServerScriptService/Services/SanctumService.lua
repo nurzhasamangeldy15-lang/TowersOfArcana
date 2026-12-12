@@ -1,8 +1,10 @@
 --!strict
 
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
 local TowerService = require(script.Parent.TowerService)
 
 local SANCTUM_NAME = "CinderSanctum"
@@ -390,15 +392,32 @@ local function buildCentralHall(sanctum: Folder)
 			pos = Vector3.new(SANCTUM_ORIGIN.X - halfX + WALL_THICKNESS / 2, wallY, SANCTUM_ORIGIN.Z),
 		},
 		{
-			name = "EastWall",
-			size = Vector3.new(WALL_THICKNESS, WALL_HEIGHT, FLOOR_SIZE.Z - WALL_THICKNESS * 2),
-			pos = Vector3.new(SANCTUM_ORIGIN.X + halfX - WALL_THICKNESS / 2, wallY, SANCTUM_ORIGIN.Z),
+			name = "EastWallNorth",
+			size = Vector3.new(WALL_THICKNESS, WALL_HEIGHT, 39),
+			pos = Vector3.new(SANCTUM_ORIGIN.X + halfX - WALL_THICKNESS / 2, wallY, -35.5),
+		},
+		{
+			name = "EastWallSouth",
+			size = Vector3.new(WALL_THICKNESS, WALL_HEIGHT, 39),
+			pos = Vector3.new(SANCTUM_ORIGIN.X + halfX - WALL_THICKNESS / 2, wallY, 15.5),
 		},
 	}
 
 	for _, spec in walls do
 		makePart(hall, spec.name, spec.size, CFrame.new(spec.pos), COLORS.wall, Enum.Material.Cobblestone)
 	end
+
+	local archZCenter = (TrainingYard.archZMin + TrainingYard.archZMax) / 2
+	local archWidth = TrainingYard.archZMax - TrainingYard.archZMin
+	local archLintel = makePart(
+		hall,
+		"TrainingYardArchLintel",
+		Vector3.new(WALL_THICKNESS + 0.6, 5, archWidth + 2),
+		CFrame.new(Vector3.new(SANCTUM_ORIGIN.X + halfX - WALL_THICKNESS / 2, WALL_HEIGHT - 2.5, archZCenter)),
+		COLORS.pillar,
+		Enum.Material.Cobblestone
+	)
+	attachNameplate(archLintel, "Тренировочный двор", "Тест заклинаний и манекены", COLORS.emberText, 3.0)
 
 	-- Hall columns
 	local columnPositions = {
@@ -573,6 +592,81 @@ local function buildNpcPlaceholders(sanctum: Folder)
 	buildBrazierColumn(npcFolder, "SanctumEmberMonument", Vector3.new(-26, 0, 12), 7)
 end
 
+local function buildTrainingYard(sanctum: Folder)
+	local yard = Instance.new("Folder")
+	yard.Name = "TrainingYard"
+	yard.Parent = sanctum
+
+	local center = TrainingYard.floorCenter
+	local floorSize = TrainingYard.floorSize
+	local padSize = TrainingYard.innerPadSize
+
+	-- Base floor aligned with SanctumFloor top (Y = 0.12)
+	makePart(
+		yard,
+		"TrainingYardFloor",
+		floorSize,
+		CFrame.new(center - Vector3.new(0, floorSize.Y / 2 - 0.12, 0)),
+		COLORS.floor,
+		Enum.Material.Concrete
+	)
+
+	-- Distinct border trim and inner tile so the combat zone is clearly visible
+	makePart(
+		yard,
+		"TrainingYardBorder",
+		Vector3.new(padSize.X + 2, 0.12, padSize.Z + 2),
+		CFrame.new(center + Vector3.new(0, 0.14, 0)),
+		COLORS.emberTrim,
+		Enum.Material.SmoothPlastic,
+		false
+	)
+	makePart(
+		yard,
+		"TrainingYardPad",
+		padSize,
+		CFrame.new(center + Vector3.new(0, 0.18, 0)),
+		Color3.fromRGB(58, 49, 46),
+		Enum.Material.Slate
+	)
+
+	-- Low perimeter walls on North, South, and East sides
+	local halfX = floorSize.X / 2
+	local halfZ = floorSize.Z / 2
+	local lowWallHeight = 5
+	local lowWallY = lowWallHeight / 2
+	local yardWalls = {
+		{
+			name = "YardNorthWall",
+			size = Vector3.new(floorSize.X, lowWallHeight, WALL_THICKNESS),
+			pos = Vector3.new(center.X, lowWallY, center.Z - halfZ + WALL_THICKNESS / 2),
+		},
+		{
+			name = "YardSouthWall",
+			size = Vector3.new(floorSize.X, lowWallHeight, WALL_THICKNESS),
+			pos = Vector3.new(center.X, lowWallY, center.Z + halfZ - WALL_THICKNESS / 2),
+		},
+		{
+			name = "YardEastWall",
+			size = Vector3.new(WALL_THICKNESS, lowWallHeight, floorSize.Z - WALL_THICKNESS * 2),
+			pos = Vector3.new(center.X + halfX - WALL_THICKNESS / 2, lowWallY, center.Z),
+		},
+	}
+	for _, spec in yardWalls do
+		makePart(yard, spec.name, spec.size, CFrame.new(spec.pos), COLORS.wall, Enum.Material.Cobblestone)
+	end
+
+	local signPost = makePart(
+		yard,
+		"TrainingYardSign",
+		Vector3.new(2, 6, 2),
+		CFrame.new(Vector3.new(center.X + halfX - 4, 3, center.Z)),
+		COLORS.pedestal,
+		Enum.Material.Cobblestone
+	)
+	attachNameplate(signPost, "Тренировочный двор", "Самоурон активен • Прогресс отключён", COLORS.emberText, 4.0)
+end
+
 function SanctumService:Init()
 	if built then
 		return
@@ -590,6 +684,7 @@ function SanctumService:Init()
 	sanctum.Parent = Workspace
 
 	buildCentralHall(sanctum)
+	buildTrainingYard(sanctum)
 	portalPrompt = buildCinderAscentPortal(sanctum)
 	buildNpcPlaceholders(sanctum)
 end
