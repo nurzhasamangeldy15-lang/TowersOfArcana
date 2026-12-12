@@ -1865,4 +1865,68 @@ do
 	check("staff_slot_defaults_exist", slotsPointToDefs)
 end
 
+-- Quests stage 1. Data format, validator, rules, areas
+do
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local QuestRules = require(ReplicatedStorage.Shared.QuestRules)
+	local QuestLimits = require(ReplicatedStorage.Shared.Config.QuestLimits)
+	local Areas = require(ReplicatedStorage.Shared.Config.Areas)
+	local RealQuests = require(ReplicatedStorage.Shared.Config.Quests)
+
+	local function goodQuest(): any
+		return {
+			name = "Test",
+			giver = "npc",
+			kind = "side",
+			objectives = { { id = "a", kind = "kill", targetId = "shadow", count = 3 } },
+			rewards = { { kind = "xp", amount = 10 }, { kind = "module", id = "mod_split" } },
+		}
+	end
+	local function errorsFor(mutate: (any) -> ()): number
+		local quest = goodQuest()
+		mutate(quest)
+		return #QuestValidator.Validate({ q = quest })
+	end
+
+	check("quests_real_config_valid", #QuestValidator.Validate(RealQuests) == 0)
+	check("quests_good_quest_valid", errorsFor(function(_q) end) == 0)
+	check("quests_missing_name", errorsFor(function(q) q.name = nil end) > 0)
+	check("quests_missing_giver", errorsFor(function(q) q.giver = "" end) > 0)
+	check("quests_bad_kind", errorsFor(function(q) q.kind = "weekly" end) > 0)
+	check("quests_daily_reserved", errorsFor(function(q) q.kind = "daily" end) > 0)
+	check("quests_repeatable_rejected", errorsFor(function(q) q.repeatable = "daily" end) > 0)
+	check("quests_no_objectives", errorsFor(function(q) q.objectives = {} end) > 0)
+	check("quests_unknown_objective_kind", errorsFor(function(q) q.objectives[1].kind = "dance" end) > 0)
+	check("quests_objective_needs_id", errorsFor(function(q) q.objectives[1].id = nil end) > 0)
+	check("quests_objective_count_zero", errorsFor(function(q) q.objectives[1].count = 0 end) > 0)
+	check("quests_objective_count_fraction", errorsFor(function(q) q.objectives[1].count = 1.5 end) > 0)
+	check("quests_duplicate_objective_id", errorsFor(function(q)
+		table.insert(q.objectives, { id = "a", kind = "talk", targetId = "npc", count = 1 })
+	end) > 0)
+	check("quests_unknown_reward_kind", errorsFor(function(q) q.rewards = { { kind = "gold", amount = 1 } } end) > 0)
+	check("quests_reward_xp_needs_amount", errorsFor(function(q) q.rewards = { { kind = "xp" } } end) > 0)
+	check("quests_reward_module_needs_id", errorsFor(function(q) q.rewards = { { kind = "module" } } end) > 0)
+	check("quests_abandonable_only_trial", errorsFor(function(q) q.abandonable = true end) > 0)
+	check("quests_requires_unknown_quest", errorsFor(function(q) q.requires = { quests = { "ghost" } } end) > 0)
+
+	local cycle = #QuestValidator.Validate({ a = { name = "A", giver = "n", kind = "side", requires = { quests = { "b" } },
+		objectives = { { id = "o", kind = "talk", targetId = "n", count = 1 } } },
+		b = { name = "B", giver = "n", kind = "side", requires = { quests = { "a" } },
+		objectives = { { id = "o", kind = "talk", targetId = "n", count = 1 } } } })
+	check("quests_circular_requires", cycle > 0)
+
+	check("quest_rules_main_not_abandonable", QuestRules.CanAbandon({ name = "x", giver = "n", kind = "main", objectives = {} }) == false)
+	check("quest_rules_side_abandonable", QuestRules.CanAbandon({ name = "x", giver = "n", kind = "side", objectives = {} }) == true)
+	check("quest_rules_trial_default_no", QuestRules.CanAbandon({ name = "x", giver = "n", kind = "trial", objectives = {} }) == false)
+	check("quest_rules_trial_flag_yes", QuestRules.CanAbandon({ name = "x", giver = "n", kind = "trial", abandonable = true, objectives = {} }) == true)
+	check("quest_rules_one_main", QuestRules.CanAcceptKind("main", {}) == true and QuestRules.CanAcceptKind("main", { "main" }) == false)
+	check("quest_rules_three_side", QuestRules.CanAcceptKind("side", { "side", "side" }) == true and QuestRules.CanAcceptKind("side", { "side", "side", "side" }) == false)
+	check("quest_rules_main_does_not_fill_side", QuestRules.CanAcceptKind("side", { "main", "main" }) == true)
+	check("quest_limits_tracker_is_main_plus_side", QuestLimits.maxTracked == QuestLimits.maxActiveMain + QuestLimits.maxActiveSide)
+
+	check("areas_training_yard_inside", Areas.IsInside("training_yard", TrainingYard.floorCenter + Vector3.new(0, 3, 0)) == true)
+	check("areas_training_yard_outside", Areas.IsInside("training_yard", Vector3.new(0, 3, 24)) == false)
+	check("areas_unknown_is_false", Areas.IsInside("nowhere", Vector3.new(0, 0, 0)) == false)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

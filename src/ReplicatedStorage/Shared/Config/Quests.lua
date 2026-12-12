@@ -1,5 +1,10 @@
 --!strict
 
+--[[
+	Quest definitions (data only). Format: docs/QUEST_SYSTEM.md section 2.
+	Objective kinds are handled by the quest engine; adding content never needs service changes.
+]]
+
 local Types = require(script.Parent.Parent.Types)
 type QuestDef = Types.QuestDef
 
@@ -9,8 +14,8 @@ local Quests: { [string]: QuestDef } = {
 		giver = "conclave",
 		kind = "main",
 		objectives = {
-			{ kind = "equip", targetId = "cinder_spark", count = 1 },
-			{ kind = "floor", targetId = "cinder_1", count = 1 },
+			{ id = "equip_spark", kind = "equip", targetId = "cinder_spark", count = 1 },
+			{ id = "clear_floor_1", kind = "floor", targetId = "cinder_1", count = 1 },
 		},
 	},
 }
