@@ -33,6 +33,7 @@ export type QuestState = "active" | "completed" | "turnedIn"
 export type ObjectiveKind =
 	| "kill"
 	| "useModule"
+	| "hitDummy"
 	| "reach"
 	| "talk"
 	| "saveSpell"

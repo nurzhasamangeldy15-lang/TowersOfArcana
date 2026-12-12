@@ -43,7 +43,7 @@ Core loop: explore, find a module, expand the Spellbook, build new spell combina
 
 ## 5. Not now (do not build unless asked)
 
-Open world, dungeons, world bosses, raids, PvP, equipment and random stats, economy, trading, auction, multiple character slots, Secret Registry, second Order (Twin Path) gameplay, the other four Orders.
+Full open world (a small open area around the Shelter for levels 5-10 is in scope, see PROJECT_CONTEXT 3.22), dungeons, world bosses, raids, PvP, equipment and random stats, economy, trading, auction, multiple character slots, Secret Registry, second Order (Twin Path) gameplay, the other four Orders.
 
 ## 6. Current priorities
 
