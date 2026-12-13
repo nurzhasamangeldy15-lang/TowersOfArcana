@@ -513,6 +513,49 @@ local function buildSigns(root: Folder)
 	addSign(signs, "ForestRoad", Vector3.new(14, 0, 135), "Лесная дорога (опасно)")
 end
 
+-- ---------- temporary travel pads ----------
+
+local lastTravelAt: { [Player]: number } = {}
+
+local function travelPad(parent: Instance, name: string, worldPos: Vector3, label: string, destination: () -> CFrame)
+	once(parent, name, function(model)
+		local pad = part(model, "Pad", Vector3.new(0.4, 8, 8), CFrame.new(worldPos + Vector3.new(0, GROUND_TOP + 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), COLORS.crystal, nil, { shape = Enum.PartType.Cylinder, neon = true, collide = false })
+		pad.Transparency = 0.45
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "TravelPrompt"
+		prompt.ActionText = "Идти"
+		prompt.ObjectText = label
+		prompt.HoldDuration = 0.4
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = pad
+		prompt.Triggered:Connect(function(player: Player)
+			local now = os.clock()
+			if now - (lastTravelAt[player] or 0) < Refuge.travel.cooldownSeconds then
+				return
+			end
+			lastTravelAt[player] = now
+			local character = player.Character
+			if character and character.Parent then
+				character:PivotTo(destination())
+			end
+		end)
+	end)
+end
+
+local function buildTravel(root: Folder)
+	local travel = folder(root, "Travel")
+	local cfg = Refuge.travel
+	travelPad(travel, "ToSanctum", world(cfg.toSanctumPad), cfg.toSanctumLabel, function()
+		return CFrame.lookAt(cfg.sanctumArrival, cfg.sanctumArrival + Vector3.new(0, 0, -60))
+	end)
+	-- The return pad stands in the Sanctum hall but belongs to the Refuge folder (the Sanctum itself is not edited).
+	travelPad(travel, "ToRefuge", cfg.fromSanctumPad, cfg.fromSanctumLabel, function()
+		local arrival = world(Vector3.new(0, 4, 100))
+		return CFrame.lookAt(arrival, arrival + Vector3.new(0, 0, -60))
+	end)
+end
+
 -- ---------- service ----------
 
 function RefugeService:Init()
@@ -542,6 +585,7 @@ function RefugeService:Init()
 	buildTraining(root)
 	buildOutside(root)
 	buildSigns(root)
+	buildTravel(root)
 end
 
 local function findSpawn(): BasePart?
@@ -570,6 +614,7 @@ function RefugeService:Start()
 	Players.PlayerAdded:Connect(assignSpawn)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		placedOnce[player] = nil
+		lastTravelAt[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		assignSpawn(player)
