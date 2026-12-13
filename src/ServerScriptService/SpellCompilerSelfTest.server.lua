@@ -2619,4 +2619,88 @@ do
 	check("dialogue_quest2_complete", d2 ~= nil and #d2.offer.lines > 0 and #d2.active.lines > 0 and #d2.ready.lines > 0)
 end
 
+do
+	-- Stage 7: quests 3 (The Line, Beam) and 4 (Cracked Gate, Explosion)
+	local function seedDone(profile: Types.Profile, ids: { string })
+		for _, id in ids do
+			local record = QuestEngine.NewRecord(Quests[id], 1)
+			record.state = "turnedIn"
+			record.rewardClaimed = true
+			profile.quests[id] = record
+			profile.questLedger[id] = 1
+		end
+	end
+	local function hasModuleReward(rewards: { Types.QuestReward }?, moduleId: string): boolean
+		for _, reward in rewards or {} do
+			if reward.kind == "module" and reward.id == moduleId then
+				return true
+			end
+		end
+		return false
+	end
+
+	check("enemy_defiled_breacher_defined", Enemies.defiled ~= nil and Enemies.breacher ~= nil)
+	local lineProfile = PlayerDataService.CreateDefaultProfile()
+	seedDone(lineProfile, { "awakened", "first_spark" })
+	check("quest3_locked_before_quest2", QuestEngine.Accept(lineProfile, "line", Quests.line, Quests, 2).ok == false)
+	seedDone(lineProfile, { "too_many_shadows" })
+	check("quest3_accept_ok", QuestEngine.Accept(lineProfile, "line", Quests.line, Quests, 3).ok == true)
+	QuestEngine.RecordEvent(lineProfile, Quests, "kill", "shadow", 9, 4)
+	check("quest3_shadows_do_not_count", lineProfile.quests.line.state == "active")
+	QuestEngine.RecordEvent(lineProfile, Quests, "kill", "defiled", 5, 4)
+	check("quest3_done_after_five", lineProfile.quests.line.state == "completed")
+	local lineTurn = QuestEngine.TurnIn(lineProfile, "line", Quests.line, 5)
+	check("quest3_gives_beam", lineTurn.ok == true and hasModuleReward(lineTurn.rewards, "mod_beam"))
+
+	local gateProfile = PlayerDataService.CreateDefaultProfile()
+	seedDone(gateProfile, { "awakened", "first_spark", "too_many_shadows" })
+	check("quest4_locked_before_quest3", QuestEngine.Accept(gateProfile, "cracked_gate", Quests.cracked_gate, Quests, 2).ok == false)
+	seedDone(gateProfile, { "line" })
+	check("quest4_accept_ok", QuestEngine.Accept(gateProfile, "cracked_gate", Quests.cracked_gate, Quests, 3).ok == true)
+	QuestEngine.RecordEvent(gateProfile, Quests, "kill", "defiled", 9, 4)
+	check("quest4_defiled_do_not_count", gateProfile.quests.cracked_gate.state == "active")
+	QuestEngine.RecordEvent(gateProfile, Quests, "kill", "breacher", 6, 4)
+	check("quest4_done_after_six", gateProfile.quests.cracked_gate.state == "completed")
+	local gateTurn = QuestEngine.TurnIn(gateProfile, "cracked_gate", Quests.cracked_gate, 5)
+	check("quest4_gives_explosion", gateTurn.ok == true and hasModuleReward(gateTurn.rewards, "mod_explosion"))
+	check("quest4_no_second_reward", QuestEngine.TurnIn(gateProfile, "cracked_gate", Quests.cracked_gate, 6).ok == false)
+
+	for _, id in { "line", "cracked_gate" } do
+		local d = Dialogues.quests[id]
+		check("dialogue_complete_" .. id, d ~= nil and #d.offer.lines > 0 and #d.active.lines > 0 and #d.ready.lines > 0 and d.ready.turnInLabel ~= "")
+	end
+
+	-- Explosion no longer comes from Cinder Ascent floor 2.
+	local floorGivesModule = false
+	for _, floorDef in Towers.cinder_ascent.floors do
+		if floorDef.id == "cinder_2" and floorDef.rewards ~= nil and floorDef.rewards.moduleId ~= nil then
+			floorGivesModule = true
+		end
+	end
+	check("explosion_not_from_cinder_floor_2", floorGivesModule == false)
+
+	-- Line zone: all on one row; barrel zone: tight cluster (all within 6 studs of the center).
+	local lineZone = SpawnZones.defs.defiled_line
+	local sameRow = true
+	for _, position in lineZone.positions do
+		if position.Z ~= lineZone.positions[1].Z then
+			sameRow = false
+		end
+	end
+	check("zone_defiled_line_is_a_row", sameRow and #lineZone.positions >= 5)
+	local cluster = SpawnZones.defs.gate_barrels
+	local center = Vector3.zero
+	for _, position in cluster.positions do
+		center += position
+	end
+	center /= #cluster.positions
+	local tight = true
+	for _, position in cluster.positions do
+		if (position - center).Magnitude > 6 then
+			tight = false
+		end
+	end
+	check("zone_gate_barrels_is_a_cluster", tight)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

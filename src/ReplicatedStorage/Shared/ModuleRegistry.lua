@@ -56,7 +56,7 @@ local definitions: { ModuleDefEntry } = {
 		sourceType = "unassigned",
 		name = "Beam",
 		description = "High-focus piercing ray that strikes all targets along a wide line.",
-		requirementText = "Collect Beam Module (Tower / Progression)",
+		requirementText = "Quest: The Line",
 		order = 2,
 	}),
 	ModuleDefinition.Define({
@@ -133,10 +133,10 @@ local definitions: { ModuleDefEntry } = {
 		bucket = "augments",
 		accessGroup = "global",
 		tier = "common",
-		sourceType = "ascent",
+		sourceType = "unassigned",
 		name = "Explosion",
 		description = "Detonates on impact for 18-stud area splash damage against clustered enemies.",
-		requirementText = "Clear Cinder Ascent Floor 2",
+		requirementText = "Quest: Cracked Gate",
 		order = 1,
 	}),
 	ModuleDefinition.Define({
@@ -149,7 +149,7 @@ local definitions: { ModuleDefEntry } = {
 		sourceType = "unassigned",
 		name = "Split",
 		description = "Fires 3 shots per cast; focuses all shots onto a single boss if no other targets exist.",
-		requirementText = "Collect Split Module (Tower / Progression)",
+		requirementText = "Quest: Too Many Shadows",
 		order = 2,
 	}),
 	ModuleDefinition.Define({

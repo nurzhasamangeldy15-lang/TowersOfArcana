@@ -10,7 +10,7 @@
 	- Basic Global modules are given for free by story quests, one problem at a time.
 	- Names, numbers and giver ids are placeholders until NPCs exist (CHAPTER1_SCRIPT.md).
 
-	Quests 0-2 exist. Quests 3-4 (Beam, Explosion) and the rest of the chapter are added stage by stage.
+	Quests 0-4 exist. The rest of the chapter is added stage by stage.
 ]]
 
 local Types = require(script.Parent.Parent.Types)
@@ -67,6 +67,39 @@ local Quests: { [string]: QuestDef } = {
 			{ kind = "module", id = "mod_split" },
 			{ kind = "xp", amount = 40 },
 			{ kind = "flag", id = "too_many_shadows_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 3. The defiled march in a line to the gate: the lesson is Beam (hits a whole line).
+	line = {
+		name = "The Line",
+		giver = "talia",
+		kind = "main",
+		requires = { quests = { "too_many_shadows" } },
+		objectives = {
+			{ id = "kill_defiled", label = "Остановить осквернённых, идущих строем", kind = "kill", targetId = "defiled", count = 5 },
+		},
+		rewards = {
+			{ kind = "module", id = "mod_beam" },
+			{ kind = "xp", amount = 60 },
+			{ kind = "flag", id = "line_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 4. The gate holds on its last charge; raiders crowd at the barrels: the lesson is
+	-- Explosion (area). Explosion no longer comes from Cinder Ascent floor 2 (author decision).
+	cracked_gate = {
+		name = "Cracked Gate",
+		giver = "talia",
+		kind = "main",
+		requires = { quests = { "line" } },
+		objectives = {
+			{ id = "kill_breachers", label = "Разбить налётчиков у бочек", kind = "kill", targetId = "breacher", count = 6 },
+		},
+		rewards = {
+			{ kind = "module", id = "mod_explosion" },
+			{ kind = "xp", amount = 80 },
+			{ kind = "flag", id = "cracked_gate_done" },
 		},
 	},
 

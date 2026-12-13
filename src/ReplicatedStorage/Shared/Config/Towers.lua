@@ -18,7 +18,7 @@ local Towers: { [string]: TowerDef } = {
 				id = "cinder_2",
 				kind = "clear",
 				enemies = { "ember_wisp", "ember_wisp", "ash_crawler" },
-				rewards = { arcana = 40, shards = 3, xp = 30, moduleId = "ash_lance" },
+				rewards = { arcana = 40, shards = 3, xp = 30 }, -- Explosion now comes from quest 4 (author decision)
 			},
 			{
 				id = "cinder_3",
