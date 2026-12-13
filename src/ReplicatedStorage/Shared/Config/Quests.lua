@@ -10,8 +10,7 @@
 	- Basic Global modules are given for free by story quests, one problem at a time.
 	- Names, numbers and giver ids are placeholders until NPCs exist (CHAPTER1_SCRIPT.md).
 
-	Quests 0 ("The Awakened"), 2-4 (Split, Beam, Explosion) wait for NPC dialogue (talk) and the
-	Shelter shadow enemies, which do not exist in code yet. They are added when those exist.
+	Quests 0-2 exist. Quests 3-4 (Beam, Explosion) and the rest of the chapter are added stage by stage.
 ]]
 
 local Types = require(script.Parent.Parent.Types)
@@ -50,6 +49,24 @@ local Quests: { [string]: QuestDef } = {
 		rewards = {
 			{ kind = "xp", amount = 50 },
 			{ kind = "flag", id = "first_spark_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 2. Shadows broke through the outer fence; the hero helps cover the students.
+	-- Objective: defeat shadows. They stand in a shared zone (Config/SpawnZones.lua) and everyone who really
+	-- fought them gets credit (Shared/Contribution.lua). Reward: Split (neutral augment, per the script).
+	too_many_shadows = {
+		name = "Too Many Shadows",
+		giver = "talia",
+		kind = "main",
+		requires = { quests = { "first_spark" } },
+		objectives = {
+			{ id = "kill_shadows", label = "Победить теней у изгороди", kind = "kill", targetId = "shadow", count = 8 },
+		},
+		rewards = {
+			{ kind = "module", id = "mod_split" },
+			{ kind = "xp", amount = 40 },
+			{ kind = "flag", id = "too_many_shadows_done" },
 		},
 	},
 

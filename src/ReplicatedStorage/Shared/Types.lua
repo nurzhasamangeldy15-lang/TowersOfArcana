@@ -451,6 +451,7 @@ export type EnemyDef = {
 	phase2Damage: number?,
 	phase2AttackInterval: number?,
 	xpReward: number?,
+	respawnSeconds: number?, -- default CombatService ENEMY_RESPAWN_SECONDS
 }
 
 export type WorldBossDef = {
