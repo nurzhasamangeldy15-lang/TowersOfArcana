@@ -113,6 +113,8 @@ local ENEMY_APPEARANCES: { [string]: { size: Vector3, color: Color3 } } = {
 	fire_imp = { size = Vector3.new(3.5, 5, 3.5), color = Color3.fromRGB(196, 48, 36) },
 	cindermote = { size = Vector3.new(5.5, 6.5, 5.5), color = Color3.fromRGB(235, 52, 24) },
 	shadow = { size = Vector3.new(3, 4.2, 3), color = Color3.fromRGB(46, 30, 66) },
+	defiled = { size = Vector3.new(3, 5, 3), color = Color3.fromRGB(74, 60, 52) },
+	breacher = { size = Vector3.new(3.2, 4.4, 3.2), color = Color3.fromRGB(96, 40, 40) },
 	training_dummy = { size = Vector3.new(3, 4.5, 3), color = Color3.fromRGB(168, 132, 92) },
 }
 

@@ -39,6 +39,28 @@ local Enemies: { [string]: EnemyDef } = {
 		xpReward = 8,
 		respawnSeconds = 8,
 	},
+	-- Defiled ones march in a line to the gate (CHAPTER1_SCRIPT quest 3, teaches Beam).
+	defiled = {
+		name = "Defiled",
+		element = "neutral",
+		boss = false,
+		maxHealth = 110,
+		damage = 8,
+		attackInterval = 2,
+		xpReward = 12,
+		respawnSeconds = 10,
+	},
+	-- Raiders crowd around the barrels at the cracked gate (quest 4, teaches Explosion).
+	breacher = {
+		name = "Breacher",
+		element = "neutral",
+		boss = false,
+		maxHealth = 90,
+		damage = 6,
+		attackInterval = 2,
+		xpReward = 12,
+		respawnSeconds = 10,
+	},
 	ash_brute = { name = "Ash Brute", element = "ember", boss = false },
 	ash_caster = { name = "Ash Caster", element = "ember", boss = false },
 	cindermote = {

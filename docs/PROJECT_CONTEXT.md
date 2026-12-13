@@ -132,7 +132,7 @@ Towers Of Arcana: долгосрочная Roblox MMORPG. Вдохновение
 | Этаж | Враги | Arcana | Shards | XP | Модуль |
 |---|---|---|---|---|---|
 | 1 | 2 Ember Wisp | 25 | 2 | 20 | нет |
-| 2 | 2 Ember Wisp, Ash Crawler | 40 | 3 | 30 | ash_lance |
+| 2 | 2 Ember Wisp, Ash Crawler | 40 | 3 | 30 | нет (Explosion теперь за квест 4) |
 | 3 | Fire Imp | 60 | 5 | 50 | нет |
 | 4 (босс) | Cindermote | 120 | 10 | 100 | kiln_ward |
 - Награды этажа выдаются при зачистке этажа. Shards идут в элемент башни (ember).
