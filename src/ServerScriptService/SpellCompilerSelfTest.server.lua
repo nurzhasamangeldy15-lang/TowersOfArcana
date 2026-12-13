@@ -21,6 +21,8 @@ local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
+local QuestTracker = require(ReplicatedStorage.Shared.QuestTracker)
+local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
 local Quests = require(ReplicatedStorage.Shared.Config.Quests)
 local Towers = require(ReplicatedStorage.Shared.Config.Towers)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -2477,6 +2479,67 @@ do
 	local fresh = PlayerDataService.CreateDefaultProfile()
 	fresh.questLedger = { awakened = 1 }
 	check("dialogue_status_done_by_ledger_only", QuestEngine.Status(fresh, "awakened", Quests.awakened, Quests) == "done")
+end
+
+do
+	-- Stage 5b: abandon + tracker model
+	local now = 5000
+	local function withAwakened(): Types.Profile
+		local profile = PlayerDataService.CreateDefaultProfile()
+		local record = QuestEngine.NewRecord(Quests.awakened, 1)
+		record.state = "turnedIn"
+		record.rewardClaimed = true
+		profile.quests.awakened = record
+		profile.questLedger.awakened = 1
+		return profile
+	end
+
+	local p = withAwakened()
+	check("abandon_side_accept_ok", QuestEngine.Accept(p, "yard_drill", Quests.yard_drill, Quests, now).ok == true)
+	QuestEngine.RecordEvent(p, Quests, "hitDummy", "mod_projectile", 4, now)
+	check("abandon_side_progress_recorded", p.quests.yard_drill.objectives.dummy_hits == 4)
+	local ledgerBefore = p.questLedger.yard_drill
+	local ab = QuestEngine.Abandon(p, "yard_drill", Quests.yard_drill)
+	check("abandon_side_ok", ab.ok == true and p.quests.yard_drill == nil)
+	check("abandon_keeps_ledger", p.questLedger.yard_drill == ledgerBefore)
+	check("abandon_retake_ok", QuestEngine.Accept(p, "yard_drill", Quests.yard_drill, Quests, now).ok == true)
+	check("abandon_retake_progress_reset", p.quests.yard_drill.objectives.dummy_hits == 0)
+	check("abandon_not_active_refused", QuestEngine.Abandon(p, "first_spark", Quests.first_spark).error == "not_active")
+
+	local m = PlayerDataService.CreateDefaultProfile()
+	QuestEngine.Accept(m, "awakened", Quests.awakened, Quests, now)
+	check("abandon_main_refused", QuestEngine.Abandon(m, "awakened", Quests.awakened).error == "cannot_abandon")
+	check("abandon_main_still_active", m.quests.awakened ~= nil and m.quests.awakened.state == "active")
+
+	local c = withAwakened()
+	QuestEngine.Accept(c, "yard_drill", Quests.yard_drill, Quests, now)
+	QuestEngine.RecordEvent(c, Quests, "hitDummy", "mod_projectile", 10, now)
+	check("abandon_completed_refused", c.quests.yard_drill.state == "completed" and QuestEngine.Abandon(c, "yard_drill", Quests.yard_drill).ok == false)
+
+	-- Tracker model
+	local t = withAwakened()
+	QuestEngine.Accept(t, "yard_drill", Quests.yard_drill, Quests, now)
+	QuestEngine.Accept(t, "first_spark", Quests.first_spark, Quests, now + 1)
+	local entries = QuestTracker.Build(t.quests, Quests)
+	check("tracker_shows_active_only", #entries == 2)
+	check("tracker_main_before_side", entries[1].questId == "first_spark" and entries[2].questId == "yard_drill")
+	check("tracker_side_can_abandon", entries[2].canAbandon == true and entries[1].canAbandon == false)
+	check("tracker_line_uses_label", entries[2].lines[1].text == Quests.yard_drill.objectives[1].label and entries[2].lines[1].count == 10)
+	QuestEngine.RecordEvent(t, Quests, "hitDummy", "mod_projectile", 10, now)
+	local after = QuestTracker.Build(t.quests, Quests)
+	local drill
+	for _, e in after do
+		if e.questId == "yard_drill" then
+			drill = e
+		end
+	end
+	check("tracker_completed_has_hint", drill ~= nil and drill.completed and drill.hint ~= nil and drill.canAbandon == false)
+	local junk: any = { ghost = { state = "active", objectives = {}, acceptedAt = 1, rewardClaimed = false } }
+	check("tracker_ignores_unknown_quest", #QuestTracker.Build(junk, Quests) == 0)
+
+	-- yard_drill dialogues are complete
+	local d = Dialogues.quests.yard_drill
+	check("dialogue_yard_drill_complete", d ~= nil and #d.offer.lines > 0 and #d.active.lines > 0 and #d.ready.lines > 0 and d.ready.turnInLabel ~= "")
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

@@ -190,6 +190,21 @@ function QuestEngine.RecordEventForQuest(
 	return applyEventToQuest(def, record, kind, targetId, amount, now)
 end
 
+-- Drops an unfinished quest and its progress (author's rule: story quests cannot be abandoned, side quests can,
+-- trials per quest). Rewards already given stay; the ledger is untouched, so a one-time reward can never be
+-- collected twice by abandoning and retaking. A finished quest (completed or turned in) cannot be abandoned.
+function QuestEngine.Abandon(profile: Profile, questId: string, def: QuestDef): ActionResult
+	local record = profile.quests[questId]
+	if record == nil or record.state ~= "active" then
+		return { ok = false, error = "not_active" }
+	end
+	if not QuestRules.CanAbandon(def) then
+		return { ok = false, error = "cannot_abandon" }
+	end
+	profile.quests[questId] = nil
+	return { ok = true }
+end
+
 -- Turn-in is one synchronous step: check, mark, ledger, flags. Nothing here can yield.
 -- Returns the rewards the caller must still grant (xp, arcana, shards, module).
 function QuestEngine.TurnIn(profile: Profile, questId: string, def: QuestDef, now: number): TurnInResult

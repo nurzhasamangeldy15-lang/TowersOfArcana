@@ -87,6 +87,8 @@ export type ErrorCode =
 	| "cannot_accept"
 	| "cannot_turn_in"
 	| "bad_action"
+	| "cannot_abandon"
+	| "not_active"
 
 export type GrantReason =
 	"floor_clear"
@@ -398,6 +400,7 @@ export type ElementDef = {
 
 export type QuestObjective = {
 	id: string,
+	label: string?, -- text shown in the tracker
 	kind: ObjectiveKind,
 	targetId: string,
 	count: number,

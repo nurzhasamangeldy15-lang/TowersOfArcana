@@ -28,6 +28,7 @@ local specs: { RemoteSpec } = {
 	{ name = "TowerState", kind = "Event", direction = "ServerToClient" },
 	{ name = "RequestQuestAccept", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestQuestTurnIn", kind = "Function", direction = "ClientToServer" },
+	{ name = "RequestQuestAbandon", kind = "Function", direction = "ClientToServer" },
 	{ name = "QuestState", kind = "Event", direction = "ServerToClient" },
 	{ name = "DialogOpen", kind = "Event", direction = "ServerToClient" },
 	{ name = "RequestDialogAction", kind = "Function", direction = "ClientToServer" },
