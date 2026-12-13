@@ -2797,6 +2797,21 @@ do
 	-- The Refuge does not touch the Red Sanctum (its safe box spans X -52..88, Z -62..42)
 	local worldGroundMaxX = Refuge.origin.X + Refuge.groundMax.X
 	check("refuge_far_from_sanctum", worldGroundMaxX < -52 - 50)
+
+	-- Temporary travel pads: the Refuge pad is inside the walls (safe), the return pad is in the Sanctum hall.
+	local padWorld = Refuge.ToWorld(Refuge.travel.toSanctumPad)
+	check("travel_refuge_pad_inside_walls", Refuge.IsInSafeZone(padWorld + Vector3.new(0, 3, 0)))
+	check("travel_sanctum_arrival_in_hall", Refuge.travel.sanctumArrival.X > -52 and Refuge.travel.sanctumArrival.X < 52 and Refuge.travel.sanctumArrival.Z > -62 and Refuge.travel.sanctumArrival.Z < 42)
+	check("travel_return_pad_in_hall", Refuge.travel.fromSanctumPad.X > -52 and Refuge.travel.fromSanctumPad.X < 52 and Refuge.travel.fromSanctumPad.Z > -62 and Refuge.travel.fromSanctumPad.Z < 42)
+	check("travel_pad_not_in_building", (function()
+		local local_ = Refuge.travel.toSanctumPad
+		for _, def in Refuge.buildings do
+			if math.abs(local_.X - def.center.X) < def.size.X / 2 and math.abs(local_.Z - def.center.Z) < def.size.Z / 2 then
+				return false
+			end
+		end
+		return true
+	end)())
 end
 
 -- Quest 5: Fire Guardian encounter (data, trial spell, pure rules)

@@ -129,6 +129,17 @@ Refuge.outerFence = { z = 145, xMin = -80, xMax = 80, breachHalfWidth = 26, post
 
 Refuge.forest = { seed = 7, treeCount = 90, roadEndZ = 330, roadWidth = 16 }
 
+-- Temporary travel between the Refuge and the Red Sanctum (where the Cinder Ascent portal still stands).
+-- Replaced by a real road / the tower entrance later. All positions are WORLD positions except the Refuge pad.
+Refuge.travel = {
+	toSanctumPad = Vector3.new(-16, 0, 104), -- local, inside the gate
+	toSanctumLabel = "Дорога в Красный Санктум",
+	sanctumArrival = Vector3.new(0, 3.5, 24), -- same point SanctumService uses as its spawn
+	fromSanctumPad = Vector3.new(-12, 0, 30), -- world, inside the Sanctum hall near its spawn
+	fromSanctumLabel = "Дорога в Убежище",
+	cooldownSeconds = 3,
+}
+
 function Refuge.ToWorld(localPos: Vector3): Vector3
 	return Refuge.origin + localPos
 end
