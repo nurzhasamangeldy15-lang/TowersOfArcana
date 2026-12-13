@@ -2230,7 +2230,7 @@ do
 			if objective.kind == "floor" then
 				known = floorIds[objective.targetId] == true
 			elseif objective.kind == "equip" or objective.kind == "saveSpell" or objective.kind == "useModule" or objective.kind == "hitDummy" then
-				known = Modules[objective.targetId] ~= nil
+				known = objective.targetId == "*" or Modules[objective.targetId] ~= nil
 			elseif objective.kind == "kill" then
 				known = objective.targetId == "*" or Enemies[objective.targetId] ~= nil
 			end
@@ -2447,7 +2447,8 @@ do
 	check("dialogue_awakened_rewards_projectile", module_reward)
 	check("dialogue_awakened_second_turn_in_refused", QuestEngine.TurnIn(profile, "awakened", Quests.awakened, now).ok == false)
 	check("dialogue_awakened_cannot_be_retaken", QuestEngine.Accept(profile, "awakened", Quests.awakened, Quests, now).ok == false)
-	check("dialogue_talia_idle_after_quest", selectFor("talia").kind == "idle")
+	-- Talia now also offers the test side quest yard_drill once quest 0 is handed in.
+	check("dialogue_talia_offers_side_quest_after_quest", selectFor("talia").kind == "offer" and selectFor("talia").questId == "yard_drill")
 
 	-- Quest 1 at the Archivist
 	local archivist1 = selectFor("archivist")
