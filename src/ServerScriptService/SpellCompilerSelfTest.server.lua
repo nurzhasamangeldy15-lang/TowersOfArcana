@@ -33,6 +33,8 @@ local Interactions = require(ReplicatedStorage.Shared.Config.Interactions)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
 local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
+local Encounters = require(ReplicatedStorage.Shared.Config.Encounters)
+local EncounterRules = require(ReplicatedStorage.Shared.EncounterRules)
 local PlayerDataService = require(script.Parent.Services.PlayerDataService)
 local ModuleService = require(script.Parent.Services.ModuleService)
 local CombatService = require(script.Parent.Services.CombatService)
@@ -2701,6 +2703,66 @@ do
 		end
 	end
 	check("zone_gate_barrels_is_a_cluster", tight)
+end
+
+-- Quest 5: Fire Guardian encounter (data, trial spell, pure rules)
+do
+	local def = Encounters.defs.fire_guardian
+	check("encounter_def_exists", def ~= nil)
+	if def then
+		local quest = Quests[def.questId]
+		check("encounter_quest_exists", quest ~= nil)
+		local hasBossObjective = false
+		if quest then
+			for _, objective in quest.objectives do
+				if objective.kind == "defeatBoss" and objective.targetId == def.bossId then
+					hasBossObjective = true
+				end
+			end
+		end
+		check("encounter_quest_has_defeat_boss_objective", hasBossObjective)
+		check("encounter_boss_is_a_boss", Enemies[def.bossId] ~= nil and Enemies[def.bossId].boss == true)
+		local trialModulesExist = #def.trialSequence > 0
+		for _, moduleId in def.trialSequence do
+			if Modules[moduleId] == nil then
+				trialModulesExist = false
+			end
+		end
+		check("encounter_trial_modules_exist", trialModulesExist)
+		local trialCompile = SpellCompilerV2.Compile(def.trialSequence, { playerLevel = 5, ignoreProgression = true, capacity = 4 })
+		check("encounter_trial_spell_compiles", trialCompile.ok and trialCompile.root ~= nil)
+		check("encounter_trial_slot_valid", def.trialSlot == "defense" or def.trialSlot == "primary")
+		check("encounter_pad_outside_boss_attack_range", (def.padPosition - def.bossPosition).Magnitude > 22)
+		check("encounter_boss_inside_yard", TrainingYard.IsInBounds(def.bossPosition))
+		check("encounter_pad_inside_yard", TrainingYard.IsInBounds(def.padPosition))
+		check("encounter_leave_distance_covers_arena", def.leaveDistance > (def.padPosition - def.bossPosition).Magnitude)
+
+		check("encounter_pad_center_is_on_pad", EncounterRules.IsOnPad(def, def.padPosition))
+		check("encounter_far_is_not_on_pad", not EncounterRules.IsOnPad(def, def.padPosition + Vector3.new(def.padRadius + 3, 0, 0)))
+		check("encounter_other_floor_is_not_on_pad", not EncounterRules.IsOnPad(def, def.padPosition + Vector3.new(0, 40, 0)))
+		check("encounter_near_boss_not_left", not EncounterRules.HasLeft(def, def.bossPosition + Vector3.new(10, 0, 0)))
+		check("encounter_far_from_boss_has_left", EncounterRules.HasLeft(def, def.bossPosition + Vector3.new(def.leaveDistance + 5, 0, 0)))
+	end
+	check("encounter_start_when_active_on_pad", EncounterRules.ShouldStart("active", true, false, false))
+	check("encounter_no_start_without_quest", not EncounterRules.ShouldStart(nil, true, false, false))
+	check("encounter_no_start_when_completed", not EncounterRules.ShouldStart("completed", true, false, false))
+	check("encounter_no_start_off_pad", not EncounterRules.ShouldStart("active", false, false, false))
+	check("encounter_no_start_with_own_fight", not EncounterRules.ShouldStart("active", true, true, false))
+	check("encounter_no_start_when_busy", not EncounterRules.ShouldStart("active", true, false, true))
+
+	local quest5 = Quests.fire_guardian
+	check("quest5_exists", quest5 ~= nil)
+	if quest5 then
+		local rewardsWard = false
+		for _, reward in quest5.rewards or {} do
+			if reward.kind == "module" and reward.id == "mod_ward" then
+				rewardsWard = true
+			end
+		end
+		check("quest5_rewards_permanent_ward", rewardsWard)
+		check("quest5_requires_previous_quest", quest5.requires ~= nil and quest5.requires.quests ~= nil and quest5.requires.quests[1] == "cracked_gate")
+		check("quest5_requires_level_5", quest5.requires ~= nil and quest5.requires.level == 5)
+	end
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
