@@ -30,7 +30,7 @@ local Towers: { [string]: TowerDef } = {
 				id = "cinder_4",
 				kind = "boss",
 				boss = "cindermote",
-				rewards = { arcana = 120, shards = 10, xp = 100, moduleId = "kiln_ward" },
+				rewards = { arcana = 120, shards = 10, xp = 100 }, -- Ward now comes from quest 5 (author decision)
 			},
 		},
 	},

@@ -15,6 +15,7 @@ local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
 local SpellCompilerV2 = require(ReplicatedStorage.Shared.SpellCompilerV2)
 local CastLimits = require(ReplicatedStorage.Shared.Config.CastLimits)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
+local TrialAccess = require(script.Parent.TrialAccess)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local AreaSelfHit = require(ReplicatedStorage.Shared.AreaSelfHit)
 local StaffData = require(ReplicatedStorage.Shared.StaffData)
@@ -1411,7 +1412,9 @@ local function compileEquippedSpell(
 	profile: Profile,
 	spellSlot: SpellSlotId
 ): (CompiledSpell?, ErrorCode?, SpellCompileV2Result?)
-	local recipe = resolveRecipeForSlot(profile, spellSlot)
+	-- A trial spell (quest encounter) is server-made and temporary: it skips the ownership checks.
+	local trialRecipe = TrialAccess.GetRecipe(player, spellSlot)
+	local recipe = trialRecipe or resolveRecipeForSlot(profile, spellSlot)
 	if not recipe then
 		return nil, "not_equipped"
 	end
@@ -1421,18 +1424,20 @@ local function compileEquippedSpell(
 			if typeof(moduleId) ~= "string" or Modules[moduleId] == nil then
 				return nil, "bad_module"
 			end
-			if not ModuleService:HasModule(player, moduleId) then
-				return nil, "not_unlocked"
-			end
-			if not ModuleService:IsUsable(player, moduleId) then
-				return nil, "not_usable"
+			if trialRecipe == nil then
+				if not ModuleService:HasModule(player, moduleId) then
+					return nil, "not_unlocked"
+				end
+				if not ModuleService:IsUsable(player, moduleId) then
+					return nil, "not_usable"
+				end
 			end
 		end
 
 		local v2Res = SpellCompilerV2.Compile(recipe.sequence, {
 			playerLevel = profile.level,
 			mastery = CharacterData.GetMasteryBook(profile),
-			ignoreProgression = ModuleRegistry.IsDevUnlockAll(),
+			ignoreProgression = ModuleRegistry.IsDevUnlockAll() or trialRecipe ~= nil,
 			capacity = StaffData.EffectiveCapacity(spellSlot, #recipe.sequence),
 		})
 		if not v2Res.ok or not v2Res.root then

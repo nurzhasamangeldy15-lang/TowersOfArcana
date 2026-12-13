@@ -16,6 +16,7 @@ local SanctumService = require(ServicesFolder.SanctumService)
 local RefugeService = require(ServicesFolder.RefugeService)
 local QuestService = require(ServicesFolder.QuestService)
 local NpcService = require(ServicesFolder.NpcService)
+local EncounterService = require(ServicesFolder.EncounterService)
 local AchievementService = require(ServicesFolder.AchievementService)
 local TradeService = require(ServicesFolder.TradeService)
 local WorldBossService = require(ServicesFolder.WorldBossService)
@@ -32,6 +33,7 @@ local ordered: { Service } = {
 	RefugeService,
 	QuestService,
 	NpcService,
+	EncounterService,
 	AchievementService,
 	TradeService,
 	WorldBossService,
