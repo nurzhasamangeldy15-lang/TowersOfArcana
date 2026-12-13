@@ -25,6 +25,7 @@ local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
 local StaffRules = require(ReplicatedStorage.Shared.StaffRules)
 local StaffOwnership = require(ReplicatedStorage.Shared.StaffOwnership)
 local StaffLooks = require(ReplicatedStorage.Shared.Config.StaffLooks)
+local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
 local Contribution = require(ReplicatedStorage.Shared.Contribution)
 local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
@@ -2912,6 +2913,23 @@ do
 	check("tutorial_cannot_cast_before_quest0", StaffRules.CanCast(StaffOwnership.OwnsStarterStaff(tutorial), false, false).ok == false)
 	QuestEngine.Accept(tutorial, "awakened", Quests.awakened, Quests, 1)
 	check("tutorial_can_cast_after_accepting_quest0", StaffRules.CanCast(StaffOwnership.OwnsStarterStaff(tutorial), false, false).ok == true)
+end
+
+-- Service lifecycle: Bootstrap calls Init, Start and OnPlayerReady on every registered service,
+-- so a service without one of them breaks player loading for all services after it.
+do
+	local okRegistry, Registry = pcall(function()
+		return require(script.Parent.Services.Registry)
+	end)
+	check("registry_loads", okRegistry == true)
+	if okRegistry then
+		for _, service in Registry.Ordered do
+			local serviceName = tostring(service.Name)
+			check("service_has_init_" .. serviceName, typeof(service.Init) == "function")
+			check("service_has_start_" .. serviceName, typeof(service.Start) == "function")
+			check("service_has_on_player_ready_" .. serviceName, typeof(service.OnPlayerReady) == "function")
+		end
+	end
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

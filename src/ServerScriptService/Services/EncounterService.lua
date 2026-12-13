@@ -152,6 +152,9 @@ end
 
 function EncounterService:Init() end
 
+-- Bootstrap calls OnPlayerReady on every registered service; this one has nothing to do per player.
+function EncounterService:OnPlayerReady(_player: Player) end
+
 function EncounterService:Start()
 	if started then
 		return
