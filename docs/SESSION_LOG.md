@@ -167,3 +167,5 @@ Spellbook показывает три состояния (usable, owned but pend
 - Тесты на зачёт участникам, зону, квест, награду.
 - Известно: тени стоят на месте и бьют того, кто рядом (дальность 20), у манекенов они в 16 студах; зона временная.
 **Дальше:** Убежище (перенос NPC и зоны), квесты 3 (Beam) и 4 (Explosion), временный Ward для Cindermote.
+- **Исправление VFX:** дуга цепи (Chain, в том числе от Ward) рисовалась «на краю мира»: у Attachment `WorldPosition` задавался до `Parent`, и значение считалось локальным смещением от якоря. Теперь сначала `Parent`, потом `WorldPosition` (`SpellVfxController.spawnChainArc`). Закрывает TODO «Ward payload VFX arc invisible».
+- Studio: `Passed 462, Failed 0` для `feat/quest-shadows`.
