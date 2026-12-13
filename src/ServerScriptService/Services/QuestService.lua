@@ -14,7 +14,9 @@
 
 	talk events come from NpcService (dialogue). NPC distance: remote requests are checked through SetNpcChecker.
 
-	Not here yet (later stages): reach, defeatBoss, reachLevel, abandon, temporary modules.
+	Abandon: side quests and abandonable trials (QuestRules.CanAbandon), no NPC needed.
+
+	Not here yet (later stages): reach, defeatBoss, reachLevel, temporary modules.
 ]]
 
 local Players = game:GetService("Players")
@@ -125,6 +127,24 @@ function QuestService:Accept(player: Player, questId: string): ActionResult
 			end
 		end
 		return accepted
+	end)
+	if not ok then
+		return { ok = false, error = tostring(result) }
+	end
+	local actionResult = result :: ActionResult
+	if actionResult.ok then
+		QuestService:PushSnapshot(player)
+	end
+	return actionResult
+end
+
+function QuestService:Abandon(player: Player, questId: string): ActionResult
+	local def = Quests[questId]
+	if def == nil then
+		return { ok = false, error = "unknown_quest" }
+	end
+	local ok, result = PlayerDataService:Transact(player, function(profile)
+		return QuestEngine.Abandon(profile, questId, def)
 	end)
 	if not ok then
 		return { ok = false, error = tostring(result) }
@@ -281,6 +301,19 @@ function QuestService:Start()
 				return { ok = false, error = "no_npc" }
 			end
 			return QuestService:Accept(player, questId)
+		end
+	end
+
+	local requestAbandon = folder:FindFirstChild("RequestQuestAbandon")
+	if requestAbandon and requestAbandon:IsA("RemoteFunction") then
+		requestAbandon.OnServerInvoke = function(player: Player, questId: any): ActionResult
+			if typeof(questId) ~= "string" then
+				return { ok = false, error = "bad_quest" }
+			end
+			if rateLimited(player) then
+				return { ok = false, error = "rate_limited" }
+			end
+			return QuestService:Abandon(player, questId)
 		end
 	end
 

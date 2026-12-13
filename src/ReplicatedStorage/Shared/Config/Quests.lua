@@ -26,7 +26,7 @@ local Quests: { [string]: QuestDef } = {
 		giver = "talia",
 		kind = "main",
 		objectives = {
-			{ id = "talk_talia", kind = "talk", targetId = "talia", count = 1 },
+			{ id = "talk_talia", label = "Поговорить с Тальей", kind = "talk", targetId = "talia", count = 1 },
 		},
 		rewards = {
 			{ kind = "module", id = "mod_projectile" },
@@ -43,13 +43,28 @@ local Quests: { [string]: QuestDef } = {
 		kind = "main",
 		requires = { quests = { "awakened" } },
 		objectives = {
-			{ id = "build_spell", kind = "saveSpell", targetId = "mod_projectile", count = 1 },
+			{ id = "build_spell", label = "Собрать и сохранить заклинание с Projectile", kind = "saveSpell", targetId = "mod_projectile", count = 1 },
 			-- A cast counts only if it hits a training dummy in the yard (the quest is about the yard).
-			{ id = "hit_dummy", kind = "hitDummy", targetId = "mod_projectile", count = 3 },
+			{ id = "hit_dummy", label = "Попасть по манекену заклинанием с Projectile", kind = "hitDummy", targetId = "mod_projectile", count = 3 },
 		},
 		rewards = {
 			{ kind = "xp", amount = 50 },
 			{ kind = "flag", id = "first_spark_done" },
+		},
+	},
+
+	-- Test side quest [добавлено, можно переписать или удалить]: lets the tracker, the 3-side-quest limit and
+	-- abandoning be tried in the game. Any spell counts, one-time reward.
+	yard_drill = {
+		name = "Yard Drill",
+		giver = "talia",
+		kind = "side",
+		requires = { quests = { "awakened" } },
+		objectives = {
+			{ id = "dummy_hits", label = "Попасть по манекенам любым заклинанием", kind = "hitDummy", targetId = "*", count = 10 },
+		},
+		rewards = {
+			{ kind = "arcana", amount = 25 },
 		},
 	},
 }

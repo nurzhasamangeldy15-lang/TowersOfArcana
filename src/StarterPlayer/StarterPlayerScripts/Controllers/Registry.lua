@@ -22,6 +22,7 @@ local Controllers: { Controller } = {
 	require(controllersFolder:WaitForChild("TowerController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("QuestController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("DialogueController") :: ModuleScript) :: Controller,
+	require(controllersFolder:WaitForChild("QuestTrackerController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("AchievementController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("TradeController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("BossController") :: ModuleScript) :: Controller,
