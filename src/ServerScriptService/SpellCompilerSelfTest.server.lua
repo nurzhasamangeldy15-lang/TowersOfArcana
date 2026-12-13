@@ -2262,8 +2262,17 @@ do
 	check("quest_tutorial_quests_are_neutral_magic", #elementalInTutorial == 0, table.concat(elementalInTutorial, ", "))
 
 	-- first_spark played through the real mapping and engine
+	-- first_spark requires quest 0 ("awakened") to be handed in first.
+	local function markAwakenedDone(profile: Types.Profile)
+		local record = QuestEngine.NewRecord(Quests.awakened, 1)
+		record.state = "turnedIn"
+		record.rewardClaimed = true
+		profile.quests.awakened = record
+		profile.questLedger.awakened = 1
+	end
 	local function startFirstSpark(): Types.Profile
 		local profile = PlayerDataService.CreateDefaultProfile()
+		markAwakenedDone(profile)
 		QuestEngine.Accept(profile, "first_spark", Quests.first_spark, Quests, 10)
 		return profile
 	end
@@ -2317,6 +2326,7 @@ do
 	-- A spell saved BEFORE accepting still counts (applied to the new quest only).
 	local early = PlayerDataService.CreateDefaultProfile()
 	early.spells.primary = { sequence = { "mod_projectile" } }
+	markAwakenedDone(early)
 	QuestEngine.Accept(early, "first_spark", Quests.first_spark, Quests, 10)
 	for _, event in QuestEventMap.StateEvents(early.spells, early.loadout) do
 		QuestEngine.RecordEventForQuest(early, "first_spark", Quests.first_spark, event.kind, event.targetId, 1, 11)
