@@ -2681,6 +2681,15 @@ do
 	end
 	check("explosion_not_from_cinder_floor_2", floorGivesModule == false)
 
+	-- Ward no longer comes from the Cinder Ascent boss (floor 4); quest 5 gives it.
+	local bossFloorGivesModule = false
+	for _, floorDef in Towers.cinder_ascent.floors do
+		if floorDef.id == "cinder_4" and floorDef.rewards ~= nil and floorDef.rewards.moduleId ~= nil then
+			bossFloorGivesModule = true
+		end
+	end
+	check("ward_not_from_cinder_boss_floor", bossFloorGivesModule == false)
+
 	-- Line zone: all on one row; barrel zone: tight cluster (all within 6 studs of the center).
 	local lineZone = SpawnZones.defs.defiled_line
 	local sameRow = true
