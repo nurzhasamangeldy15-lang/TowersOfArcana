@@ -4,7 +4,7 @@
 	Looks of staves (placeholder greybox, replaced by real models later). Data only.
 	A real model can replace a look without code changes: put a Model named like the staff id
 	(e.g. "starter_staff") with a PrimaryPart called "Handle" into ReplicatedStorage/Assets/Staves.
-	castAnimationId: Roblox animation asset id played when a spell is cast ("" = no animation yet).
+	animations: Roblox animation asset ids (idle, cast, run, equip); "" = not made yet, a temporary procedural pose is used.
 ]]
 
 export type Look = {
@@ -22,7 +22,20 @@ local StaffLooks = {}
 StaffLooks.gripFromBottom = 2
 StaffLooks.gripTiltDegrees = 12
 
-StaffLooks.castAnimationId = ""
+-- Animation asset ids (made in the Animation Editor). "" = not made yet; the temporary procedural pose is used.
+StaffLooks.animations = {
+	idle = "", -- looped, holding the staff
+	cast = "",
+	run = "", -- looped while moving
+	equip = "", -- drawing the staff from the back
+}
+
+-- Temporary pose until the real animations exist: the right arm holds the staff a little forward
+-- and thrusts forward when a spell is cast. Angles in degrees around the shoulder.
+StaffLooks.proceduralPose = { enabled = true, holdDegrees = 28, castDegrees = 78, castSeconds = 0.16 }
+
+-- Where the staff rests on the back (stowed): offset from the torso and a diagonal tilt.
+StaffLooks.back = { offset = Vector3.new(0.4, 0.2, 0.75), tiltDegrees = 35 }
 
 StaffLooks.defs = {
 	-- Neutral beginner staff: wooden shaft, metal cap, small blue crystal, faint glow. No Order symbols.

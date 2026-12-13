@@ -144,6 +144,8 @@ local nextEnemyIndex = 0
 local lastDamageSeq = 0
 local started = false
 
+local castGate: ((Player) -> ActionResult)? = nil
+
 local CombatService = {
 	Name = "CombatService",
 	DamageDealt = Signal.new(),
@@ -1931,6 +1933,11 @@ function CombatService:GetDummyHealth(dummyId: string): (number?, number?)
 	return CombatService:GetTargetHealth(dummyId)
 end
 
+-- Set once by StaffService: returns { ok = false, error = "no_staff" } when the player may not cast.
+function CombatService:SetCastGate(gate: (Player) -> ActionResult)
+	castGate = gate
+end
+
 function CombatService:RequestCast(player: Player, abilityId: string, targetId: string?): ActionResult
 	local profile = PlayerDataService:GetProfile(player)
 	if not profile then
@@ -1955,6 +1962,13 @@ function CombatService:RequestCast(player: Player, abilityId: string, targetId: 
 	local zoneCheck = CombatService:CanCastAt(rootPart.Position)
 	if not zoneCheck.ok then
 		return zoneCheck
+	end
+	-- A mage needs a staff (StaffService decides; it also draws a stowed staff). Checked on the server only.
+	if castGate then
+		local gateResult = castGate(player)
+		if not gateResult.ok then
+			return gateResult
+		end
 	end
 
 	local now = os.clock()

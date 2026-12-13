@@ -1,32 +1,47 @@
 --!strict
 
 --[[
-	Staff in the hand (docs/STAFF_ENTITY.md, visual part of S2). A player who holds the starter staff
-	(Shared/StaffOwnership.lua, from quest 0) carries its model in the right hand; everybody sees it.
-	The model is rebuilt when the character spawns and removed if ownership is lost.
-	Model: a Model "EquippedStaff" welded to the hand. A real model in ReplicatedStorage/Assets/Staves/<staffId>
-	(PrimaryPart "Handle") replaces the placeholder. The staff carries no gameplay logic: spells still cast
-	through the existing combat code; this service only shows the staff and plays an optional cast animation.
+	Staff in hand or on the back (docs/STAFF_ENTITY.md). A player who holds the starter staff
+	(Shared/StaffOwnership.lua, from quest 0) carries its model; everybody sees it.
+	  - Equipped: in the right hand with a temporary arm pose; stowed: on the back (key Z / touch button).
+	  - Casting needs a staff, checked on the SERVER in CombatService:RequestCast through SetCastGate
+	    (Shared/StaffRules.lua). A stowed staff is drawn automatically when the player casts.
+	  - Developer mode: in Studio only, set Workspace attribute DevNoStaffRequired = true to cast without a staff.
+	Model: "EquippedStaff". A real model in ReplicatedStorage/Assets/Staves/<staffId> (PrimaryPart "Handle")
+	replaces the placeholder. Animation ids go in Config/StaffLooks.lua; until set, a procedural pose is used.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
+local Net = require(ReplicatedStorage.Shared.Net)
+local Types = require(ReplicatedStorage.Shared.Types)
 local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local StaffLooks = require(ReplicatedStorage.Shared.Config.StaffLooks)
 local StaffOwnership = require(ReplicatedStorage.Shared.StaffOwnership)
+local StaffRules = require(ReplicatedStorage.Shared.StaffRules)
 local CombatService = require(script.Parent.CombatService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local QuestService = require(script.Parent.QuestService)
 
+type ActionResult = Types.ActionResult
+
 local MODEL_NAME = "EquippedStaff"
+local TOGGLE_COOLDOWN = 0.4
 
 local StaffService = {
 	Name = "StaffService",
 }
 
 local started = false
-local castTracks: { [Player]: AnimationTrack } = {}
+local stowed: { [Player]: boolean } = {}
+local tracks: { [Player]: { [string]: AnimationTrack } } = {}
+local lastToggleAt: { [Player]: number } = {}
+local shoulderBase: { [Motor6D]: CFrame } = {}
+
+-- ---------- model ----------
 
 local function handOf(character: Model): BasePart?
 	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
@@ -36,7 +51,23 @@ local function handOf(character: Model): BasePart?
 	return nil
 end
 
-local function makePart(model: Model, name: string, size: Vector3, color: Color3, material: Enum.Material, shape: Enum.PartType?): Part
+local function torsoOf(character: Model): BasePart?
+	local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+	if torso and torso:IsA("BasePart") then
+		return torso
+	end
+	return nil
+end
+
+local function shoulderOf(character: Model): Motor6D?
+	local motor = character:FindFirstChild("RightShoulder", true)
+	if motor and motor:IsA("Motor6D") then
+		return motor
+	end
+	return nil
+end
+
+local function makePart(model: Model, name: string, size: Vector3, color: Color3, material: Enum.Material): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Size = size
@@ -49,14 +80,10 @@ local function makePart(model: Model, name: string, size: Vector3, color: Color3
 	part.Anchored = false
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	if shape then
-		part.Shape = shape
-	end
 	part.Parent = model
 	return part
 end
 
--- Placeholder staff: shaft along Y (Handle), metal cap and crystal on top, bound with WeldConstraints.
 local function buildPlaceholder(staffId: string): Model
 	local look = StaffLooks.defs[staffId] or StaffLooks.defs[StaffLooks.fallbackId]
 	local model = Instance.new("Model")
@@ -74,14 +101,11 @@ local function buildPlaceholder(staffId: string): Model
 		weld.Parent = part
 	end
 
-	local cap = makePart(model, "Cap", Vector3.new(0.6, 0.45, 0.6), look.capColor, Enum.Material.Metal)
-	attach(cap, top + 0.1)
+	attach(makePart(model, "Cap", Vector3.new(0.6, 0.45, 0.6), look.capColor, Enum.Material.Metal), top + 0.1)
+	attach(makePart(model, "Claw", Vector3.new(0.75, 0.2, 0.75), look.capColor, Enum.Material.Metal), top + 0.45)
 	local crystal = makePart(model, "Crystal", Vector3.new(0.45, 0.9, 0.45), look.crystalColor, Enum.Material.Neon)
 	attach(crystal, top + 0.75)
-	local claw = makePart(model, "Claw", Vector3.new(0.75, 0.2, 0.75), look.capColor, Enum.Material.Metal)
-	attach(claw, top + 0.45)
-	local foot = makePart(model, "Foot", Vector3.new(0.45, 0.3, 0.45), look.capColor, Enum.Material.Metal)
-	attach(foot, -top - 0.05)
+	attach(makePart(model, "Foot", Vector3.new(0.45, 0.3, 0.45), look.capColor, Enum.Material.Metal), -top - 0.05)
 
 	local light = Instance.new("PointLight")
 	light.Color = look.crystalColor
@@ -113,40 +137,131 @@ local function buildModel(staffId: string): Model
 	return buildPlaceholder(staffId)
 end
 
-local function equip(player: Player, character: Model)
-	if character:FindFirstChild(MODEL_NAME) then
+-- ---------- pose (temporary, replaced by real animations) ----------
+
+local function setArmPose(character: Model, degrees: number)
+	if not StaffLooks.proceduralPose.enabled then
 		return
 	end
-	local hand = handOf(character)
-	if not hand then
+	local motor = shoulderOf(character)
+	if not motor then
 		return
 	end
-	local def = StaffData.GetDefForSlot("primary")
-	local model = buildModel(def.id)
-	local handle = model.PrimaryPart
-	if not handle then
-		model:Destroy()
-		return
+	local base = shoulderBase[motor]
+	if not base then
+		base = motor.C0
+		shoulderBase[motor] = base
+		motor.Destroying:Connect(function()
+			shoulderBase[motor] = nil
+		end)
 	end
-	-- The hand holds the staff gripFromBottom studs above its lower end, leaning a little forward.
-	local length = handle.Size.Y
-	local grip = CFrame.new(0, -0.3, 0)
-		* CFrame.Angles(math.rad(-StaffLooks.gripTiltDegrees), 0, 0)
-		* CFrame.new(0, length / 2 - StaffLooks.gripFromBottom, 0)
-	model:PivotTo(hand.CFrame * grip)
-	local weld = Instance.new("WeldConstraint")
-	weld.Name = "StaffGrip"
-	weld.Part0 = hand
-	weld.Part1 = handle
-	weld.Parent = handle
-	model.Parent = character
+	motor.C0 = base * CFrame.Angles(math.rad(degrees), 0, 0)
 end
 
-local function unequip(character: Model)
-	local existing = character:FindFirstChild(MODEL_NAME)
-	if existing then
-		existing:Destroy()
+-- ---------- attach ----------
+
+-- Puts the staff in the hand (equipped) or on the back (stowed). Replaces the previous grip weld.
+local function place(character: Model, model: Model, isStowed: boolean)
+	local handle = model.PrimaryPart
+	if not handle then
+		return
 	end
+	local old = handle:FindFirstChild("StaffGrip")
+	if old then
+		old:Destroy()
+	end
+	local anchorPart = if isStowed then torsoOf(character) else handOf(character)
+	if not anchorPart then
+		return
+	end
+	local length = handle.Size.Y
+	local grip: CFrame
+	if isStowed then
+		grip = CFrame.new(StaffLooks.back.offset) * CFrame.Angles(0, 0, math.rad(StaffLooks.back.tiltDegrees))
+	else
+		grip = CFrame.new(0, -0.3, 0)
+			* CFrame.Angles(math.rad(-StaffLooks.gripTiltDegrees), 0, 0)
+			* CFrame.new(0, length / 2 - StaffLooks.gripFromBottom, 0)
+	end
+	model:PivotTo(anchorPart.CFrame * grip)
+	local weld = Instance.new("WeldConstraint")
+	weld.Name = "StaffGrip"
+	weld.Part0 = anchorPart
+	weld.Part1 = handle
+	weld.Parent = handle
+	setArmPose(character, if isStowed then 0 else StaffLooks.proceduralPose.holdDegrees)
+end
+
+-- ---------- animations (by asset id) ----------
+
+local function track(player: Player, key: string): AnimationTrack?
+	local id = (StaffLooks.animations :: any)[key] :: string?
+	if id == nil or id == "" then
+		return nil
+	end
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
+	if not animator then
+		return nil
+	end
+	local perPlayer = tracks[player]
+	if not perPlayer then
+		perPlayer = {}
+		tracks[player] = perPlayer
+	end
+	local existing = (perPlayer :: any)[key] :: AnimationTrack?
+	if existing and existing.Parent == animator then
+		return existing
+	end
+	local animation = Instance.new("Animation")
+	animation.AnimationId = id
+	local loaded = animator:LoadAnimation(animation)
+	if key == "idle" then
+		loaded.Priority = Enum.AnimationPriority.Idle
+		loaded.Looped = true
+	elseif key == "run" then
+		loaded.Priority = Enum.AnimationPriority.Movement
+		loaded.Looped = true
+	else
+		loaded.Priority = Enum.AnimationPriority.Action
+	end
+	(perPlayer :: any)[key] = loaded
+	return loaded
+end
+
+local function playOnce(player: Player, key: string)
+	local t = track(player, key)
+	if t then
+		t:Play()
+	end
+end
+
+local function castPose(player: Player)
+	local character = player.Character
+	if not character or not StaffLooks.proceduralPose.enabled then
+		return
+	end
+	if StaffLooks.animations.cast ~= "" then
+		return
+	end
+	setArmPose(character, StaffLooks.proceduralPose.castDegrees)
+	task.delay(StaffLooks.proceduralPose.castSeconds, function()
+		if character.Parent and character:FindFirstChild(MODEL_NAME) and not stowed[player] then
+			setArmPose(character, StaffLooks.proceduralPose.holdDegrees)
+		end
+	end)
+end
+
+-- ---------- ownership and state ----------
+
+local function owns(player: Player): boolean
+	local profile = PlayerDataService:GetProfile(player)
+	return profile ~= nil and StaffOwnership.OwnsStarterStaff(profile)
+end
+
+local function devBypass(): boolean
+	return RunService:IsStudio() and Workspace:GetAttribute("DevNoStaffRequired") == true
 end
 
 function StaffService:Refresh(player: Player)
@@ -155,34 +270,55 @@ function StaffService:Refresh(player: Player)
 	if not character or not character.Parent or not profile then
 		return
 	end
+	local existing = character:FindFirstChild(MODEL_NAME)
 	if StaffOwnership.OwnsStarterStaff(profile) then
-		equip(player, character)
-	else
-		unequip(character)
+		if existing and existing:IsA("Model") then
+			return
+		end
+		local def = StaffData.GetDefForSlot("primary")
+		local model = buildModel(def.id)
+		place(character, model, stowed[player] == true)
+		model.Parent = character
+		local idle = track(player, "idle")
+		if idle and not stowed[player] then
+			idle:Play()
+		end
+	elseif existing then
+		existing:Destroy()
+		setArmPose(character, 0)
 	end
 end
 
--- Optional cast animation (Config/StaffLooks.castAnimationId). Does nothing until an asset id is set.
-local function playCastAnimation(player: Player)
-	local id = StaffLooks.castAnimationId
-	if id == "" then
-		return
-	end
+local function setStowed(player: Player, value: boolean)
+	stowed[player] = value
 	local character = player.Character
-	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
-	if not animator or not character or not character:FindFirstChild(MODEL_NAME) then
-		return
+	local model = if character then character:FindFirstChild(MODEL_NAME) else nil
+	if character and model and model:IsA("Model") then
+		place(character, model, value)
+		if value then
+			local idle = track(player, "idle")
+			if idle then
+				idle:Stop()
+			end
+		else
+			playOnce(player, "equip")
+			local idle = track(player, "idle")
+			if idle then
+				idle:Play()
+			end
+		end
 	end
-	local track = castTracks[player]
-	if not track or track.Parent ~= animator then
-		local animation = Instance.new("Animation")
-		animation.AnimationId = id
-		track = animator:LoadAnimation(animation)
-		track.Priority = Enum.AnimationPriority.Action
-		castTracks[player] = track
+end
+
+local function castGate(player: Player): ActionResult
+	local decision = StaffRules.CanCast(owns(player), stowed[player] == true, devBypass())
+	if not decision.ok then
+		return { ok = false, error = decision.error or "no_staff" }
 	end
-	track:Play()
+	if decision.drawNow then
+		setStowed(player, false)
+	end
+	return { ok = true }
 end
 
 function StaffService:Init() end
@@ -193,16 +329,36 @@ function StaffService:Start()
 	end
 	started = true
 
+	CombatService:SetCastGate(castGate)
+	CombatService.SpellCast:Connect(function(player: any)
+		castPose(player)
+		playOnce(player, "cast")
+	end)
 	QuestService.StateChanged:Connect(function(player: any)
 		StaffService:Refresh(player)
 	end)
-	CombatService.SpellCast:Connect(function(player: any)
-		playCastAnimation(player)
-	end)
+
+	local toggle = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	local remote = if toggle then toggle:FindFirstChild("RequestStaffToggle") else nil
+	if remote and remote:IsA("RemoteFunction") then
+		remote.OnServerInvoke = function(player: Player): ActionResult
+			local now = os.clock()
+			if now - (lastToggleAt[player] or 0) < TOGGLE_COOLDOWN then
+				return { ok = false, error = "rate_limited" }
+			end
+			lastToggleAt[player] = now
+			local newState = StaffRules.Toggle(owns(player), stowed[player] == true)
+			if newState == nil then
+				return { ok = false, error = "no_staff" }
+			end
+			setStowed(player, newState)
+			return { ok = true }
+		end
+	end
 
 	local function watch(player: Player)
 		player.CharacterAdded:Connect(function(character: Model)
-			-- Wait for the rig and the saved data, then show the staff.
+			tracks[player] = nil
 			character:WaitForChild("Humanoid", 10)
 			for _ = 1, 40 do
 				if PlayerDataService:GetProfile(player) ~= nil then
@@ -212,6 +368,21 @@ function StaffService:Start()
 			end
 			if character.Parent then
 				StaffService:Refresh(player)
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					humanoid.Running:Connect(function(speed: number)
+						local run = track(player, "run")
+						if run and character:FindFirstChild(MODEL_NAME) and not stowed[player] then
+							if speed > 1 then
+								if not run.IsPlaying then
+									run:Play()
+								end
+							else
+								run:Stop()
+							end
+						end
+					end)
+				end
 			end
 		end)
 	end
@@ -220,7 +391,9 @@ function StaffService:Start()
 		watch(player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
-		castTracks[player] = nil
+		tracks[player] = nil
+		stowed[player] = nil
+		lastToggleAt[player] = nil
 	end)
 end
 
