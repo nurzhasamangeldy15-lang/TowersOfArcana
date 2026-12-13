@@ -865,6 +865,9 @@ function PlayerDataService.ReconcileProfile(saved: any): Profile?
 	return reconcile(saved)
 end
 
+-- Optional rewrite of the snapshot sent to the client (trial spells, see TrialAccess). The saved profile is never changed.
+local viewHook: ((Player, Profile) -> ())? = nil
+
 local function push(player: Player, profile: Profile)
 	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
 	if not folder then
@@ -872,7 +875,26 @@ local function push(player: Player, profile: Profile)
 	end
 	local remote = folder:FindFirstChild("ProfileSnapshot")
 	if remote and remote:IsA("RemoteEvent") then
-		remote:FireClient(player, deepCopy(profile))
+		local snapshot = deepCopy(profile)
+		if viewHook then
+			local ok, err = pcall(viewHook, player, snapshot)
+			if not ok then
+				warn("[PlayerDataService] view hook failed: " .. tostring(err))
+			end
+		end
+		remote:FireClient(player, snapshot)
+	end
+end
+
+function PlayerDataService:SetViewHook(hook: (Player, Profile) -> ())
+	viewHook = hook
+end
+
+-- Sends the current profile to the client again (for example after a trial spell is granted or revoked).
+function PlayerDataService:Refresh(player: Player)
+	local session = sessions[player]
+	if session and session.lockHeld then
+		push(player, session.profile)
 	end
 end
 

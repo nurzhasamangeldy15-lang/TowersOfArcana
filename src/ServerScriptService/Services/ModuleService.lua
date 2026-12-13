@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 
 local Signal = require(script.Parent.Parent.Internal.Signal)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local TrialAccess = require(script.Parent.TrialAccess)
 local UnlockService = require(script.Parent.UnlockService)
 local Types = require(ReplicatedStorage.Shared.Types)
 local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
@@ -335,6 +336,10 @@ function ModuleService:SetSpellSequence(player: Player, spellSlot: string, seque
 	local requiredLevel = getRequiredSlotLevel(SPELL_SLOT_TO_LEVEL_SLOT[spellSlot])
 	if not requiredLevel or (not ModuleRegistry.IsDevUnlockAll() and profile.level < requiredLevel) then
 		return { ok = false, error = "bad_slot" }
+	end
+	-- During a quest encounter the slot holds a trial spell: the real spell must not be changed meanwhile.
+	if TrialAccess.GetRecipe(player, spellSlot) ~= nil then
+		return { ok = false, error = "trial_active" }
 	end
 
 	if sequence == nil then

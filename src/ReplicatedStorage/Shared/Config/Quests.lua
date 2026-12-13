@@ -103,6 +103,30 @@ local Quests: { [string]: QuestDef } = {
 		},
 	},
 
+	-- CHAPTER1_SCRIPT quest 5. The Fire Guardian (Cindermote) broke out of a rift. Irven (the Archivist) lends a
+	-- Ward only for the duration of the fight (trial spell, Config/Encounters.lua); the permanent Ward comes as the
+	-- reward. Level 5 matches the defense slot level.
+	fire_guardian = {
+		name = "Fire Guardian",
+		giver = "archivist",
+		kind = "main",
+		requires = { level = 5, quests = { "cracked_gate" } },
+		objectives = {
+			{
+				id = "defeat_guardian",
+				label = "Победить Огненного стража на площадке испытания",
+				kind = "defeatBoss",
+				targetId = "cindermote",
+				count = 1,
+			},
+		},
+		rewards = {
+			{ kind = "module", id = "mod_ward" },
+			{ kind = "xp", amount = 120 },
+			{ kind = "flag", id = "fire_guardian_done" },
+		},
+	},
+
 	-- Test side quest [добавлено, можно переписать или удалить]: lets the tracker, the 3-side-quest limit and
 	-- abandoning be tried in the game. Any spell counts, one-time reward.
 	yard_drill = {
