@@ -1,0 +1,291 @@
+--!strict
+
+--[[
+	NPC service (docs/QUEST_SYSTEM.md stage 5): interactive NPCs, dialogue, quest hand-in.
+	The client only displays what the server sends and asks for "accept", "turnin" or "close".
+	For every request the server checks that the NPC exists, that the player stands next to it,
+	and that the requested action is the one the quest state allows right now.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local Types = require(ReplicatedStorage.Shared.Types)
+local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+local Quests = require(ReplicatedStorage.Shared.Config.Quests)
+local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+local StaffData = require(ReplicatedStorage.Shared.StaffData)
+local PlayerDataService = require(script.Parent.PlayerDataService)
+local QuestService = require(script.Parent.QuestService)
+
+type ActionResult = Types.ActionResult
+
+local REQUEST_COOLDOWN = 0.5
+local started = false
+local anchors: { [string]: BasePart } = {}
+local lastRequestAt: { [Player]: number } = {}
+
+local NpcService = {
+	Name = "NpcService",
+}
+
+local function rateLimited(player: Player): boolean
+	local now = os.clock()
+	local last = lastRequestAt[player]
+	if last ~= nil and now - last < REQUEST_COOLDOWN then
+		return true
+	end
+	lastRequestAt[player] = now
+	return false
+end
+
+local function makePart(parent: Instance, name: string, size: Vector3, cframe: CFrame, color: Color3, shape: Enum.PartType?): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.CFrame = cframe
+	part.Anchored = true
+	part.CanCollide = true
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = color
+	if shape then
+		part.Shape = shape
+	end
+	part.Parent = parent
+	return part
+end
+
+local function attachNameplate(head: BasePart, name: string, title: string, color: Color3)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Nameplate"
+	gui.Adornee = head
+	gui.Size = UDim2.fromOffset(200, 48)
+	gui.StudsOffset = Vector3.new(0, 2.2, 0)
+	gui.AlwaysOnTop = false
+	gui.MaxDistance = 60
+	gui.Parent = head
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.Size = UDim2.new(1, 0, 0.55, 0)
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextSize = 18
+	nameLabel.TextColor3 = color
+	nameLabel.TextStrokeTransparency = 0.4
+	nameLabel.Text = name
+	nameLabel.Parent = gui
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Position = UDim2.fromScale(0, 0.55)
+	titleLabel.Size = UDim2.new(1, 0, 0.45, 0)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Font = Enum.Font.Gotham
+	titleLabel.TextSize = 13
+	titleLabel.TextColor3 = Color3.fromRGB(210, 205, 198)
+	titleLabel.TextStrokeTransparency = 0.5
+	titleLabel.Text = title
+	titleLabel.Parent = gui
+end
+
+-- A simple placeholder figure (robe + head). Replaced by real models later; the prompt stays on the body.
+local function buildFigure(def: Npcs.NpcDef, parent: Instance): BasePart
+	local model = Instance.new("Model")
+	model.Name = "Npc_" .. def.id
+	model.Parent = parent
+	local floorTop = 0.12
+	local facing = CFrame.lookAt(
+		Vector3.new(def.position.X, floorTop, def.position.Z),
+		Vector3.new(def.lookAt.X, floorTop, def.lookAt.Z)
+	)
+	local body = makePart(model, "Body", Vector3.new(2.4, 4.2, 1.6), facing * CFrame.new(0, 2.1, 0), def.robeColor)
+	local head = makePart(model, "Head", Vector3.new(1.5, 1.5, 1.5), facing * CFrame.new(0, 4.95, 0), Color3.fromRGB(46, 38, 38), Enum.PartType.Ball)
+	makePart(model, "Sash", Vector3.new(2.5, 0.35, 1.7), facing * CFrame.new(0, 2.6, 0), def.accentColor)
+	attachNameplate(head, def.name, def.title, def.accentColor)
+	return body
+end
+
+local function findAnchor(path: { string }): BasePart?
+	local node: Instance? = Workspace:FindFirstChild("CinderSanctum")
+	for _, name in path do
+		if node == nil then
+			return nil
+		end
+		node = node:FindFirstChild(name)
+	end
+	if node and node:IsA("BasePart") then
+		return node
+	end
+	return nil
+end
+
+local function playerRoot(player: Player): BasePart?
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
+
+function NpcService:IsNear(player: Player, npcId: string): boolean
+	local anchor = anchors[npcId]
+	local root = playerRoot(player)
+	if not anchor or not anchor.Parent or not root then
+		return false
+	end
+	return (root.Position - anchor.Position).Magnitude <= Npcs.serverMaxDistance
+end
+
+local function dialogRemote(): RemoteEvent?
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	local remote = if folder then folder:FindFirstChild("DialogOpen") else nil
+	if remote and remote:IsA("RemoteEvent") then
+		return remote
+	end
+	return nil
+end
+
+-- Builds what the player should hear from this NPC right now, from the live quest state.
+local function selectionFor(player: Player, npcId: string): DialogueRules.Selection?
+	local profile = PlayerDataService:GetProfile(player)
+	if not profile then
+		return nil
+	end
+	local tokens = { capacity = tostring(StaffData.CapacityForSlot("primary")) }
+	return DialogueRules.Select(npcId, function(questId: string): string
+		local def = Quests[questId]
+		if not def then
+			return "locked"
+		end
+		return QuestEngine.Status(profile, questId, def, Quests)
+	end, Quests, Dialogues.quests, Dialogues.idle, tokens)
+end
+
+local function payloadFor(npcId: string, selection: DialogueRules.Selection): any
+	local def = Npcs.defs[npcId]
+	local anchor = anchors[npcId]
+	return {
+		npcId = npcId,
+		name = def.name,
+		title = def.title,
+		position = if anchor then anchor.Position else def.position,
+		kind = selection.kind,
+		questId = selection.questId,
+		lines = selection.lines,
+		buttonLabel = selection.buttonLabel,
+		action = selection.action,
+	}
+end
+
+local function openDialog(player: Player, npcId: string)
+	if rateLimited(player) or not NpcService:IsNear(player, npcId) then
+		return
+	end
+	-- Talking to the NPC counts for "talk" objectives (a quest that is active and waits for this NPC).
+	QuestService:ReportEvent(player, "talk", npcId, 1)
+	local selection = selectionFor(player, npcId)
+	local remote = dialogRemote()
+	if selection and remote then
+		remote:FireClient(player, payloadFor(npcId, selection))
+	end
+end
+
+local function handleAction(player: Player, npcId: any, action: any, questId: any): { [string]: any }
+	if typeof(npcId) ~= "string" or typeof(action) ~= "string" or Npcs.defs[npcId] == nil then
+		return { ok = false, error = "no_npc" }
+	end
+	if action == "close" then
+		return { ok = true }
+	end
+	if rateLimited(player) then
+		return { ok = false, error = "rate_limited" }
+	end
+	if not NpcService:IsNear(player, npcId) then
+		return { ok = false, error = "no_npc" }
+	end
+	local selection = selectionFor(player, npcId)
+	if not selection or selection.action == nil or selection.action ~= action or selection.questId ~= questId then
+		return { ok = false, error = "bad_action" }
+	end
+
+	local questToUse = selection.questId :: string
+	if action == "accept" then
+		local result = QuestService:Accept(player, questToUse)
+		if not result.ok then
+			return { ok = false, error = result.error }
+		end
+		-- The conversation itself is part of accepting: a "talk" objective for this NPC counts now.
+		QuestService:ReportEvent(player, "talk", npcId, 1)
+		local nextSelection = selectionFor(player, npcId)
+		if nextSelection and nextSelection.kind ~= "idle" then
+			return { ok = true, dialog = payloadFor(npcId, nextSelection) }
+		end
+		return { ok = true }
+	elseif action == "turnin" then
+		local result = QuestService:TurnIn(player, questToUse)
+		if not result.ok then
+			return { ok = false, error = result.error }
+		end
+		return { ok = true, turnedIn = questToUse }
+	end
+	return { ok = false, error = "bad_action" }
+end
+
+function NpcService:Init() end
+
+function NpcService:Start()
+	if started then
+		return
+	end
+	started = true
+
+	local folder = Instance.new("Folder")
+	folder.Name = "Npcs"
+	folder.Parent = Workspace
+
+	for npcId, def in Npcs.defs do
+		local anchor: BasePart? = if def.anchor then findAnchor(def.anchor) else nil
+		if anchor == nil then
+			anchor = buildFigure(def, folder)
+		end
+		local part = anchor :: BasePart
+		anchors[npcId] = part
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "TalkPrompt"
+		prompt.ActionText = "Говорить"
+		prompt.ObjectText = def.name
+		prompt.HoldDuration = 0
+		prompt.MaxActivationDistance = Npcs.interactDistance
+		prompt.RequiresLineOfSight = false
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.Parent = part
+		prompt.Triggered:Connect(function(player: Player)
+			openDialog(player, npcId)
+		end)
+	end
+
+	QuestService:SetNpcChecker(function(player: Player, npcId: string): boolean
+		return NpcService:IsNear(player, npcId)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastRequestAt[player] = nil
+	end)
+
+	local remotes = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	local requestAction = if remotes then remotes:FindFirstChild("RequestDialogAction") else nil
+	if requestAction and requestAction:IsA("RemoteFunction") then
+		requestAction.OnServerInvoke = function(player: Player, npcId: any, action: any, questId: any): any
+			return handleAction(player, npcId, action, questId)
+		end
+	end
+end
+
+function NpcService:OnPlayerReady(_player: Player) end
+
+return NpcService

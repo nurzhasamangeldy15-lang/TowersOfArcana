@@ -2341,4 +2341,132 @@ do
 	check("quest_event_without_accepted_quest_ignored", next(idle.quests) == nil)
 end
 
+-- Quests stage 5. NPC dialogue and the quest 0 / quest 1 cycle
+do
+	local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+	local Quests = require(ReplicatedStorage.Shared.Config.Quests)
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+
+	check("dialogue_quest_config_valid", #QuestValidator.Validate(Quests) == 0)
+	check("dialogue_first_spark_requires_awakened", Quests.first_spark.requires ~= nil and Quests.first_spark.requires.quests ~= nil and Quests.first_spark.requires.quests[1] == "awakened")
+	check("dialogue_awakened_talks_to_giver", Quests.awakened.objectives[1].kind == "talk" and Quests.awakened.objectives[1].targetId == Quests.awakened.giver)
+
+	-- Config completeness: every quest has all three texts, every NPC id exists.
+	local complete = true
+	local npcsExist = true
+	local linesValid = true
+	for questId, def in Quests do
+		local text = Dialogues.quests[questId]
+		if text == nil or #text.offer.lines == 0 or #text.active.lines == 0 or #text.ready.lines == 0 or text.offer.acceptLabel == "" or text.ready.turnInLabel == "" then
+			complete = false
+		end
+		if Npcs.defs[def.giver] == nil or Npcs.defs[def.turnInTo or def.giver] == nil then
+			npcsExist = false
+		end
+		if text then
+			for _, group in { text.offer.lines, text.active.lines, text.ready.lines } do
+				for _, line in group do
+					if (line.s ~= "npc" and line.s ~= "player") or line.t == "" then
+						linesValid = false
+					end
+				end
+			end
+		end
+	end
+	check("dialogue_every_quest_has_all_texts", complete)
+	check("dialogue_quest_npcs_exist", npcsExist)
+	check("dialogue_lines_valid", linesValid)
+	local talkTargetsExist = true
+	for _, def in Quests do
+		for _, objective in def.objectives do
+			if objective.kind == "talk" and Npcs.defs[objective.targetId] == nil then
+				talkTargetsExist = false
+			end
+		end
+	end
+	check("dialogue_talk_targets_exist", talkTargetsExist)
+
+	-- Token formatting
+	local formatted = DialogueRules.Format({ { s = "npc", t = "holds {capacity} items {unknown}" } }, { capacity = "5" })
+	check("dialogue_format_replaces_token", formatted[1].t == "holds 5 items {unknown}")
+
+	local profile = PlayerDataService.CreateDefaultProfile()
+	local now = 1000
+	local function statusOf(questId: string): string
+		local def = Quests[questId]
+		if not def then
+			return "locked"
+		end
+		return QuestEngine.Status(profile, questId, def, Quests)
+	end
+	local function selectFor(npcId: string)
+		return DialogueRules.Select(npcId, statusOf, Quests, Dialogues.quests, Dialogues.idle, { capacity = "5" })
+	end
+
+	-- Fresh player
+	check("dialogue_status_awakened_available", statusOf("awakened") == "available")
+	check("dialogue_status_first_spark_locked", statusOf("first_spark") == "locked")
+	local talia1 = selectFor("talia")
+	check("dialogue_talia_offers_awakened", talia1.kind == "offer" and talia1.questId == "awakened" and talia1.action == "accept")
+	check("dialogue_archivist_idle_before_awakened", selectFor("archivist").kind == "idle")
+	check("dialogue_unknown_npc_idle_empty", selectFor("nobody").kind == "idle" and #selectFor("nobody").lines == 0)
+
+	-- Quest 0: accept, the conversation counts, turn in
+	local accepted = QuestEngine.Accept(profile, "awakened", Quests.awakened, Quests, now)
+	check("dialogue_accept_awakened_ok", accepted.ok == true)
+	check("dialogue_talk_to_wrong_npc_no_progress", #QuestEngine.RecordEvent(profile, Quests, "talk", "archivist", 1, now) == 0)
+	check("dialogue_talk_to_giver_completes", #QuestEngine.RecordEvent(profile, Quests, "talk", "talia", 1, now) == 1 and profile.quests.awakened.state == "completed")
+	local talia2 = selectFor("talia")
+	check("dialogue_talia_ready_to_turn_in", talia2.kind == "ready" and talia2.action == "turnin" and talia2.questId == "awakened")
+	check("dialogue_archivist_still_idle_until_turn_in", selectFor("archivist").kind == "idle")
+
+	local turnIn = QuestEngine.TurnIn(profile, "awakened", Quests.awakened, now)
+	check("dialogue_turn_in_awakened_ok", turnIn.ok == true)
+	check("dialogue_awakened_sets_flag", profile.flags.awakened_done == true)
+	local module_reward = false
+	for _, reward in turnIn.rewards or {} do
+		if reward.kind == "module" and reward.id == "mod_projectile" then
+			module_reward = true
+		end
+	end
+	check("dialogue_awakened_rewards_projectile", module_reward)
+	check("dialogue_awakened_second_turn_in_refused", QuestEngine.TurnIn(profile, "awakened", Quests.awakened, now).ok == false)
+	check("dialogue_awakened_cannot_be_retaken", QuestEngine.Accept(profile, "awakened", Quests.awakened, Quests, now).ok == false)
+	check("dialogue_talia_idle_after_quest", selectFor("talia").kind == "idle")
+
+	-- Quest 1 at the Archivist
+	local archivist1 = selectFor("archivist")
+	check("dialogue_archivist_offers_first_spark", archivist1.kind == "offer" and archivist1.questId == "first_spark")
+	local hasCapacityToken = false
+	for _, line in archivist1.lines do
+		if string.find(line.t, "{capacity}", 1, true) then
+			hasCapacityToken = true
+		end
+	end
+	check("dialogue_capacity_token_replaced", hasCapacityToken == false)
+	check("dialogue_capacity_number_shown", string.find(table.concat((function()
+		local texts: { string } = {}
+		for _, line in archivist1.lines do
+			table.insert(texts, line.t)
+		end
+		return texts
+	end)(), " "), "5", 1, true) ~= nil)
+	check("dialogue_accept_first_spark_ok", QuestEngine.Accept(profile, "first_spark", Quests.first_spark, Quests, now).ok == true)
+	check("dialogue_archivist_reminds_when_active", selectFor("archivist").kind == "active" and selectFor("archivist").action == nil)
+	QuestEngine.RecordEvent(profile, Quests, "saveSpell", "mod_projectile", 1, now)
+	QuestEngine.RecordEvent(profile, Quests, "hitDummy", "mod_projectile", 3, now)
+	check("dialogue_first_spark_completed", profile.quests.first_spark.state == "completed")
+	check("dialogue_archivist_ready_to_turn_in", selectFor("archivist").kind == "ready")
+	check("dialogue_first_spark_turn_in_ok", QuestEngine.TurnIn(profile, "first_spark", Quests.first_spark, now).ok == true)
+	check("dialogue_archivist_idle_at_end", selectFor("archivist").kind == "idle")
+
+	-- Status helper edge cases
+	local fresh = PlayerDataService.CreateDefaultProfile()
+	fresh.questLedger = { awakened = 1 }
+	check("dialogue_status_done_by_ledger_only", QuestEngine.Status(fresh, "awakened", Quests.awakened, Quests) == "done")
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

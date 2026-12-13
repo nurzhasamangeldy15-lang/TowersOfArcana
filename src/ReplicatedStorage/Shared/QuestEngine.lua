@@ -92,6 +92,27 @@ function QuestEngine.Accept(profile: Profile, questId: string, def: QuestDef, de
 	return { ok = true }
 end
 
+export type QuestStatus = "done" | "completed" | "active" | "available" | "locked"
+
+-- Where the quest stands for this player (used by dialogue to decide what an NPC says).
+function QuestEngine.Status(profile: Profile, questId: string, def: QuestDef, defs: { [string]: QuestDef }): QuestStatus
+	local record = profile.quests[questId]
+	if (record ~= nil and record.state == "turnedIn") or wasRewarded(profile, questId) then
+		return "done"
+	end
+	if record ~= nil then
+		if record.state == "completed" then
+			return "completed"
+		end
+		return "active"
+	end
+	local allowed = QuestEngine.CanAccept(profile, questId, def, defs)
+	if allowed then
+		return "available"
+	end
+	return "locked"
+end
+
 local function allObjectivesDone(def: QuestDef, record: QuestRecord): boolean
 	for _, objective in def.objectives do
 		if (record.objectives[objective.id] or 0) < objective.count then

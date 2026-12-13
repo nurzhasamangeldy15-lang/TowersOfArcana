@@ -18,12 +18,30 @@ local Types = require(script.Parent.Parent.Types)
 type QuestDef = Types.QuestDef
 
 local Quests: { [string]: QuestDef } = {
-	-- CHAPTER1_SCRIPT quest 1. Captain Talia leads the hero to the training yard.
+	-- CHAPTER1_SCRIPT quest 0. The hero wakes up in the Shelter and Captain Talia hands over the starter staff.
+	-- The only objective is the conversation itself (counted when the quest is accepted at Talia).
+	-- Reward: Projectile (already a starter module, so granting it is a harmless no-op) and a story flag.
+	awakened = {
+		name = "The Awakened",
+		giver = "talia",
+		kind = "main",
+		objectives = {
+			{ id = "talk_talia", kind = "talk", targetId = "talia", count = 1 },
+		},
+		rewards = {
+			{ kind = "module", id = "mod_projectile" },
+			{ kind = "flag", id = "awakened_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 1. The Archivist explains that spells are built from components.
+	-- Giver changed from Talia to the Archivist (author's scenario: Talia sends the hero to the Archivist).
 	-- Teaches the core loop in its smallest form: put a module in the staff, hit a training dummy with it.
 	first_spark = {
 		name = "First Spark",
-		giver = "talia",
+		giver = "archivist",
 		kind = "main",
+		requires = { quests = { "awakened" } },
 		objectives = {
 			{ id = "build_spell", kind = "saveSpell", targetId = "mod_projectile", count = 1 },
 			-- A cast counts only if it hits a training dummy in the yard (the quest is about the yard).
