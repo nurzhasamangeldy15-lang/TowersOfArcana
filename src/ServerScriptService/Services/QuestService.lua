@@ -42,6 +42,7 @@ local REQUEST_COOLDOWN = 0.5
 local QuestService = {
 	Name = "QuestService",
 	QuestTurnedIn = Signal.new(),
+	StateChanged = Signal.new(), -- (player) after every snapshot push: quest state may have changed
 }
 
 local started = false
@@ -68,6 +69,7 @@ function QuestService:PushSnapshot(player: Player)
 		quests = profile.quests,
 		flags = profile.flags,
 	})
+	QuestService.StateChanged:Fire(player)
 end
 
 local function rateLimited(player: Player): boolean
