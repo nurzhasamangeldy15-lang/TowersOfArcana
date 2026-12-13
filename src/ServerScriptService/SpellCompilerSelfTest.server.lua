@@ -22,6 +22,8 @@ local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
 local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+local StaffOwnership = require(ReplicatedStorage.Shared.StaffOwnership)
+local StaffLooks = require(ReplicatedStorage.Shared.Config.StaffLooks)
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
 local Contribution = require(ReplicatedStorage.Shared.Contribution)
 local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
@@ -1854,8 +1856,8 @@ end
 do
 	local StaffData = require(ReplicatedStorage.Shared.StaffData)
 	local Staves = require(ReplicatedStorage.Shared.Config.Staves)
-	check("staff_primary_capacity_interim", StaffData.CapacityForSlot("primary") == CastLimits.interimCapacity)
-	check("staff_defense_capacity_interim", StaffData.CapacityForSlot("defense") == CastLimits.interimCapacity)
+	check("staff_primary_capacity_is_4", StaffData.CapacityForSlot("primary") == 4)
+	check("staff_defense_capacity_is_4", StaffData.CapacityForSlot("defense") == 4)
 	check("staff_unknown_slot_falls_back", StaffData.CapacityForSlot("nope") == StaffData.CapacityForSlot("primary"))
 	check("staff_nil_slot_falls_back", StaffData.GetDefForSlot(nil).id == Staves.fallbackId)
 	check("staff_unknown_def_falls_back", StaffData.GetDef("missing").id == Staves.fallbackId)
@@ -2872,6 +2874,26 @@ do
 		check("quest5_requires_previous_quest", quest5.requires ~= nil and quest5.requires.quests ~= nil and quest5.requires.quests[1] == "cracked_gate")
 		check("quest5_requires_level_5", quest5.requires ~= nil and quest5.requires.level == 5)
 	end
+end
+
+do
+	-- Starter staff in hand (ownership rule + looks data)
+	local fresh = PlayerDataService.CreateDefaultProfile()
+	check("staff_not_owned_before_quest0", StaffOwnership.OwnsStarterStaff(fresh) == false)
+	local accepted = PlayerDataService.CreateDefaultProfile()
+	accepted.quests.awakened = QuestEngine.NewRecord(Quests.awakened, 1)
+	check("staff_owned_after_accepting_quest0", StaffOwnership.OwnsStarterStaff(accepted) == true)
+	local flagged = PlayerDataService.CreateDefaultProfile()
+	flagged.flags.awakened_done = true
+	check("staff_owned_with_done_flag", StaffOwnership.OwnsStarterStaff(flagged) == true)
+	local other = PlayerDataService.CreateDefaultProfile()
+	other.quests.first_spark = QuestEngine.NewRecord(Quests.first_spark, 1)
+	check("staff_not_owned_by_other_quests", StaffOwnership.OwnsStarterStaff(other) == false)
+
+	local look = StaffLooks.defs[StaffLooks.fallbackId]
+	check("staff_look_for_starter", look ~= nil and look.length > StaffLooks.gripFromBottom and look.glowRange > 0)
+	check("staff_look_matches_starter_def", StaffLooks.defs[StaffData.GetDefForSlot("primary").id] ~= nil)
+	check("staff_cast_animation_unset_is_string", typeof(StaffLooks.castAnimationId) == "string")
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

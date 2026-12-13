@@ -2,7 +2,7 @@
 
 local CastLimits = {
 	defaultCapacity = 4,
-	-- Temporary cast capacity until replaced by staff capacity in the staves step.
+	-- Old temporary capacity; only used by migration/grandfathering tests now (the starter staff holds defaultCapacity).
 	interimCapacity = 5,
 	maxPayloadDepth = 3,
 	maxTotalShots = 12,

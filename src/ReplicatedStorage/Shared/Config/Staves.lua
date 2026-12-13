@@ -26,9 +26,8 @@ Staves.defs = {
 	starter_staff = {
 		id = "starter_staff",
 		name = "Starter Staff",
-		-- Target design capacity is 4 (CastLimits.defaultCapacity). Until balancing, keep the interim 5
-		-- so existing builds and tests behave exactly as before.
-		capacity = CastLimits.interimCapacity,
+		-- Author decision: the starter staff holds 4 modules. Saved longer sequences are kept (grandfathered).
+		capacity = CastLimits.defaultCapacity,
 		cooldownMultiplier = 1,
 		focusCostMultiplier = 1,
 		bonusElement = nil,
