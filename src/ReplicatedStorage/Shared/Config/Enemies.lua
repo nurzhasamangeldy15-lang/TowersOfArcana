@@ -28,6 +28,17 @@ local Enemies: { [string]: EnemyDef } = {
 		damage = 25,
 		xpReward = 30,
 	},
+	-- Weak demon from the rifts (CHAPTER1_SCRIPT quest 2). Stands in a shared spawn zone (Config/SpawnZones.lua).
+	shadow = {
+		name = "Shadow",
+		element = "neutral",
+		boss = false,
+		maxHealth = 70,
+		damage = 5,
+		attackInterval = 2,
+		xpReward = 8,
+		respawnSeconds = 8,
+	},
 	ash_brute = { name = "Ash Brute", element = "ember", boss = false },
 	ash_caster = { name = "Ash Caster", element = "ember", boss = false },
 	cindermote = {

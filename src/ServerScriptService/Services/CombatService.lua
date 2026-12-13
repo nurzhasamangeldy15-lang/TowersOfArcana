@@ -24,6 +24,8 @@ local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
 local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
+local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
+local Contribution = require(ReplicatedStorage.Shared.Contribution)
 
 type ActionResult = Types.ActionResult
 type BossSnapshot = Types.BossSnapshot
@@ -77,6 +79,8 @@ type CombatTarget = {
 	alive: boolean,
 	noRespawn: boolean,
 	countsForProgress: boolean,
+	respawnSeconds: number,
+	contributors: { [Player]: Contribution.Entry }, -- who dealt damage (Shared/Contribution.lua)
 	lastAttackAt: number,
 	staggeredUntil: number?,
 	burnUntil: number?,
@@ -87,6 +91,7 @@ type CombatTarget = {
 }
 
 local IS_STUDIO = RunService:IsStudio()
+local ContributionDefault = Contribution.Default
 
 local VALID_SPELL_SLOTS: { [string]: boolean } = {
 	primary = true,
@@ -107,6 +112,7 @@ local ENEMY_APPEARANCES: { [string]: { size: Vector3, color: Color3 } } = {
 	ash_crawler = { size = Vector3.new(4.2, 2.4, 4.2), color = Color3.fromRGB(92, 86, 98) },
 	fire_imp = { size = Vector3.new(3.5, 5, 3.5), color = Color3.fromRGB(196, 48, 36) },
 	cindermote = { size = Vector3.new(5.5, 6.5, 5.5), color = Color3.fromRGB(235, 52, 24) },
+	shadow = { size = Vector3.new(3, 4.2, 3), color = Color3.fromRGB(46, 30, 66) },
 	training_dummy = { size = Vector3.new(3, 4.5, 3), color = Color3.fromRGB(168, 132, 92) },
 }
 
@@ -1009,9 +1015,38 @@ local function resolveTargetsForCompiledSpell(
 	return hitEntries, nil, vfxPayload
 end
 
+-- Everyone who really took part in the fight shares the kill (quest progress, XP): the killer always
+-- (if they dealt damage), the others only with recent, meaningful damage and near the enemy.
+-- A player with no damage on this enemy never gets credit.
+local function creditedPlayers(killer: Player, target: CombatTarget): { Player }
+	local keys = Contribution.Qualified(target.contributors :: any, target.maxHealth, os.clock(), killer, ContributionDefault)
+	local origin = getTargetPosition(target)
+	local result: { Player } = {}
+	for _, key in keys do
+		local candidate = key :: Player
+		if candidate.Parent ~= Players then
+			continue
+		end
+		if candidate ~= killer then
+			local character = candidate.Character
+			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+			if not (root and root:IsA("BasePart")) or (root.Position - origin).Magnitude > ContributionDefault.maxDistance then
+				continue
+			end
+		end
+		table.insert(result, candidate)
+	end
+	if #result == 0 then
+		table.insert(result, killer) -- keeps the old single-player behavior for any odd case
+	end
+	return result
+end
+
 local function handleTargetDeath(player: Player, target: CombatTarget)
-	if target.countsForProgress then
-		CombatService.EnemyDefeated:Fire(player, target.id, target.defId)
+	local credited: { Player } = if target.countsForProgress then creditedPlayers(player, target) else {}
+	target.contributors = {}
+	for _, creditedPlayer in credited do
+		CombatService.EnemyDefeated:Fire(creditedPlayer, target.id, target.defId)
 	end
 	target.burnUntil = nil
 	target.nextBurnTickAt = nil
@@ -1034,13 +1069,15 @@ local function handleTargetDeath(player: Player, target: CombatTarget)
 		target.model:Destroy()
 		target.model = nil
 	end
-	if target.countsForProgress and target.xpReward > 0 then
-		PlayerDataService:AddXP(player, target.xpReward, "enemy_defeat")
+	if target.xpReward > 0 then
+		for _, creditedPlayer in credited do
+			PlayerDataService:AddXP(creditedPlayer, target.xpReward, "enemy_defeat")
+		end
 	end
 	if not target.noRespawn and target.defId then
 		local defId = target.defId
 		local respawnPos = target.defaultPosition
-		task.delay(ENEMY_RESPAWN_SECONDS, function()
+		task.delay(target.respawnSeconds, function()
 			if started then
 				CombatService:SpawnEnemy(defId, respawnPos)
 			end
@@ -1117,6 +1154,10 @@ local function applyDamageToTarget(
 			end
 			updateBossModelPhaseVisual(target)
 		end
+	end
+
+	if applied > 0 then
+		Contribution.Record(target.contributors :: any, player, applied, os.clock())
 	end
 
 	syncTargetAttributes(target)
@@ -1505,6 +1546,8 @@ function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn
 		alive = true,
 		noRespawn = noRespawn == true,
 		countsForProgress = def.countsForProgress ~= false,
+		respawnSeconds = def.respawnSeconds or ENEMY_RESPAWN_SECONDS,
+		contributors = {},
 		lastAttackAt = 0,
 		defaultPosition = spawnPosition,
 		model = model,
@@ -1766,6 +1809,13 @@ function CombatService:Start()
 
 	for _, dummyPos in TrainingYard.dummyPositions do
 		CombatService:SpawnEnemy("training_dummy", dummyPos, true)
+	end
+
+	-- Shared spawn zones (Config/SpawnZones.lua): enemies stand in the world for everyone and respawn.
+	for _, zone in SpawnZones.defs do
+		for _, position in zone.positions do
+			CombatService:SpawnEnemy(zone.enemyId, position)
+		end
 	end
 
 	task.spawn(function()

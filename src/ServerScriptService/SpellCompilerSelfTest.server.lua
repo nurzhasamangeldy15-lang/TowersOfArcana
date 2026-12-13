@@ -21,6 +21,8 @@ local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
+local Contribution = require(ReplicatedStorage.Shared.Contribution)
+local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
 local QuestTracker = require(ReplicatedStorage.Shared.QuestTracker)
 local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
 local Quests = require(ReplicatedStorage.Shared.Config.Quests)
@@ -2541,6 +2543,80 @@ do
 	-- yard_drill dialogues are complete
 	local d = Dialogues.quests.yard_drill
 	check("dialogue_yard_drill_complete", d ~= nil and #d.offer.lines > 0 and #d.active.lines > 0 and #d.ready.lines > 0 and d.ready.turnInLabel ~= "")
+end
+
+do
+	-- Stage 6: shared kill credit + quest 2 (too_many_shadows)
+	local cfg = Contribution.Default
+	local map: { [any]: Contribution.Entry } = {}
+	Contribution.Record(map, "a", 40, 100)
+	Contribution.Record(map, "b", 20, 101)
+	Contribution.Record(map, "scratch", 1, 102)
+	Contribution.Record(map, "stale", 50, 10)
+	Contribution.Record(map, "nan", 0 / 0, 100)
+	Contribution.Record(map, "neg", -5, 100)
+	local q = Contribution.Qualified(map, 100, 110, "a", cfg)
+	local set: { [any]: boolean } = {}
+	for _, key in q do
+		set[key] = true
+	end
+	check("contribution_killer_first", q[1] == "a")
+	check("contribution_helper_counts", set.b == true)
+	check("contribution_scratch_ignored", set.scratch == nil)
+	check("contribution_stale_ignored", set.stale == nil)
+	check("contribution_invalid_amounts_ignored", map.nan == nil and map.neg == nil)
+	check("contribution_stranger_no_credit", set.stranger == nil)
+	local solo: { [any]: Contribution.Entry } = {}
+	Contribution.Record(solo, "x", 1, 5)
+	check("contribution_killer_with_tiny_damage_counts", #Contribution.Qualified(solo, 1000, 6, "x", cfg) == 1)
+	check("contribution_no_killer_entry_no_credit", #Contribution.Qualified({}, 100, 6, "ghost", cfg) == 0)
+	check("contribution_accumulates", (function()
+		local m: { [any]: Contribution.Entry } = {}
+		for _ = 1, 5 do
+			Contribution.Record(m, "p", 3, 50)
+		end
+		return m.p.damage == 15
+	end)())
+
+	check("shadow_enemy_defined", Enemies.shadow ~= nil and Enemies.shadow.maxHealth ~= nil and Enemies.shadow.boss == false)
+	for zoneId, zone in SpawnZones.defs do
+		check("spawn_zone_enemy_exists_" .. zoneId, Enemies[zone.enemyId] ~= nil and #zone.positions > 0)
+		for index, position in zone.positions do
+			check(string.format("spawn_zone_%s_%d_in_open_ground", zoneId, index), TrainingYard.IsInBounds(position) or not (position.X >= -52 and position.X <= 52 and position.Z >= -62 and position.Z <= 42))
+		end
+	end
+
+	local def = Quests.too_many_shadows
+	check("quest2_defined", def ~= nil and def.kind == "main" and def.giver == "talia")
+	local p = PlayerDataService.CreateDefaultProfile()
+	check("quest2_locked_without_first_spark", QuestEngine.Accept(p, "too_many_shadows", def, Quests, 1).ok == false)
+	for _, id in { "awakened", "first_spark" } do
+		local record = QuestEngine.NewRecord(Quests[id], 1)
+		record.state = "turnedIn"
+		record.rewardClaimed = true
+		p.quests[id] = record
+		p.questLedger[id] = 1
+	end
+	check("quest2_accept_ok", QuestEngine.Accept(p, "too_many_shadows", def, Quests, 2).ok == true)
+	local killEvent = QuestEventMap.Kill("shadow")
+	check("quest2_kill_event_mapped", killEvent ~= nil and killEvent.kind == "kill" and killEvent.targetId == "shadow")
+	QuestEngine.RecordEvent(p, Quests, "kill", "shadow", 7, 3)
+	check("quest2_not_done_at_7", p.quests.too_many_shadows.state == "active")
+	QuestEngine.RecordEvent(p, Quests, "kill", "ember_wisp", 5, 3)
+	check("quest2_other_enemies_do_not_count", p.quests.too_many_shadows.state == "active")
+	QuestEngine.RecordEvent(p, Quests, "kill", "shadow", 1, 4)
+	check("quest2_done_at_8", p.quests.too_many_shadows.state == "completed")
+	local turn = QuestEngine.TurnIn(p, "too_many_shadows", def, 5)
+	local gotSplit = false
+	for _, reward in turn.rewards or {} do
+		if reward.kind == "module" and reward.id == "mod_split" then
+			gotSplit = true
+		end
+	end
+	check("quest2_turn_in_gives_split", turn.ok == true and gotSplit and p.flags.too_many_shadows_done == true)
+	check("quest2_no_second_reward", QuestEngine.TurnIn(p, "too_many_shadows", def, 6).ok == false)
+	local d2 = Dialogues.quests.too_many_shadows
+	check("dialogue_quest2_complete", d2 ~= nil and #d2.offer.lines > 0 and #d2.active.lines > 0 and #d2.ready.lines > 0)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
