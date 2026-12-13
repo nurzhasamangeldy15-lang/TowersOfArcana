@@ -2746,7 +2746,8 @@ do
 	check("refuge_buildings_do_not_overlap", overlapFound == false)
 	check("refuge_has_required_buildings", buildingById.AwakeningHouse ~= nil and buildingById.ArcaneArchive ~= nil and buildingById.GateTower_West ~= nil)
 
-	local tx1, tx2, tz1, tz2 = Refuge.TrainingBounds()
+	local trainingMin, trainingMax = Refuge.TrainingBounds()
+	local tx1, tx2, tz1, tz2 = trainingMin.X, trainingMax.X, trainingMin.Z, trainingMax.Z
 	local trainingOverlap = false
 	for _, def in Refuge.buildings do
 		local x1, x2, z1, z2 = footprint(def)
