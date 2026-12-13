@@ -25,6 +25,7 @@ local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
 local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
+local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
 local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
 local Contribution = require(ReplicatedStorage.Shared.Contribution)
 
@@ -1503,6 +1504,13 @@ end
 function CombatService:Init() end
 
 function CombatService:IsInSafeZone(position: Vector3): boolean
+	-- The Refuge: safe inside the walls except the training courtyard (Config/Refuge.lua).
+	if Refuge.IsInTraining(position) then
+		return false
+	end
+	if Refuge.IsInSafeZone(position) then
+		return true
+	end
 	if TrainingYard.IsInBounds(position) then
 		return false
 	end
@@ -1815,6 +1823,9 @@ function CombatService:Start()
 	end)
 
 	for _, dummyPos in TrainingYard.dummyPositions do
+		CombatService:SpawnEnemy("training_dummy", dummyPos, true)
+	end
+	for _, dummyPos in Refuge.ToWorldList(Refuge.training.dummies) do
 		CombatService:SpawnEnemy("training_dummy", dummyPos, true)
 	end
 

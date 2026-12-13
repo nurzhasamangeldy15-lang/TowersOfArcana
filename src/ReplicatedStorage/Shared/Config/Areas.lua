@@ -6,6 +6,9 @@
 ]]
 
 local TrainingYard = require(script.Parent.TrainingYard)
+local Refuge = require(script.Parent.Refuge)
+
+local RefugeTrainingMin, RefugeTrainingMax = Refuge.TrainingBounds()
 
 export type Area = {
 	min: Vector3,
@@ -18,6 +21,10 @@ Areas.defs = {
 	training_yard = {
 		min = TrainingYard.boundsMin,
 		max = TrainingYard.boundsMax,
+	},
+	refuge_training_courtyard = {
+		min = RefugeTrainingMin,
+		max = RefugeTrainingMax,
 	},
 } :: { [string]: Area }
 

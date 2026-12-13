@@ -21,6 +21,8 @@ local SpellTreeDescribe = require(ReplicatedStorage.Shared.SpellTreeDescribe)
 local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
+local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
 local Contribution = require(ReplicatedStorage.Shared.Contribution)
 local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
 local QuestTracker = require(ReplicatedStorage.Shared.QuestTracker)
@@ -2714,6 +2716,89 @@ do
 	check("zone_gate_barrels_is_a_cluster", tight)
 end
 
+do
+	-- Stage 8: the Refuge layout (Config/Refuge.lua)
+	local buildingById: { [string]: Refuge.BuildingDef } = {}
+	for _, def in Refuge.buildings do
+		buildingById[def.id] = def
+	end
+	local function footprint(def: Refuge.BuildingDef): (number, number, number, number)
+		return def.center.X - def.size.X / 2, def.center.X + def.size.X / 2, def.center.Z - def.size.Z / 2, def.center.Z + def.size.Z / 2
+	end
+	local function insideFootprint(def: Refuge.BuildingDef, p: Vector3): boolean
+		local x1, x2, z1, z2 = footprint(def)
+		return p.X > x1 and p.X < x2 and p.Z > z1 and p.Z < z2
+	end
+
+	local half = Refuge.wallHalf - Refuge.wallThickness / 2
+	local overlapFound = false
+	local outsideFound = false
+	for indexA, a in Refuge.buildings do
+		local ax1, ax2, az1, az2 = footprint(a)
+		if a.kind ~= "tower" and (ax1 < -half or ax2 > half or az1 < -half or az2 > half) then
+			outsideFound = true
+		end
+		-- no building overlaps the plaza circle
+		local nearestX = math.clamp(0, ax1, ax2)
+		local nearestZ = math.clamp(0, az1, az2)
+		if math.sqrt(nearestX * nearestX + nearestZ * nearestZ) < Refuge.plazaRadius then
+			overlapFound = true
+		end
+		for indexB, b in Refuge.buildings do
+			if indexB > indexA then
+				local bx1, bx2, bz1, bz2 = footprint(b)
+				if ax1 < bx2 and ax2 > bx1 and az1 < bz2 and az2 > bz1 then
+					overlapFound = true
+				end
+			end
+		end
+	end
+	check("refuge_buildings_inside_walls", outsideFound == false)
+	check("refuge_buildings_do_not_overlap", overlapFound == false)
+	check("refuge_has_required_buildings", buildingById.AwakeningHouse ~= nil and buildingById.ArcaneArchive ~= nil and buildingById.GateTower_West ~= nil)
+
+	local trainingMin, trainingMax = Refuge.TrainingBounds()
+	local tx1, tx2, tz1, tz2 = trainingMin.X, trainingMax.X, trainingMin.Z, trainingMax.Z
+	local trainingOverlap = false
+	for _, def in Refuge.buildings do
+		local x1, x2, z1, z2 = footprint(def)
+		local worldX1, worldX2 = x1 + Refuge.origin.X, x2 + Refuge.origin.X
+		local worldZ1, worldZ2 = z1 + Refuge.origin.Z, z2 + Refuge.origin.Z
+		if worldX1 < tx2 and worldX2 > tx1 and worldZ1 < tz2 and worldZ2 > tz1 then
+			trainingOverlap = true
+		end
+	end
+	check("refuge_training_free_of_buildings", trainingOverlap == false)
+	for index, dummy in Refuge.ToWorldList(Refuge.training.dummies) do
+		check("refuge_dummy_in_training_" .. tostring(index), Refuge.IsInTraining(dummy))
+	end
+
+	check("refuge_spawn_inside_awakening_house", insideFootprint(buildingById.AwakeningHouse, Refuge.spawn))
+	check("refuge_talia_inside_awakening_house", insideFootprint(buildingById.AwakeningHouse, Refuge.npcs.talia.position))
+	check("refuge_archivist_inside_archive", insideFootprint(buildingById.ArcaneArchive, Refuge.npcs.archivist.position))
+	check("npcs_use_refuge_positions", Npcs.defs.talia.position == Refuge.NpcPosition("talia") and Npcs.defs.archivist.position == Refuge.NpcPosition("archivist") and Npcs.defs.archivist.anchor == nil)
+
+	-- Safe zone: settlement safe, courtyard and outside not
+	check("refuge_plaza_is_safe", Refuge.IsInSafeZone(Refuge.ToWorld(Vector3.new(0, 3, 0))))
+	check("refuge_house_is_safe", CombatService:IsInSafeZone(Refuge.SpawnPosition()))
+	check("refuge_courtyard_not_safe", not CombatService:IsInSafeZone(Refuge.ToWorld(Refuge.training.center + Vector3.new(0, 3, 0))))
+	check("refuge_outside_gate_not_safe", not CombatService:IsInSafeZone(Refuge.ToWorld(Vector3.new(0, 3, 175))))
+	check("refuge_courtyard_boundary_not_safe", not CombatService:IsInSafeZone(Vector3.new(tx1 + 0.1, 3, (tz1 + tz2) / 2)))
+	check("refuge_next_to_courtyard_is_safe", CombatService:IsInSafeZone(Vector3.new(tx1 - 0.1, 3, (tz1 + tz2) / 2)))
+
+	-- Enemy zones are outside the walls, on the ground plate, and in combat territory
+	for zoneId, zone in SpawnZones.defs do
+		for index, position in zone.positions do
+			local localPos = position - Refuge.origin
+			check(string.format("refuge_zone_%s_%d_outside_walls_on_ground", zoneId, index), localPos.Z > Refuge.wallHalf + 4 and localPos.Z < Refuge.groundMax.Z and math.abs(localPos.X) < Refuge.groundMax.X and not CombatService:IsInSafeZone(position))
+		end
+	end
+
+	-- The Refuge does not touch the Red Sanctum (its safe box spans X -52..88, Z -62..42)
+	local worldGroundMaxX = Refuge.origin.X + Refuge.groundMax.X
+	check("refuge_far_from_sanctum", worldGroundMaxX < -52 - 50)
+end
+
 -- Quest 5: Fire Guardian encounter (data, trial spell, pure rules)
 do
 	local def = Encounters.defs.fire_guardian
@@ -2742,8 +2827,8 @@ do
 		check("encounter_trial_spell_compiles", trialCompile.ok and trialCompile.root ~= nil)
 		check("encounter_trial_slot_valid", def.trialSlot == "defense" or def.trialSlot == "primary")
 		check("encounter_pad_outside_boss_attack_range", (def.padPosition - def.bossPosition).Magnitude > 22)
-		check("encounter_boss_inside_yard", TrainingYard.IsInBounds(def.bossPosition))
-		check("encounter_pad_inside_yard", TrainingYard.IsInBounds(def.padPosition))
+		check("encounter_boss_inside_yard", Refuge.IsInTraining(def.bossPosition))
+		check("encounter_pad_inside_yard", Refuge.IsInTraining(def.padPosition))
 		check("encounter_leave_distance_covers_arena", def.leaveDistance > (def.padPosition - def.bossPosition).Magnitude)
 
 		check("encounter_pad_center_is_on_pad", EncounterRules.IsOnPad(def, def.padPosition))

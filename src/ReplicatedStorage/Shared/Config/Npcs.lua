@@ -1,8 +1,9 @@
 --!strict
 
+local Refuge = require(script.Parent.Refuge)
+
 --[[
-	Interactive NPCs (docs/CHAPTER1_SCRIPT.md). Placeholder positions inside Cinder Sanctum until the
-	neutral Shelter exists. Quests reference NPCs by these ids (giver, turnInTo, "talk" objectives).
+	Interactive NPCs (docs/CHAPTER1_SCRIPT.md). Positions come from Config/Refuge.lua (the neutral Refuge settlement). Quests reference NPCs by these ids (giver, turnInTo, "talk" objectives).
 	anchor: path under workspace.CinderSanctum to an existing placeholder part to attach the prompt to.
 ]]
 
@@ -27,8 +28,8 @@ Npcs.defs = {
 		id = "talia",
 		name = "Талья",
 		title = "Капитан обороны",
-		position = Vector3.new(38, 0, 4),
-		lookAt = Vector3.new(0, 0, -10),
+		position = Refuge.NpcPosition("talia"),
+		lookAt = Refuge.NpcLookAt("talia"),
 		anchor = nil,
 		robeColor = Color3.fromRGB(70, 82, 104),
 		accentColor = Color3.fromRGB(168, 196, 232),
@@ -37,9 +38,9 @@ Npcs.defs = {
 		id = "archivist",
 		name = "Архивариус",
 		title = "Хранитель знаний",
-		position = Vector3.new(30, 0, -10),
-		lookAt = Vector3.new(0, 0, -10),
-		anchor = { "SanctumLocations", "ArchivistPlaceholder", "PlaceholderBody" },
+		position = Refuge.NpcPosition("archivist"),
+		lookAt = Refuge.NpcLookAt("archivist"),
+		anchor = nil, -- stands in the Arcane Archive of the Refuge (the Sanctum placeholder is left untouched)
 		robeColor = Color3.fromRGB(110, 78, 42),
 		accentColor = Color3.fromRGB(232, 194, 124),
 	},

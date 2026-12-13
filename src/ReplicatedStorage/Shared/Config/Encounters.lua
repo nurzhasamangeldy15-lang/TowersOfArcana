@@ -1,11 +1,13 @@
 --!strict
 
+local Refuge = require(script.Parent.Refuge)
+
 --[[
 	Quest encounters (docs/QUEST_SYSTEM.md section 7). A boss fight outside the towers that starts when
 	a player with the active quest steps on the trial pad. While the fight lasts the player gets a
 	TRIAL spell in a slot (session only, never written to the profile).
 
-	Positions are placeholders inside the training yard until the Shelter exists; moving an encounter
+	Positions are in the training courtyard of the Refuge (Config/Refuge.lua); moving an encounter
 	is a data change here. The enemy AI does not walk, so the pad stays out of the boss attack range.
 ]]
 
@@ -31,9 +33,9 @@ Encounters.defs = {
 		questId = "fire_guardian",
 		bossId = "cindermote",
 		label = "Площадка испытания: Огненный страж",
-		padPosition = Vector3.new(50, 0.3, -12),
+		padPosition = Refuge.ToWorld(Vector3.new(44, 0.3, 74)),
 		padRadius = 5,
-		bossPosition = Vector3.new(74, 3.4, -12),
+		bossPosition = Refuge.ToWorld(Vector3.new(92, 3.4, 74)),
 		leaveDistance = 60,
 		trialSlot = "defense",
 		trialSequence = { "mod_ward" },
