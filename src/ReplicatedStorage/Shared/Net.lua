@@ -29,6 +29,8 @@ local specs: { RemoteSpec } = {
 	{ name = "RequestQuestAccept", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestQuestTurnIn", kind = "Function", direction = "ClientToServer" },
 	{ name = "QuestState", kind = "Event", direction = "ServerToClient" },
+	{ name = "DialogOpen", kind = "Event", direction = "ServerToClient" },
+	{ name = "RequestDialogAction", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestAchievementClaim", kind = "Function", direction = "ClientToServer" },
 	{ name = "RequestTradeInvite", kind = "Function", direction = "ClientToServer" },
 	{ name = "TradeAction", kind = "Function", direction = "ClientToServer" },

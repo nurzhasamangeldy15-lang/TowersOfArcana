@@ -12,8 +12,9 @@
 	The mapping from a service event to a quest event lives in Shared/QuestEventMap.lua. Other services can still report
 	events through QuestService:ReportEvent().
 
-	Not here yet (later stages): reach, talk, defeatBoss, reachLevel, NPC distance checks
-	(there are no NPC objects yet), abandon, temporary modules.
+	talk events come from NpcService (dialogue). NPC distance: remote requests are checked through SetNpcChecker.
+
+	Not here yet (later stages): reach, defeatBoss, reachLevel, abandon, temporary modules.
 ]]
 
 local Players = game:GetService("Players")
@@ -43,6 +44,7 @@ local QuestService = {
 
 local started = false
 local lastRequestAt: { [Player]: number } = {}
+local npcChecker: ((Player, string) -> boolean)? = nil
 
 local function questStateRemote(): RemoteEvent?
 	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
@@ -109,7 +111,7 @@ function QuestService:Accept(player: Player, questId: string): ActionResult
 	if def == nil then
 		return { ok = false, error = "unknown_quest" }
 	end
-	-- TODO: check the distance to the giver NPC when NPC objects exist (docs section 8).
+	-- The NPC distance check lives where the request comes from (NpcService, and the remote handlers below).
 	local ok, result = PlayerDataService:Transact(player, function(profile)
 		local now = os.time()
 		local accepted = QuestEngine.Accept(profile, questId, def, Quests, now)
@@ -139,7 +141,7 @@ function QuestService:TurnIn(player: Player, questId: string): ActionResult
 	if def == nil then
 		return { ok = false, error = "unknown_quest" }
 	end
-	-- TODO: check the distance to the turn-in NPC when NPC objects exist (docs section 8).
+	-- The NPC distance check lives where the request comes from (NpcService, and the remote handlers below).
 	local ok, result = PlayerDataService:Transact(player, function(profile)
 		return QuestEngine.TurnIn(profile, questId, def, os.time())
 	end)
@@ -234,6 +236,18 @@ local function connectEventSources()
 	end)
 end
 
+-- NpcService registers a check "is this player standing at that NPC?". Remote requests from clients
+-- (RequestQuestAccept / RequestQuestTurnIn) are refused when no check exists or it fails, so a client cannot
+-- take or hand in a quest from anywhere. Server code that already checked the NPC calls Accept/TurnIn directly.
+function QuestService:SetNpcChecker(checker: ((Player, string) -> boolean)?)
+	npcChecker = checker
+end
+
+local function nearNpc(player: Player, npcId: string): boolean
+	local checker = npcChecker
+	return checker ~= nil and checker(player, npcId)
+end
+
 function QuestService:Init() end
 
 function QuestService:Start()
@@ -259,6 +273,13 @@ function QuestService:Start()
 			if rateLimited(player) then
 				return { ok = false, error = "rate_limited" }
 			end
+			local def = Quests[questId]
+			if def == nil then
+				return { ok = false, error = "unknown_quest" }
+			end
+			if not nearNpc(player, def.giver) then
+				return { ok = false, error = "no_npc" }
+			end
 			return QuestService:Accept(player, questId)
 		end
 	end
@@ -271,6 +292,13 @@ function QuestService:Start()
 			end
 			if rateLimited(player) then
 				return { ok = false, error = "rate_limited" }
+			end
+			local def = Quests[questId]
+			if def == nil then
+				return { ok = false, error = "unknown_quest" }
+			end
+			if not nearNpc(player, def.turnInTo or def.giver) then
+				return { ok = false, error = "no_npc" }
 			end
 			return QuestService:TurnIn(player, questId)
 		end

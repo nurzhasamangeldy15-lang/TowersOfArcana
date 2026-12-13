@@ -75,6 +75,18 @@ export type ErrorCode =
 	| "not_enough_xp"
 	| "not_enough_shards"
 	| "max_rank"
+	| "bad_quest"
+	| "rate_limited"
+	| "no_npc"
+	| "unknown_quest"
+	| "already_active"
+	| "already_done"
+	| "requirements_not_met"
+	| "level_too_low"
+	| "quest_limit"
+	| "cannot_accept"
+	| "cannot_turn_in"
+	| "bad_action"
 
 export type GrantReason =
 	"floor_clear"
