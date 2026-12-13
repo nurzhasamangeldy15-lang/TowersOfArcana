@@ -13,6 +13,7 @@ local MasteryService = require(ServicesFolder.MasteryService)
 local PartyService = require(ServicesFolder.PartyService)
 local TowerService = require(ServicesFolder.TowerService)
 local SanctumService = require(ServicesFolder.SanctumService)
+local RefugeService = require(ServicesFolder.RefugeService)
 local QuestService = require(ServicesFolder.QuestService)
 local NpcService = require(ServicesFolder.NpcService)
 local AchievementService = require(ServicesFolder.AchievementService)
@@ -28,6 +29,7 @@ local ordered: { Service } = {
 	PartyService,
 	TowerService,
 	SanctumService,
+	RefugeService,
 	QuestService,
 	NpcService,
 	AchievementService,
