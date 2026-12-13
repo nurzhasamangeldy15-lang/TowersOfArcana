@@ -374,8 +374,10 @@ local function spawnChainArc(
 	local attachments: { Attachment } = {}
 	for _, point in points do
 		local att = Instance.new("Attachment")
-		att.WorldPosition = point
+		-- Parent first: WorldPosition on an unparented attachment is stored as a local offset, which put
+		-- the arc far away from the enemies (container sits at startPos, so the offset doubled).
 		att.Parent = container
+		att.WorldPosition = point
 		table.insert(attachments, att)
 	end
 

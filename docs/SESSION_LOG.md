@@ -176,3 +176,5 @@ Spellbook показывает три состояния (usable, owned but pend
 - Тексты реплик Тальи [добавлено, черновик], требует переписи автором. Обновлены подписи источника модулей в `ModuleRegistry` и три документа.
 - Самотест: цепочка квестов 2-3-4, нужные враги, награды, отсутствие модуля на этаже 2, форма зон.
 **Дальше:** Убежище (перенос NPC и зон), временный Ward для Cindermote (квест 5), источники `reach`/`defeatBoss`/`reachLevel`.
+- **Исправление VFX:** дуга цепи (Chain, в том числе от Ward) рисовалась «на краю мира»: у Attachment `WorldPosition` задавался до `Parent`, и значение считалось локальным смещением от якоря. Теперь сначала `Parent`, потом `WorldPosition` (`SpellVfxController.spawnChainArc`). Закрывает TODO «Ward payload VFX arc invisible».
+- Studio: `Passed 462, Failed 0` для `feat/quest-shadows`.
