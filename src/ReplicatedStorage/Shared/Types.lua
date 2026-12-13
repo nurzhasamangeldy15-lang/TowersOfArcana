@@ -87,6 +87,7 @@ export type ErrorCode =
 	| "cannot_accept"
 	| "cannot_turn_in"
 	| "bad_action"
+	| "no_staff"
 	| "cannot_abandon"
 	| "not_active"
 

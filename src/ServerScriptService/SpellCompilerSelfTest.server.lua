@@ -22,6 +22,7 @@ local WardPayload = require(ReplicatedStorage.Shared.WardPayload)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
 local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+local StaffRules = require(ReplicatedStorage.Shared.StaffRules)
 local StaffOwnership = require(ReplicatedStorage.Shared.StaffOwnership)
 local StaffLooks = require(ReplicatedStorage.Shared.Config.StaffLooks)
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
@@ -2893,7 +2894,24 @@ do
 	local look = StaffLooks.defs[StaffLooks.fallbackId]
 	check("staff_look_for_starter", look ~= nil and look.length > StaffLooks.gripFromBottom and look.glowRange > 0)
 	check("staff_look_matches_starter_def", StaffLooks.defs[StaffData.GetDefForSlot("primary").id] ~= nil)
-	check("staff_cast_animation_unset_is_string", typeof(StaffLooks.castAnimationId) == "string")
+	check("staff_animation_ids_are_strings", typeof(StaffLooks.animations.idle) == "string" and typeof(StaffLooks.animations.cast) == "string" and typeof(StaffLooks.animations.run) == "string" and typeof(StaffLooks.animations.equip) == "string")
+
+	-- Cast gate rules (the server applies them in CombatService:RequestCast)
+	local noStaff = StaffRules.CanCast(false, false, false)
+	check("staffrules_no_staff_cannot_cast", noStaff.ok == false and noStaff.error == "no_staff")
+	local inHand = StaffRules.CanCast(true, false, false)
+	check("staffrules_in_hand_casts", inHand.ok == true and inHand.drawNow == false)
+	local onBack = StaffRules.CanCast(true, true, false)
+	check("staffrules_stowed_casts_by_drawing", onBack.ok == true and onBack.drawNow == true)
+	check("staffrules_dev_mode_casts_without_staff", StaffRules.CanCast(false, false, true).ok == true)
+	check("staffrules_toggle_needs_staff", StaffRules.Toggle(false, false) == nil)
+	check("staffrules_toggle_flips", StaffRules.Toggle(true, false) == true and StaffRules.Toggle(true, true) == false)
+
+	-- Quest 0 teaching flow keeps working: whoever accepted quest 0 may cast, and the first quests need no more.
+	local tutorial = PlayerDataService.CreateDefaultProfile()
+	check("tutorial_cannot_cast_before_quest0", StaffRules.CanCast(StaffOwnership.OwnsStarterStaff(tutorial), false, false).ok == false)
+	QuestEngine.Accept(tutorial, "awakened", Quests.awakened, Quests, 1)
+	check("tutorial_can_cast_after_accepting_quest0", StaffRules.CanCast(StaffOwnership.OwnsStarterStaff(tutorial), false, false).ok == true)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
