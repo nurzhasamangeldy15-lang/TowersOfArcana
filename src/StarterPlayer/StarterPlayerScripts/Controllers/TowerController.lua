@@ -119,11 +119,24 @@ function TowerController.Start(remotes: Folder)
 	panel.Name = "Panel"
 	panel.Size = UDim2.fromOffset(248, 0)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.Position = UDim2.new(1, -260, 0, 12)
+	-- Stage 5: the left column belongs to the player (HUD, tower panel), the right one to quests.
+	panel.Position = UDim2.fromOffset(12, 100)
 	panel.BackgroundColor3 = COLORS.panelBg
 	panel.BackgroundTransparency = 0.16
 	panel.BorderSizePixel = 0
 	panel.Parent = screenGui
+	local panelScale = Instance.new("UIScale")
+	panelScale.Parent = panel
+	local function updatePanelScale()
+		local camera = Workspace.CurrentCamera
+		if camera then
+			panelScale.Scale = if camera.ViewportSize.X < 700 then 0.8 else 1
+		end
+	end
+	updatePanelScale()
+	if Workspace.CurrentCamera then
+		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updatePanelScale)
+	end
 	addCorner(panel, 8)
 	addStroke(panel, COLORS.panelStroke, 1, 0.2)
 

@@ -274,6 +274,10 @@ local function attachEnemyBillboard(model: Model)
 	if model:FindFirstChild("EnemyHealthBillboard") then
 		return
 	end
+	-- A training dummy is also an enemy definition: one plate only (the dummy one), not two on top of each other.
+	if model:GetAttribute("DummyId") ~= nil then
+		return
+	end
 
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "EnemyHealthBillboard"
@@ -367,6 +371,10 @@ local function attachDummyBillboard(model: Model)
 	end
 	if model:FindFirstChild("DummyStatusBillboard") then
 		return
+	end
+	local enemyPlate = model:FindFirstChild("EnemyHealthBillboard")
+	if enemyPlate then
+		enemyPlate:Destroy()
 	end
 
 	local billboard = Instance.new("BillboardGui")
@@ -1088,7 +1096,10 @@ function LoadoutController.Start(remotes: Folder)
 
 	task.spawn(function()
 		while screenGui.Parent do
-			refreshCombatDisplay()
+			-- The old panel is hidden by default (HudController and the hotbar show this data now).
+			if panel.Visible then
+				refreshCombatDisplay()
+			end
 			task.wait(0.2)
 		end
 	end)
