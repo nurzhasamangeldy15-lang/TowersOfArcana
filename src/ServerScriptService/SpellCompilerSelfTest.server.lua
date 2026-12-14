@@ -3158,4 +3158,20 @@ do
 	end
 end
 
+do
+	local HotbarCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Hotbar)
+	local slots = HotbarCfg.slots
+	check("hotbar_five_slots_in_order", #slots == 5 and slots[1].index == 1 and slots[5].index == 5)
+	check("hotbar_slot1_open_at_level1", HotbarCfg.LockedText(slots[1], 1, false) == nil)
+	check("hotbar_slot2_locked_below_5", HotbarCfg.LockedText(slots[2], 4, false) ~= nil)
+	check("hotbar_slot2_open_at_5", HotbarCfg.LockedText(slots[2], 5, false) == nil)
+	check("hotbar_slot3_never_castable_yet", HotbarCfg.LockedText(slots[3], 30, false) ~= nil and HotbarCfg.LockedText(slots[3], 30, true) ~= nil)
+	check("hotbar_paid_slots_locked", HotbarCfg.LockedText(slots[4], 30, false) ~= nil and HotbarCfg.LockedText(slots[5], 30, false) ~= nil)
+	check("hotbar_dev_unlocks_slot2", HotbarCfg.LockedText(slots[2], 1, true) == nil)
+	check("hotbar_key_lookup", (HotbarCfg.SlotForKey(Enum.KeyCode.Two) :: any).index == 2 and HotbarCfg.SlotForKey(Enum.KeyCode.Q) == nil)
+	check("hotbar_cooldown_ratio", HotbarCfg.CooldownRatio(5, 10) == 0.5 and HotbarCfg.CooldownRatio(0, 10) == 0 and HotbarCfg.CooldownRatio(12, 10) == 1 and HotbarCfg.CooldownRatio(3, 0) == 0)
+	check("hotbar_spell_slots_exist_in_loadout", slots[1].spellSlot == "primary" and slots[2].spellSlot == "defense")
+	check("hotbar_known_error_texts", HotbarCfg.errorTexts.no_staff ~= nil and HotbarCfg.errorTexts.on_cooldown ~= nil)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

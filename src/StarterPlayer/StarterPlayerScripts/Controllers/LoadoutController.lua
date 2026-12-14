@@ -589,8 +589,11 @@ function LoadoutController.Start(remotes: Folder)
 		end
 	end
 
-	makeSectionHeader(panel, "Active Spells", 7)
+	local spellsHeader = makeSectionHeader(panel, "Active Spells", 7)
 	local spellsList = makeSectionList(panel, 8)
+	-- Stage 3: the cast buttons live on the bottom hotbar (HotbarController); these stay hidden but keep updating.
+	spellsHeader.Visible = false
+	spellsList.Visible = false
 
 	local navColumn = Instance.new("Frame")
 	navColumn.Size = UDim2.new(1, 0, 0, 50)
