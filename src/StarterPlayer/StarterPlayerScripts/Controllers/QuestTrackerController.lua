@@ -153,7 +153,7 @@ local function build()
 
 	local root = Instance.new("Frame")
 	root.AnchorPoint = Vector2.new(1, 0)
-	root.Position = UDim2.new(1, -12, 0, 90)
+	root.Position = UDim2.new(1, -12, 0, 8)
 	root.Size = UDim2.new(0.34, 0, 0, 0)
 	root.AutomaticSize = Enum.AutomaticSize.Y
 	root.BackgroundTransparency = 1
@@ -180,8 +180,25 @@ local function build()
 	toggle.Text = "Задания ▾"
 	toggle.Parent = root
 	local toggleCorner = Instance.new("UICorner")
-	toggleCorner.CornerRadius = UDim.new(0, 6)
+	toggleCorner.CornerRadius = UDim.new(0, 9)
 	toggleCorner.Parent = toggle
+	local toggleStroke = Instance.new("UIStroke")
+	toggleStroke.Color = Color3.fromRGB(196, 150, 70)
+	toggleStroke.Transparency = 0.6
+	toggleStroke.Parent = toggle
+	-- Phones: smaller tracker.
+	local trackerScale = Instance.new("UIScale")
+	trackerScale.Parent = root
+	local function updateTrackerScale()
+		local camera = workspace.CurrentCamera
+		if camera then
+			trackerScale.Scale = if camera.ViewportSize.X < 700 then 0.82 else 1
+		end
+	end
+	updateTrackerScale()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateTrackerScale)
+	end
 	toggleButton = toggle
 	toggle.Activated:Connect(function()
 		collapsed = not collapsed
@@ -199,8 +216,12 @@ local function build()
 	frame.Parent = root
 	listFrame = frame
 	local frameCorner = Instance.new("UICorner")
-	frameCorner.CornerRadius = UDim.new(0, 8)
+	frameCorner.CornerRadius = UDim.new(0, 10)
 	frameCorner.Parent = frame
+	local frameStroke = Instance.new("UIStroke")
+	frameStroke.Color = Color3.fromRGB(196, 150, 70)
+	frameStroke.Transparency = 0.7
+	frameStroke.Parent = frame
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 10)
 	pad.PaddingRight = UDim.new(0, 10)
