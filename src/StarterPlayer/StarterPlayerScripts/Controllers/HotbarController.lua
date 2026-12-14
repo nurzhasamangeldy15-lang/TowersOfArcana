@@ -1,13 +1,15 @@
 --!strict
 
 --[[
-	Spell hotbar, bottom centre (UI redesign, stage 3). Built from the existing spell slots; no new loadout
-	architecture. Click / tap or keys 1-5 call the same RequestCast as the old buttons; the server decides.
-	Each slot shows the spell name, Focus cost, cooldown and whether it is locked. On phones the slots
-	themselves are the buttons. Updates on events; a 10 Hz timer runs only while a cooldown or Focus regen is on.
+	Hotbar, bottom centre (UI redesign, stage 3). One staff slot: key 1 (or tap) draws / stows the staff.
+	Only while the staff is drawn do the spell slots appear above it; Q and E (or tap) cast them. Built from the
+	existing spell slots, same RequestCast as before, the server decides. Each spell slot shows the name, Focus
+	cost, cooldown and whether it is locked. Updates on events; a 10 Hz timer runs only while a cooldown or
+	Focus regen is on.
 ]]
 
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -20,6 +22,7 @@ local SpellCompiler = require(shared:WaitForChild("SpellCompiler") :: ModuleScri
 local SpellCompilerV2 = require(shared:WaitForChild("SpellCompilerV2") :: ModuleScript)
 local ModuleRegistry = require(shared:WaitForChild("ModuleRegistry") :: ModuleScript)
 local StaffData = require(shared:WaitForChild("StaffData") :: ModuleScript)
+local StaffController = require(script.Parent.StaffController)
 local Hotbar = require((shared:WaitForChild("Config") :: Folder):WaitForChild("Hotbar") :: ModuleScript)
 
 type CombatSnapshot = Types.CombatSnapshot
@@ -60,6 +63,11 @@ type SlotView = {
 }
 
 local views: { SlotView } = {}
+local staffButton: TextButton
+local staffStroke: UIStroke
+local staffGlow: Frame
+local spellRow: Frame
+local spellRowShown = false
 local latestProfile: Profile? = nil
 local latestCombat: CombatSnapshot? = nil
 local combatReceivedAt = 0
@@ -98,6 +106,14 @@ local function newLabel(parent: Instance, size: number, color: Color3, bold: boo
 	label.Text = ""
 	label.Parent = parent
 	return label
+end
+
+local function staffOwned(): boolean
+	return Players.LocalPlayer:GetAttribute("StaffOwned") == true or Workspace:GetAttribute("DevNoStaffRequired") == true
+end
+
+local function staffDrawn(): boolean
+	return Players.LocalPlayer:GetAttribute("StaffDrawn") == true or Workspace:GetAttribute("DevNoStaffRequired") == true
 end
 
 local function devUnlockAll(): boolean
@@ -157,7 +173,29 @@ local function recompute()
 	end
 end
 
+local function showSpellRow(show: boolean)
+	if show == spellRowShown then
+		return
+	end
+	spellRowShown = show
+	if show then
+		spellRow.Visible = true
+		spellRow.Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + SLOT_GAP) + 10)
+		TweenService:Create(spellRow, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + SLOT_GAP)),
+		}):Play()
+	else
+		spellRow.Visible = false
+	end
+end
+
 local function render()
+	local drawn = staffDrawn()
+	staffStroke.Color = if drawn then COLORS.gold else COLORS.ember
+	staffStroke.Transparency = if drawn then 0 else (if staffOwned() then 0.4 else 0.8)
+	staffGlow.Visible = drawn
+	staffButton.BackgroundTransparency = if staffOwned() then 0.1 else 0.5
+	showSpellRow(drawn)
 	local state = latestCombat
 	local elapsed = math.max(0, os.clock() - combatReceivedAt)
 	local focus = 0
@@ -226,6 +264,10 @@ local function needsTimer(): boolean
 end
 
 local function castSlot(view: SlotView)
+	if not staffDrawn() then
+		toast(if staffOwned() then Hotbar.errorTexts.staff_stowed else Hotbar.errorTexts.no_staff)
+		return
+	end
 	if view.locked ~= nil then
 		toast(if view.def.spellSlot == nil then "Слот пока недоступен" else "Откроется на " .. view.locked)
 		return
@@ -262,7 +304,7 @@ local function build()
 	local holder = Instance.new("Frame")
 	holder.AnchorPoint = Vector2.new(0.5, 1)
 	holder.Position = UDim2.new(0.5, 0, 1, -12)
-	holder.Size = UDim2.fromOffset(#Hotbar.slots * SLOT_SIZE + (#Hotbar.slots - 1) * SLOT_GAP, SLOT_SIZE)
+	holder.Size = UDim2.fromOffset(SLOT_SIZE * 2 + SLOT_GAP, SLOT_SIZE * 2 + SLOT_GAP)
 	holder.BackgroundTransparency = 1
 	holder.Parent = gui
 
@@ -285,9 +327,74 @@ local function build()
 	toastLabel.Size = UDim2.fromOffset(320, 20)
 	toastLabel.Visible = false
 
+	-- The staff slot: a plain square with a staff drawn in it, no number.
+	staffButton = Instance.new("TextButton")
+	staffButton.Name = "StaffSlot"
+	staffButton.AutoButtonColor = false
+	staffButton.Text = ""
+	staffButton.AnchorPoint = Vector2.new(0.5, 1)
+	staffButton.Position = UDim2.fromScale(0.5, 1)
+	staffButton.Size = UDim2.fromOffset(SLOT_SIZE, SLOT_SIZE)
+	staffButton.BackgroundColor3 = COLORS.panel
+	staffButton.BorderSizePixel = 0
+	staffButton.Parent = holder
+	corner(staffButton, 9)
+	staffStroke = Instance.new("UIStroke")
+	staffStroke.Color = COLORS.ember
+	staffStroke.Thickness = 1.5
+	staffStroke.Parent = staffButton
+
+	staffGlow = Instance.new("Frame")
+	staffGlow.Size = UDim2.fromScale(1, 1)
+	staffGlow.BackgroundColor3 = COLORS.gold
+	staffGlow.BackgroundTransparency = 0.88
+	staffGlow.BorderSizePixel = 0
+	staffGlow.Visible = false
+	staffGlow.Parent = staffButton
+	corner(staffGlow, 9)
+
+	-- Staff icon from three simple shapes: shaft, ring, crystal.
+	local shaft = Instance.new("Frame")
+	shaft.AnchorPoint = Vector2.new(0.5, 0.5)
+	shaft.Position = UDim2.fromScale(0.5, 0.56)
+	shaft.Size = UDim2.fromOffset(4, 34)
+	shaft.Rotation = 28
+	shaft.BackgroundColor3 = Color3.fromRGB(150, 108, 66)
+	shaft.BorderSizePixel = 0
+	shaft.Parent = staffButton
+	corner(shaft, 2)
+	local crystal = Instance.new("Frame")
+	crystal.AnchorPoint = Vector2.new(0.5, 0.5)
+	crystal.Position = UDim2.new(0.5, 8, 0.5, -17)
+	crystal.Size = UDim2.fromOffset(11, 11)
+	crystal.Rotation = 45
+	crystal.BackgroundColor3 = COLORS.focus
+	crystal.BorderSizePixel = 0
+	crystal.Parent = staffButton
+	corner(crystal, 2)
+
+	staffButton.Activated:Connect(function()
+		if not staffOwned() then
+			toast(Hotbar.errorTexts.no_staff)
+			return
+		end
+		StaffController.Toggle()
+	end)
+
+	-- Spell slots above it.
+	spellRow = Instance.new("Frame")
+	spellRow.Name = "SpellRow"
+	spellRow.AnchorPoint = Vector2.new(0.5, 1)
+	spellRow.Position = UDim2.new(0.5, 0, 1, -(SLOT_SIZE + SLOT_GAP))
+	spellRow.Size = UDim2.fromOffset(#Hotbar.slots * SLOT_SIZE + (#Hotbar.slots - 1) * SLOT_GAP, SLOT_SIZE)
+	spellRow.BackgroundTransparency = 1
+	spellRow.Visible = false
+	spellRow.Parent = holder
+
+	local touchOnly = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 	for i, def in Hotbar.slots do
 		local button = Instance.new("TextButton")
-		button.Name = "Slot" .. def.index
+		button.Name = "Spell" .. def.index
 		button.AutoButtonColor = false
 		button.Text = ""
 		button.Position = UDim2.fromOffset((i - 1) * (SLOT_SIZE + SLOT_GAP), 0)
@@ -295,7 +402,7 @@ local function build()
 		button.BackgroundColor3 = COLORS.panel
 		button.BorderSizePixel = 0
 		button.ClipsDescendants = true
-		button.Parent = holder
+		button.Parent = spellRow
 		corner(button, 9)
 
 		local stroke = Instance.new("UIStroke")
@@ -312,13 +419,12 @@ local function build()
 		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
 		nameLabel.TextYAlignment = Enum.TextYAlignment.Bottom
 
-		local keyLabel = newLabel(button, 11, COLORS.gold, true)
-		keyLabel.Position = UDim2.fromOffset(4, 2)
-		keyLabel.Size = UDim2.fromOffset(14, 14)
+		local keyLabel = newLabel(button, 12, COLORS.gold, true)
+		keyLabel.Position = UDim2.fromOffset(5, 2)
+		keyLabel.Size = UDim2.fromOffset(16, 14)
 		keyLabel.TextXAlignment = Enum.TextXAlignment.Left
 		keyLabel.Text = def.keyText
-		-- On touch screens the number only adds clutter.
-		keyLabel.Visible = not UserInputService.TouchEnabled or UserInputService.KeyboardEnabled
+		keyLabel.Visible = not touchOnly
 
 		local costLabel = newLabel(button, 12, COLORS.focus, true)
 		costLabel.AnchorPoint = Vector2.new(1, 0)
@@ -387,6 +493,11 @@ function HotbarController.Start(remotes: Folder)
 		combatReceivedAt = os.clock()
 		render()
 	end)
+
+	local player = Players.LocalPlayer
+	player:GetAttributeChangedSignal("StaffDrawn"):Connect(render)
+	player:GetAttributeChangedSignal("StaffOwned"):Connect(render)
+	Workspace:GetAttributeChangedSignal("DevNoStaffRequired"):Connect(render)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if processed then

@@ -2913,7 +2913,7 @@ do
 	local inHand = StaffRules.CanCast(true, false, false)
 	check("staffrules_in_hand_casts", inHand.ok == true and inHand.drawNow == false)
 	local onBack = StaffRules.CanCast(true, true, false)
-	check("staffrules_stowed_casts_by_drawing", onBack.ok == true and onBack.drawNow == true)
+	check("staffrules_stowed_cannot_cast", onBack.ok == false and onBack.error == "staff_stowed" and onBack.drawNow == false)
 	check("staffrules_dev_mode_casts_without_staff", StaffRules.CanCast(false, false, true).ok == true)
 	check("staffrules_toggle_needs_staff", StaffRules.Toggle(false, false) == nil)
 	check("staffrules_toggle_flips", StaffRules.Toggle(true, false) == true and StaffRules.Toggle(true, true) == false)
@@ -3162,16 +3162,17 @@ end
 do
 	local HotbarCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Hotbar)
 	local slots = HotbarCfg.slots
-	check("hotbar_five_slots_in_order", #slots == 5 and slots[1].index == 1 and slots[5].index == 5)
+	check("hotbar_two_spell_slots_in_order", #slots == 2 and slots[1].index == 1 and slots[2].index == 2)
 	check("hotbar_slot1_open_at_level1", HotbarCfg.LockedText(slots[1], 1, false) == nil)
 	check("hotbar_slot2_locked_below_5", HotbarCfg.LockedText(slots[2], 4, false) ~= nil)
 	check("hotbar_slot2_open_at_5", HotbarCfg.LockedText(slots[2], 5, false) == nil)
-	check("hotbar_slot3_never_castable_yet", HotbarCfg.LockedText(slots[3], 30, false) ~= nil and HotbarCfg.LockedText(slots[3], 30, true) ~= nil)
-	check("hotbar_paid_slots_locked", HotbarCfg.LockedText(slots[4], 30, false) ~= nil and HotbarCfg.LockedText(slots[5], 30, false) ~= nil)
 	check("hotbar_dev_unlocks_slot2", HotbarCfg.LockedText(slots[2], 1, true) == nil)
-	check("hotbar_key_lookup", (HotbarCfg.SlotForKey(Enum.KeyCode.Two) :: any).index == 2 and HotbarCfg.SlotForKey(Enum.KeyCode.Q) == nil)
+	check("hotbar_reserved_slot_always_locked", HotbarCfg.LockedText({ index = 9, spellSlot = nil, key = nil, keyText = "", unlockLevel = nil, lockedText = "Скоро" }, 30, true) == "Скоро")
+	check("hotbar_spell_keys_q_e", (HotbarCfg.SlotForKey(Enum.KeyCode.Q) :: any).index == 1 and (HotbarCfg.SlotForKey(Enum.KeyCode.E) :: any).index == 2 and HotbarCfg.SlotForKey(Enum.KeyCode.One) == nil)
+	check("hotbar_staff_keys_one_and_z", HotbarCfg.IsStaffKey(Enum.KeyCode.One) and HotbarCfg.IsStaffKey(Enum.KeyCode.Z) and not HotbarCfg.IsStaffKey(Enum.KeyCode.Q))
 	check("hotbar_cooldown_ratio", HotbarCfg.CooldownRatio(5, 10) == 0.5 and HotbarCfg.CooldownRatio(0, 10) == 0 and HotbarCfg.CooldownRatio(12, 10) == 1 and HotbarCfg.CooldownRatio(3, 0) == 0)
 	check("hotbar_spell_slots_exist_in_loadout", slots[1].spellSlot == "primary" and slots[2].spellSlot == "defense")
+	check("hotbar_stowed_error_text", HotbarCfg.errorTexts.staff_stowed ~= nil)
 	check("hotbar_known_error_texts", HotbarCfg.errorTexts.no_staff ~= nil and HotbarCfg.errorTexts.on_cooldown ~= nil)
 end
 

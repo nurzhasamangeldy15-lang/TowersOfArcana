@@ -3,9 +3,10 @@
 --[[
 	Staff in hand or on the back (docs/STAFF_ENTITY.md). A player who holds the starter staff
 	(Shared/StaffOwnership.lua, from quest 0) carries its model; everybody sees it.
-	  - Equipped: in the right hand with a temporary arm pose; stowed: on the back (key Z / touch button).
+	  - Equipped: in the right hand with a temporary arm pose; stowed: on the back (key 1 / Z / the hotbar staff slot).
+	  - The staff starts stowed (also after respawn); spells need it drawn (cast gate "staff_stowed").
 	  - Casting needs a staff, checked on the SERVER in CombatService:RequestCast through SetCastGate
-	    (Shared/StaffRules.lua). A stowed staff is drawn automatically when the player casts.
+	    (Shared/StaffRules.lua). Replicated attributes StaffOwned / StaffDrawn on the player drive the client hotbar.
 	  - Developer mode: in Studio only, set Workspace attribute DevNoStaffRequired = true to cast without a staff.
 	Model: "EquippedStaff". A real model in ReplicatedStorage/Assets/Staves/<staffId> (PrimaryPart "Handle")
 	replaces the placeholder. Animation ids go in Config/StaffLooks.lua; until set, a procedural pose is used.
@@ -36,7 +37,12 @@ local StaffService = {
 }
 
 local started = false
+-- nil = never touched = stowed: the character walks around with the staff on its back until it draws it.
 local stowed: { [Player]: boolean } = {}
+
+local function isStowed(player: Player): boolean
+	return stowed[player] ~= false
+end
 local tracks: { [Player]: { [string]: AnimationTrack } } = {}
 local lastToggleAt: { [Player]: number } = {}
 local shoulderBase: { [Motor6D]: CFrame } = {}
@@ -247,7 +253,7 @@ local function castPose(player: Player)
 	end
 	setArmPose(character, StaffLooks.proceduralPose.castDegrees)
 	task.delay(StaffLooks.proceduralPose.castSeconds, function()
-		if character.Parent and character:FindFirstChild(MODEL_NAME) and not stowed[player] then
+		if character.Parent and character:FindFirstChild(MODEL_NAME) and not isStowed(player) then
 			setArmPose(character, StaffLooks.proceduralPose.holdDegrees)
 		end
 	end)
@@ -271,16 +277,18 @@ function StaffService:Refresh(player: Player)
 		return
 	end
 	local existing = character:FindFirstChild(MODEL_NAME)
+	player:SetAttribute("StaffOwned", StaffOwnership.OwnsStarterStaff(profile))
+	player:SetAttribute("StaffDrawn", not isStowed(player))
 	if StaffOwnership.OwnsStarterStaff(profile) then
 		if existing and existing:IsA("Model") then
 			return
 		end
 		local def = StaffData.GetDefForSlot("primary")
 		local model = buildModel(def.id)
-		place(character, model, stowed[player] == true)
+		place(character, model, isStowed(player))
 		model.Parent = character
 		local idle = track(player, "idle")
-		if idle and not stowed[player] then
+		if idle and not isStowed(player) then
 			idle:Play()
 		end
 	elseif existing then
@@ -291,6 +299,7 @@ end
 
 local function setStowed(player: Player, value: boolean)
 	stowed[player] = value
+	player:SetAttribute("StaffDrawn", not value)
 	local character = player.Character
 	local model = if character then character:FindFirstChild(MODEL_NAME) else nil
 	if character and model and model:IsA("Model") then
@@ -311,12 +320,9 @@ local function setStowed(player: Player, value: boolean)
 end
 
 local function castGate(player: Player): ActionResult
-	local decision = StaffRules.CanCast(owns(player), stowed[player] == true, devBypass())
+	local decision = StaffRules.CanCast(owns(player), isStowed(player), devBypass())
 	if not decision.ok then
 		return { ok = false, error = decision.error or "no_staff" }
-	end
-	if decision.drawNow then
-		setStowed(player, false)
 	end
 	return { ok = true }
 end
@@ -347,7 +353,7 @@ function StaffService:Start()
 				return { ok = false, error = "rate_limited" }
 			end
 			lastToggleAt[player] = now
-			local newState = StaffRules.Toggle(owns(player), stowed[player] == true)
+			local newState = StaffRules.Toggle(owns(player), isStowed(player))
 			if newState == nil then
 				return { ok = false, error = "no_staff" }
 			end
@@ -359,6 +365,8 @@ function StaffService:Start()
 	local function watch(player: Player)
 		player.CharacterAdded:Connect(function(character: Model)
 			tracks[player] = nil
+			stowed[player] = nil -- every new body starts with the staff on the back
+			player:SetAttribute("StaffDrawn", false)
 			character:WaitForChild("Humanoid", 10)
 			for _ = 1, 40 do
 				if PlayerDataService:GetProfile(player) ~= nil then
@@ -372,7 +380,7 @@ function StaffService:Start()
 				if humanoid then
 					humanoid.Running:Connect(function(speed: number)
 						local run = track(player, "run")
-						if run and character:FindFirstChild(MODEL_NAME) and not stowed[player] then
+						if run and character:FindFirstChild(MODEL_NAME) and not isStowed(player) then
 							if speed > 1 then
 								if not run.IsPlaying then
 									run:Play()

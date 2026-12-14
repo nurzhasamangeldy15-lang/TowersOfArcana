@@ -2,14 +2,14 @@
 
 --[[
 	Bottom hotbar layout (UI redesign, stage 3). Display only: the server still decides what can be cast.
-	Slots 1-2 map to the existing spell slots (primary, defense). Slot 3 (Order choice at level 10) and the
-	paid slots 4-5 are shown as locked and cannot be cast yet. When a "slot granted by quest" entity exists
-	(plan S2) the lock rules move there; today the level numbers mirror what the server already enforces.
+	One staff slot; drawing the staff reveals the spell slots above it (Q, E) mapped to the existing loadout
+	slots (primary, defense). When a "slot granted by quest" entity exists (plan S2) the lock rules move there;
+	today the level numbers mirror what the server already enforces.
 ]]
 
 export type SlotDef = {
 	index: number,
-	spellSlot: string?, -- "primary" | "defense" (existing loadout slots); nil = not castable yet
+	spellSlot: string?, -- existing loadout slot ("primary" | "defense"); nil = reserved, not castable yet
 	key: Enum.KeyCode?,
 	keyText: string,
 	unlockLevel: number?, -- locked below this level (nil = always open)
@@ -18,12 +18,14 @@ export type SlotDef = {
 
 local Hotbar = {}
 
+-- One staff slot at the bottom; keys Z and 1 draw / stow it (StaffController).
+Hotbar.staffKeys = { Enum.KeyCode.One, Enum.KeyCode.Z }
+
+-- Spell slots: shown above the staff slot, only while the staff is drawn. Q and E cast.
+-- Later slots (Order spell at level 10, paid slots) are added here, e.g. R and F.
 Hotbar.slots = {
-	{ index = 1, spellSlot = "primary", key = Enum.KeyCode.One, keyText = "1", unlockLevel = nil, lockedText = "" },
-	{ index = 2, spellSlot = "defense", key = Enum.KeyCode.Two, keyText = "2", unlockLevel = 5, lockedText = "Ур. 5" },
-	{ index = 3, spellSlot = nil, key = Enum.KeyCode.Three, keyText = "3", unlockLevel = 10, lockedText = "Орден" },
-	{ index = 4, spellSlot = nil, key = Enum.KeyCode.Four, keyText = "4", unlockLevel = nil, lockedText = "Скоро" },
-	{ index = 5, spellSlot = nil, key = Enum.KeyCode.Five, keyText = "5", unlockLevel = nil, lockedText = "Скоро" },
+	{ index = 1, spellSlot = "primary", key = Enum.KeyCode.Q, keyText = "Q", unlockLevel = nil, lockedText = "" },
+	{ index = 2, spellSlot = "defense", key = Enum.KeyCode.E, keyText = "E", unlockLevel = 5, lockedText = "Ур. 5" },
 } :: { SlotDef }
 
 -- Locked text if the slot cannot be used, nil if it is open. Slots without a spell slot are always locked.
@@ -40,7 +42,7 @@ function Hotbar.LockedText(def: SlotDef, level: number, devUnlockAll: boolean): 
 	return nil
 end
 
--- The slot a key press belongs to, or nil.
+-- The spell slot a key press belongs to, or nil.
 function Hotbar.SlotForKey(key: Enum.KeyCode): SlotDef?
 	for _, def in Hotbar.slots do
 		if def.key == key then
@@ -48,6 +50,10 @@ function Hotbar.SlotForKey(key: Enum.KeyCode): SlotDef?
 		end
 	end
 	return nil
+end
+
+function Hotbar.IsStaffKey(key: Enum.KeyCode): boolean
+	return table.find(Hotbar.staffKeys, key) ~= nil
 end
 
 -- Share (0..1) of the cooldown bar still to go.
@@ -60,6 +66,7 @@ end
 
 Hotbar.errorTexts = {
 	no_staff = "Нужен посох: его выдаёт Талья",
+	staff_stowed = "Достань посох (клавиша 1)",
 	no_focus = "Не хватает Focus",
 	on_cooldown = "Заклинание перезаряжается",
 	not_ready = "Пока нельзя",
