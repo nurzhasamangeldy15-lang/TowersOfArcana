@@ -20,6 +20,7 @@ local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
 local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local PlayerDataService = require(script.Parent.PlayerDataService)
+local WorldLabelTag = require(script.Parent.WorldLabelTag)
 local QuestService = require(script.Parent.QuestService)
 
 type ActionResult = Types.ActionResult
@@ -59,21 +60,20 @@ local function makePart(parent: Instance, name: string, size: Vector3, cframe: C
 	return part
 end
 
-local function attachNameplate(head: BasePart, name: string, title: string, color: Color3)
+local function attachNameplate(head: BasePart, npcId: string, name: string, title: string, color: Color3)
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Nameplate"
 	gui.Adornee = head
-	gui.Size = UDim2.fromOffset(200, 48)
+	gui.Size = UDim2.fromOffset(160, 36)
 	gui.StudsOffset = Vector3.new(0, 2.2, 0)
-	gui.AlwaysOnTop = false
-	gui.MaxDistance = 60
 	gui.Parent = head
+	WorldLabelTag.Tag(gui, "npc", { npcId = npcId, hasPrompt = true })
 
 	local nameLabel = Instance.new("TextLabel")
 	nameLabel.Size = UDim2.new(1, 0, 0.55, 0)
 	nameLabel.BackgroundTransparency = 1
 	nameLabel.Font = Enum.Font.GothamBold
-	nameLabel.TextSize = 18
+	nameLabel.TextSize = 15
 	nameLabel.TextColor3 = color
 	nameLabel.TextStrokeTransparency = 0.4
 	nameLabel.Text = name
@@ -84,7 +84,7 @@ local function attachNameplate(head: BasePart, name: string, title: string, colo
 	titleLabel.Size = UDim2.new(1, 0, 0.45, 0)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.Gotham
-	titleLabel.TextSize = 13
+	titleLabel.TextSize = 11
 	titleLabel.TextColor3 = Color3.fromRGB(210, 205, 198)
 	titleLabel.TextStrokeTransparency = 0.5
 	titleLabel.Text = title
@@ -104,7 +104,7 @@ local function buildFigure(def: Npcs.NpcDef, parent: Instance): BasePart
 	local body = makePart(model, "Body", Vector3.new(2.4, 4.2, 1.6), facing * CFrame.new(0, 2.1, 0), def.robeColor)
 	local head = makePart(model, "Head", Vector3.new(1.5, 1.5, 1.5), facing * CFrame.new(0, 4.95, 0), Color3.fromRGB(46, 38, 38), Enum.PartType.Ball)
 	makePart(model, "Sash", Vector3.new(2.5, 0.35, 1.7), facing * CFrame.new(0, 2.6, 0), def.accentColor)
-	attachNameplate(head, def.name, def.title, def.accentColor)
+	attachNameplate(head, def.id, def.name, def.title, def.accentColor)
 	return body
 end
 

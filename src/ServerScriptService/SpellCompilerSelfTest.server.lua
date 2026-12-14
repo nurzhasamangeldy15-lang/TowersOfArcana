@@ -3104,4 +3104,39 @@ do
 	end
 end
 
+do
+	local UiVisibility = require(game:GetService("ReplicatedStorage").Shared.Config.UiVisibility)
+	local QuestsCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Quests)
+	check("ui_distances_match_spec", UiVisibility.distances.npc == 20 and UiVisibility.distances.building == 35 and UiVisibility.distances.marker == 50 and UiVisibility.promptDistance == 10)
+	check("ui_alpha_full_inside", UiVisibility.Alpha(5, 20) == 1)
+	check("ui_alpha_zero_at_max", UiVisibility.Alpha(20, 20) == 0 and UiVisibility.Alpha(99, 20) == 0)
+	local mid = UiVisibility.Alpha(20 - UiVisibility.fadeWidth / 2, 20)
+	check("ui_alpha_fades_smoothly", mid > 0.45 and mid < 0.55)
+	check("ui_emphasis_extends_distance", UiVisibility.MaxDistance("npc", true) > UiVisibility.MaxDistance("npc", false))
+	check("ui_unknown_kind_falls_back", UiVisibility.MaxDistance("weird") == UiVisibility.distances.building)
+	check("ui_emphasis_wins_priority", UiVisibility.Priority("building", true) > UiVisibility.Priority("marker", false))
+	local hidden = UiVisibility.ResolveOverlaps({
+		{ id = "a", priority = 1, distance = 5, x = 100, y = 100, w = 100, h = 30 },
+		{ id = "b", priority = 2, distance = 15, x = 110, y = 110, w = 100, h = 30 },
+		{ id = "c", priority = 1, distance = 8, x = 600, y = 100, w = 100, h = 30 },
+	})
+	check("ui_overlap_hides_lower_priority", hidden.a == true and hidden.b == nil and hidden.c == nil)
+	local tie = UiVisibility.ResolveOverlaps({
+		{ id = "far", priority = 1, distance = 20, x = 0, y = 0, w = 50, h = 20 },
+		{ id = "near", priority = 1, distance = 3, x = 10, y = 0, w = 50, h = 20 },
+	})
+	check("ui_overlap_tie_keeps_nearest", tie.far == true and tie.near == nil)
+	local npcs = UiVisibility.EmphasizedNpcs({
+		awakened = { state = "active", objectives = { talk_talia = 0 } },
+	}, QuestsCfg :: any)
+	check("ui_emphasis_active_talk_target", npcs.talia == true)
+	local done = UiVisibility.EmphasizedNpcs({
+		awakened = { state = "active", objectives = { talk_talia = 1 } },
+	}, QuestsCfg :: any)
+	check("ui_emphasis_skips_finished_talk", done.talia == nil)
+	check("ui_emphasis_empty_without_quests", next(UiVisibility.EmphasizedNpcs({}, QuestsCfg :: any)) == nil)
+	local Npcs = require(game:GetService("ReplicatedStorage").Shared.Config.Npcs)
+	check("ui_npc_prompt_distance_is_config", Npcs.interactDistance == UiVisibility.promptDistance)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

@@ -21,6 +21,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
+local UiVisibility = require(ReplicatedStorage.Shared.Config.UiVisibility)
+local WorldLabelTag = require(script.Parent.WorldLabelTag)
 
 type BuildingDef = Refuge.BuildingDef
 
@@ -126,16 +128,16 @@ local function addSign(parent: Instance, name: string, localPos: Vector3, text: 
 		local board = part(model, "Board", Vector3.new(0.4, 0.4, 0.4), post.CFrame * CFrame.new(0, 5, 0), COLORS.timber, Enum.Material.Wood, { collide = false, transparency = 1 })
 		local gui = Instance.new("BillboardGui")
 		gui.Adornee = board
-		gui.Size = UDim2.fromOffset(220, 36)
-		gui.MaxDistance = 140
+		gui.Size = UDim2.fromOffset(190, 26)
 		gui.Parent = board
+		WorldLabelTag.Tag(gui, "building")
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 0.25
 		label.BackgroundColor3 = Color3.fromRGB(26, 24, 28)
 		label.TextColor3 = Color3.fromRGB(232, 214, 170)
 		label.Font = Enum.Font.GothamBold
-		label.TextSize = 18
+		label.TextSize = 14
 		label.Text = text
 		label.Parent = gui
 	end)
@@ -664,7 +666,7 @@ local function travelPad(parent: Instance, name: string, worldPos: Vector3, labe
 		prompt.ActionText = "Идти"
 		prompt.ObjectText = label
 		prompt.HoldDuration = 0.4
-		prompt.MaxActivationDistance = 10
+		prompt.MaxActivationDistance = UiVisibility.promptDistance
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = pad
 		prompt.Triggered:Connect(function(player: Player)

@@ -21,6 +21,7 @@ local CombatService = require(script.Parent.CombatService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local QuestService = require(script.Parent.QuestService)
 local TrialAccess = require(script.Parent.TrialAccess)
+local WorldLabelTag = require(script.Parent.WorldLabelTag)
 
 type EncounterDef = Encounters.EncounterDef
 
@@ -132,17 +133,16 @@ local function buildPads()
 		pad.Parent = folder
 
 		local billboard = Instance.new("BillboardGui")
-		billboard.Size = UDim2.fromOffset(260, 36)
+		billboard.Size = UDim2.fromOffset(220, 28)
 		billboard.StudsOffset = Vector3.new(0, 4, 0)
-		billboard.AlwaysOnTop = false
-		billboard.MaxDistance = 60
 		billboard.Adornee = pad
 		billboard.Parent = pad
+		WorldLabelTag.Tag(billboard, "marker")
 		local label = Instance.new("TextLabel")
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
 		label.Font = Enum.Font.GothamBold
-		label.TextSize = 16
+		label.TextSize = 14
 		label.TextColor3 = Color3.fromRGB(255, 214, 168)
 		label.TextStrokeTransparency = 0.3
 		label.Text = def.label
