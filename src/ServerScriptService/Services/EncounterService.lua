@@ -152,6 +152,8 @@ end
 
 function EncounterService:Init() end
 
+function EncounterService:OnPlayerReady(_player: Player) end
+
 function EncounterService:Start()
 	if started then
 		return
