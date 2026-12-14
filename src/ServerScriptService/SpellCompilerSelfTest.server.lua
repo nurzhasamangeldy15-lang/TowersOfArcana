@@ -3176,4 +3176,14 @@ do
 	check("hotbar_known_error_texts", HotbarCfg.errorTexts.no_staff ~= nil and HotbarCfg.errorTexts.on_cooldown ~= nil)
 end
 
+do
+	local UiTheme = require(game:GetService("ReplicatedStorage").Shared.Config.UiTheme)
+	local Elements = require(game:GetService("ReplicatedStorage").Shared.Config.Elements)
+	for id in Elements do
+		check("uitheme_color_for_element_" .. id, UiTheme.elementColors[id] ~= nil)
+	end
+	check("uitheme_unknown_element_is_neutral", UiTheme.ElementColor("nope") == UiTheme.neutralElement and UiTheme.ElementColor(nil) == UiTheme.neutralElement)
+	check("uitheme_known_element_color", UiTheme.ElementColor("ember") == UiTheme.elementColors.ember)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
