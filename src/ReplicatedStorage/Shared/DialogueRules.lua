@@ -35,11 +35,21 @@ function DialogueRules.Format(lines: { Line }, tokens: { [string]: string }): { 
 	return result
 end
 
--- Quests this NPC takes part in (gives or takes back), main quests first, then by id.
+-- True if one of the quest's objectives is to talk to this NPC.
+local function talksTo(def: QuestDef, npcId: string): boolean
+	for _, objective in def.objectives do
+		if objective.kind == "talk" and objective.targetId == npcId then
+			return true
+		end
+	end
+	return false
+end
+
+-- Quests this NPC takes part in (gives, takes back, or is the "talk" target of), main quests first, then by id.
 local function questsOf(npcId: string, quests: { [string]: QuestDef }): { string }
 	local ids: { string } = {}
 	for questId, def in quests do
-		if def.giver == npcId or (def.turnInTo or def.giver) == npcId then
+		if def.giver == npcId or (def.turnInTo or def.giver) == npcId or talksTo(def, npcId) then
 			table.insert(ids, questId)
 		end
 	end
@@ -91,16 +101,22 @@ function DialogueRules.Select(
 		end
 	end
 	for _, questId in ids do
+		local def = quests[questId]
 		local text = questDialogues[questId]
 		local status = statusOf(questId)
 		if text and (status == "active" or status == "completed") then
-			return {
-				kind = "active",
-				questId = questId,
-				lines = DialogueRules.Format(text.active.lines, tokens),
-				buttonLabel = nil,
-				action = nil,
-			}
+			-- The giver and the turn-in NPC remind about the quest; a plain "talk" target has its own lines.
+			local isQuestNpc = def.giver == npcId or (def.turnInTo or def.giver) == npcId
+			local lines = if isQuestNpc then text.active.lines elseif text.talk and text.talk[npcId] then text.talk[npcId].lines else nil
+			if lines then
+				return {
+					kind = "active",
+					questId = questId,
+					lines = DialogueRules.Format(lines, tokens),
+					buttonLabel = nil,
+					action = nil,
+				}
+			end
 		end
 	end
 

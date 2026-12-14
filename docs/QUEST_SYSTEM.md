@@ -39,7 +39,8 @@ quest_id = {
 | `kill` | победить N врагов `target` (defId; `*` любой; можно ограничить `zone`) | `CombatService.EnemyDefeated` (убийца и враг известны серверу; манекены не считаются: `countsForProgress`) |
 | `useModule` | применить заклинание, содержащее модуль `target`, N раз | успешный каст в `CombatService` (после проверок, не за неудачный каст) |
 | `hitDummy` | попасть по тренировочному манекену заклинанием с модулем `target`, N раз (каст, задевший несколько манекенов, считается один раз) | тот же сигнал `SpellCast` с признаком попадания по манекену |
-| `reach` | побывать в области `target` | проверка позиции игрока на сервере раз в 0.5 с, только пока цель активна; области в `Config/Areas.lua` (боксы/радиусы) |
+| `reach` | побывать в области `target` | `QuestWorldService`: проверка позиции игрока на сервере раз в 0.5 с, только для областей, которых ждёт активная цель (`QuestEngine.PendingTargets`); области в `Config/Areas.lua` (боксы) |
+| `inspect` | осмотреть объект `target` (count всегда 1) | `QuestWorldService`: ProximityPrompt «Осмотреть» на объекте из `Config/Inspectables.lua`; сервер проверяет объект, расстояние, что игрок жив, и активную цель. Повтор ничего не добавляет. Состояние индивидуально: прогресс в записи квеста игрока |
 | `talk` | поговорить с NPC `target` | ProximityPrompt на сервере + проверка дистанции и допуска |
 
 Типы от себя (нужны сюжету и всей игре, добавляются реестром тем же способом):
@@ -47,7 +48,7 @@ quest_id = {
 |---|---|---|
 | `saveSpell` | сохранить заклинание с условием (например содержит `mod_split`) | успешный `SetSpellSequence` |
 | `defeatBoss` | победить босса `target` (бой без смерти и т. д. условиями) | `CombatService`/`TowerService` |
-| `reachLevel` | достичь уровня N | `PlayerDataService:AddXP` |
+| `reachLevel` | достичь уровня N (`targetId = "level"`) | `PlayerDataService.LevelUp` (сигнал из `AddXP`) и текущий уровень при принятии квеста |
 | `floor` (есть) | пройти этаж башни | `TowerService` |
 | `equip` (есть) | экипировать модуль/посох | `ModuleService` |
 | `collect` | получить N предметов/материалов (для побочных) | инвентарь |
@@ -135,7 +136,7 @@ QuestRecord = {
 1. Данные: `Types` (расширение), `Config/Quests.lua` (формат), `Config/Areas.lua`. Чистый валидатор данных квестов (`QuestValidator`) + тесты формата.
 2. Профиль v7: `SCHEMA_VERSION = 7`, миграция, `questLedger`, `flags`. Тесты миграции (раздел 4).
 3. `QuestService`: Accept, TurnIn, прогресс, выдача наград (раздел 5), снимок для клиента. Тесты наград: двойная сдача, награда-модуль, повтор. **Сделано в ветке `feat/quest-service`** (чистая логика `Shared/QuestEngine.lua`, метод `PlayerDataService:Transact`, 30 проверок). Не входит: источники событий (этап 4), проверка дистанции до NPC (NPC ещё нет), отказ от квеста.
-4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), `saveSpell` (`ModuleService.RecipeUpdated`), `useModule` и `hitDummy` (`CombatService.SpellCast`, только после успешного каста; `hitDummy` ещё и только если каст задел тренировочный манекен). Сопоставление в `Shared/QuestEventMap.lua`. Осталось: `reach`, `talk`.
+4. Типы целей: `kill`, `useModule`, `reach`, `talk` + реестр. Тесты счётчиков (чистые функции). **Этап 4a сделан в ветке `feat/quest-events`:** источники `kill` (`CombatService.EnemyDefeated`), `floor` (`TowerService.FloorCleared`), `equip` (`ModuleService.ModuleEquipped`), `saveSpell` (`ModuleService.RecipeUpdated`), `useModule` и `hitDummy` (`CombatService.SpellCast`, только после успешного каста; `hitDummy` ещё и только если каст задел тренировочный манекен). Сопоставление в `Shared/QuestEventMap.lua`. **Этап 4b (ветка `feat/quest-tower-traces`):** `reach`, `inspect`, `reachLevel`, `QuestWorldService`, квест 6.
 5. Типы от себя: `saveSpell`, `defeatBoss`, `reachLevel`.
 6. Временные модули и пробный слот (раздел 7). Тесты: не попадает в профиль, снимается, лимиты те же.
 7. Подключение первого квеста: «Очнувшийся» и «Первая искра» (CHAPTER1_SCRIPT 0-1), диалоги минимально.
@@ -157,4 +158,5 @@ QuestRecord = {
 - **Бой заканчивается** (пробный Ward снимается, настоящее заклинание слота возвращается): победа, смерть игрока, уход дальше `leaveDistance` от босса, выход из игры. При смерти или уходе босс удаляется, можно встать на площадку и начать заново.
 - Пока идёт бой, слот нельзя пересобрать (`SetSpellSequence` отвечает `trial_active`).
 - Постоянный Ward выдаётся только наградой квеста при сдаче (`mod_ward`), временный сам в постоянный не превращается.
-- **Не сделано:** сборка пробного заклинания игроком в Staff Editor (сейчас Ward уже собран: `{ mod_ward }`), подсказка о начале боя в интерфейсе, цель `reachLevel`, возможность нескольких одновременных боёв с одним боссом (площадка занята, пока идёт чужой бой).
+- **Не сделано:** сборка пробного заклинания игроком в Staff Editor (сейчас Ward уже собран: `{ mod_ward }`), подсказка о начале боя в интерфейсе, цель возможность нескольких одновременных боёв с одним боссом (площадка занята, пока идёт чужой бой).
+- **Цель `reachLevel` сделана** (этап 4b), в квестах пока не используется.

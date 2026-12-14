@@ -4,10 +4,12 @@
 	The Refuge (Убежище): neutral starting settlement, not part of any Order (docs/REFUGE.md).
 	One place for every coordinate: buildings, NPCs, spawn, training courtyard, safe zone, spawn zones outside
 	the gate. All positions here are LOCAL (relative to Refuge.origin); use Refuge.ToWorld for world positions.
+	A second (north) gate in the north wall leads to the old stone road and the ruined tower (quest 6).
 	The greybox generator (RefugeService) only reads this file, so moving or resizing anything is a data change,
 	and replacing a greybox building with a real model never touches gameplay logic.
 
-	Axes: +X east, +Z south, -Z north. The main gate is in the south wall; the forest road leads south.
+	Axes: +X east, +Z south, -Z north. The main gate is in the south wall (forest road to the south);
+	the north gate is in the north wall (stone road to the ruined tower).
 ]]
 
 export type BuildingDef = {
@@ -26,7 +28,8 @@ local Refuge = {}
 Refuge.origin = Vector3.new(-520, 0, 0)
 
 -- Ground: a flat greybox plate that also covers the forest outside the gate.
-Refuge.groundMin = Vector3.new(-200, 0, -160)
+-- The plate reaches far enough north to hold the ruined tower and the road to it.
+Refuge.groundMin = Vector3.new(-200, 0, -460)
 Refuge.groundMax = Vector3.new(200, 0, 400)
 Refuge.groundTopY = 0.12 -- NpcService places figures at this height
 
@@ -65,12 +68,16 @@ Refuge.buildings = {
 	{ id = "Tent_2", name = "Палатка", kind = "tent", center = Vector3.new(-105, 0, 15), size = Vector3.new(14, 9, 14) },
 	{ id = "GateTower_West", name = "Башня ворот", kind = "tower", center = Vector3.new(-20, 0, 120), size = Vector3.new(16, 40, 16) },
 	{ id = "GateTower_East", name = "Башня ворот", kind = "tower", center = Vector3.new(20, 0, 120), size = Vector3.new(16, 40, 16) },
+	{ id = "GateTower_North_West", name = "Башня северных ворот", kind = "tower", center = Vector3.new(-20, 0, -120), size = Vector3.new(16, 40, 16) },
+	{ id = "GateTower_North_East", name = "Башня северных ворот", kind = "tower", center = Vector3.new(20, 0, -120), size = Vector3.new(16, 40, 16) },
 } :: { BuildingDef }
 
 -- NPC positions (local) and where they look. NPCs stand inside their buildings next to the door.
 Refuge.npcs = {
 	talia = { position = Vector3.new(-72, 0, -62), lookAt = Vector3.new(-64, 0, -74) },
 	archivist = { position = Vector3.new(75, 0, -60), lookAt = Vector3.new(75, 0, -75) },
+	-- Miro waits outside the ruined tower, at the entrance (he is a story NPC, not a companion yet).
+	miro = { position = Vector3.new(7, 0, -300), lookAt = Vector3.new(0, 0, -268) },
 } :: { [string]: { position: Vector3, lookAt: Vector3 } }
 
 -- New players appear (and respawn) here: inside the Awakening House.
@@ -127,7 +134,42 @@ Refuge.barrels = {
 -- Outer fence line with a breach in the middle (shadows came through here).
 Refuge.outerFence = { z = 145, xMin = -80, xMax = 80, breachHalfWidth = 26, postSpacing = 8 }
 
-Refuge.forest = { seed = 7, treeCount = 90, roadEndZ = 330, roadWidth = 16 }
+Refuge.forest = { seed = 7, treeCount = 130, roadEndZ = 330, roadWidth = 16 }
+
+-- The ruined tower (quest 6 "Tracks of the Ruined Tower"): north of the Refuge, outside the walls, part of the open
+-- world (no instance). A greybox of simple parts; the architecture comes later. It is NOT in Refuge.buildings.
+Refuge.ruinedTower = {
+	center = Vector3.new(0, 0, -330),
+	footprint = Vector3.new(36, 0, 36), -- X and Z of the ruin; the door is in the south wall, facing the road
+	height = 70, -- tallest surviving corner: its top shows over the walls from the south gate
+	doorWidth = 10,
+	sigil = Vector3.new(0, 0, -330), -- local; the object the player inspects, inside the ruin
+	-- "reach" area (Config/Areas.lua): the ground in front of the door, where Miro waits.
+	approach = { center = Vector3.new(0, 0, -296), size = Vector3.new(70, 0, 50) },
+	roadWidth = 14,
+	-- The ground gets darker towards the tower: flat dark layers on the ground (z from, z to, transparency).
+	gloom = {
+		{ zFrom = -150, zTo = -215, transparency = 0.88 },
+		{ zFrom = -215, zTo = -275, transparency = 0.74 },
+		{ zFrom = -275, zTo = -350, transparency = 0.58 },
+	},
+}
+
+-- Local z of the line of the door (the south face of the ruin).
+function Refuge.RuinedTowerDoorZ(): number
+	return Refuge.ruinedTower.center.Z + Refuge.ruinedTower.footprint.Z / 2
+end
+
+function Refuge.RuinedTowerSigilPosition(): Vector3
+	return Refuge.ToWorld(Refuge.ruinedTower.sigil)
+end
+
+function Refuge.RuinedTowerApproachBounds(): (Vector3, Vector3)
+	local approach = Refuge.ruinedTower.approach
+	local c = Refuge.ToWorld(approach.center)
+	local half = approach.size / 2
+	return Vector3.new(c.X - half.X, -16, c.Z - half.Z), Vector3.new(c.X + half.X, 48, c.Z + half.Z)
+end
 
 -- Temporary travel between the Refuge and the Red Sanctum (where the Cinder Ascent portal still stands).
 -- Replaced by a real road / the tower entrance later. All positions are WORLD positions except the Refuge pad.

@@ -9,6 +9,7 @@ local TrainingYard = require(script.Parent.TrainingYard)
 local Refuge = require(script.Parent.Refuge)
 
 local RefugeTrainingMin, RefugeTrainingMax = Refuge.TrainingBounds()
+local TowerApproachMin, TowerApproachMax = Refuge.RuinedTowerApproachBounds()
 
 export type Area = {
 	min: Vector3,
@@ -25,6 +26,11 @@ Areas.defs = {
 	refuge_training_courtyard = {
 		min = RefugeTrainingMin,
 		max = RefugeTrainingMax,
+	},
+	-- Quest 6: the ground in front of the ruined tower door, north of the Refuge.
+	ruined_tower = {
+		min = TowerApproachMin,
+		max = TowerApproachMax,
 	},
 } :: { [string]: Area }
 

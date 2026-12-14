@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Signal = require(script.Parent.Parent.Internal.Signal)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Net = require(ReplicatedStorage.Shared.Net)
 local SpellCompiler = require(ReplicatedStorage.Shared.SpellCompiler)
@@ -85,6 +86,8 @@ local started = false
 
 local PlayerDataService = {
 	Name = "PlayerDataService",
+	-- Fired after the player's level went up through AddXP: (player, newLevel). Quests listen for reachLevel.
+	LevelUp = Signal.new(),
 }
 
 local function deepCopy(value: any): any
@@ -1250,11 +1253,15 @@ function PlayerDataService:AddXP(player: Player, amount: number, _reason: GrantR
 		return { ok = false, error = "bad_item" }
 	end
 	session.profile.xp += amount
+	local levelBefore = session.profile.level
 	while session.profile.level < Levels.cap and session.profile.xp >= Levels.xpPerLevel do
 		session.profile.xp -= Levels.xpPerLevel
 		session.profile.level += 1
 	end
 	push(player, session.profile)
+	if session.profile.level > levelBefore then
+		PlayerDataService.LevelUp:Fire(player, session.profile.level)
+	end
 	return { ok = true }
 end
 

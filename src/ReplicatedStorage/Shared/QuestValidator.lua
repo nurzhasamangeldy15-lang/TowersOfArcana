@@ -16,6 +16,7 @@ QuestValidator.ObjectiveKinds = {
 	kill = true,
 	useModule = true,
 	hitDummy = true,
+	inspect = true,
 	reach = true,
 	talk = true,
 	saveSpell = true,
@@ -96,6 +97,14 @@ local function validateQuest(questId: string, def: any, all: { [string]: any }, 
 			end
 			if not isPositiveInteger(objective.count) then
 				fail(string.format("objective %d count must be an integer >= 1", index))
+			end
+			-- Looking at an object is a one-time action: repeating it must never add progress.
+			if objective.kind == "inspect" and objective.count ~= 1 then
+				fail(string.format("objective %d (inspect) count must be 1", index))
+			end
+			-- reachLevel has no target object; the level itself is the progress.
+			if objective.kind == "reachLevel" and objective.targetId ~= "level" then
+				fail(string.format("objective %d (reachLevel) targetId must be \"level\"", index))
 			end
 		end
 	end

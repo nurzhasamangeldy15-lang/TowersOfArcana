@@ -162,7 +162,7 @@ local definitions: { ModuleDefEntry } = {
 		sourceType = "unassigned",
 		name = "Chain",
 		description = "Arcs across up to 3 additional targets (100/70/50/30% damage) for crowd clearing.",
-		requirementText = "Collect Chain Module (Tower / Progression)",
+		requirementText = "Quest: Tracks of the Ruined Tower",
 		order = 3,
 	}),
 }

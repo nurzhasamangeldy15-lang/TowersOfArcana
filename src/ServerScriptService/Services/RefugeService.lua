@@ -44,6 +44,11 @@ local COLORS = {
 	foliage = Color3.fromRGB(70, 100, 58),
 	trunk = Color3.fromRGB(85, 62, 42),
 	banner = Color3.fromRGB(35, 45, 60),
+	ruin = Color3.fromRGB(72, 68, 70),
+	ruinDark = Color3.fromRGB(44, 41, 43),
+	soot = Color3.fromRGB(30, 27, 29),
+	seal = Color3.fromRGB(150, 110, 220),
+	deadWood = Color3.fromRGB(52, 44, 40),
 }
 
 local RefugeService = {
@@ -185,6 +190,9 @@ local function buildRoads(root: Folder)
 	local plaza = Vector3.new(0, 0, 0)
 	roadStrip(roads, "Road_MainGate", Vector3.new(0, 0, 36), Vector3.new(0, 0, 120), 18)
 	roadStrip(roads, "Road_ForestRoad", Vector3.new(0, 0, 120), Vector3.new(0, 0, Refuge.forest.roadEndZ), Refuge.forest.roadWidth)
+	roadStrip(roads, "Road_NorthGate", Vector3.new(0, 0, -36), Vector3.new(0, 0, -Refuge.wallHalf), 18)
+	-- The old stone road from the north gate to the door of the ruined tower (quest 6).
+	roadStrip(roads, "Road_TowerRoad", Vector3.new(0, 0, -Refuge.wallHalf), Vector3.new(0, 0, Refuge.RuinedTowerDoorZ()), Refuge.ruinedTower.roadWidth)
 	roadStrip(roads, "Road_Awakening", plaza, Vector3.new(-70, 0, -54), 12)
 	roadStrip(roads, "Road_Archive", plaza, Vector3.new(75, 0, -53), 14)
 	roadStrip(roads, "Road_Training", plaza, Vector3.new(34, 0, 48), 12)
@@ -207,7 +215,9 @@ local function buildWalls(root: Folder)
 	end
 
 	once(walls, "Wall_North", function(m)
-		segment(m, "Segment", Vector3.new(0, 0, -half), Vector3.new(half * 2 + t, height, t))
+		local len = half - gate
+		segment(m, "West", Vector3.new(-(gate + len / 2), 0, -half), Vector3.new(len + t / 2, height, t))
+		segment(m, "East", Vector3.new(gate + len / 2, 0, -half), Vector3.new(len + t / 2, height, t))
 	end)
 	once(walls, "Wall_West", function(m)
 		segment(m, "Segment", Vector3.new(-half, 0, 0), Vector3.new(t, height, half * 2))
@@ -226,6 +236,14 @@ local function buildWalls(root: Folder)
 		part(m, "Lintel", Vector3.new(Refuge.gateWidth + 4, 6, 8), CFrame.new(world(Vector3.new(0, 0, half)) + Vector3.new(0, GROUND_TOP + 30, 0)), COLORS.wallTop, Enum.Material.Slate)
 		for index, offset in { -10, 10 } do
 			part(m, "Banner_" .. tostring(index), Vector3.new(0.4, 9, 4), CFrame.new(world(Vector3.new(offset, 0, half + 4.4)) + Vector3.new(0, GROUND_TOP + 22, 0)), COLORS.banner, nil, { collide = false })
+		end
+	end)
+
+	-- The north gate: same arch, facing the old stone road.
+	once(walls, "GateArchNorth", function(m)
+		part(m, "Lintel", Vector3.new(Refuge.gateWidth + 4, 6, 8), CFrame.new(world(Vector3.new(0, 0, -half)) + Vector3.new(0, GROUND_TOP + 30, 0)), COLORS.wallTop, Enum.Material.Slate)
+		for index, offset in { -10, 10 } do
+			part(m, "Banner_" .. tostring(index), Vector3.new(0.4, 9, 4), CFrame.new(world(Vector3.new(offset, 0, -half - 4.4)) + Vector3.new(0, GROUND_TOP + 22, 0)), COLORS.banner, nil, { collide = false })
 		end
 	end)
 end
@@ -492,7 +510,12 @@ local function buildOutside(root: Folder)
 			local insideWalls = math.abs(x) <= half and math.abs(z) <= half
 			local onRoad = math.abs(x) <= Refuge.forest.roadWidth and z > 0
 			local inZones = math.abs(x) <= 70 and z >= 140 and z <= 245
-			if not insideWalls and not onRoad and not inZones then
+			-- The old stone road north, the apron of the north gate and the ground around the ruin stay clear.
+			local tower = Refuge.ruinedTower
+			local onNorthRoad = math.abs(x) <= tower.roadWidth + 6 and z < -Refuge.wallHalf and z > Refuge.RuinedTowerDoorZ() - 4
+			local northApron = math.abs(x) <= 40 and z < -Refuge.wallHalf and z > -Refuge.wallHalf - 40
+			local nearTower = Vector2.new(x - tower.center.X, z - tower.center.Z).Magnitude < 55
+			if not insideWalls and not onRoad and not inZones and not onNorthRoad and not northApron and not nearTower then
 				placed += 1
 				local height = rng:NextNumber(10, 16)
 				local base = world(Vector3.new(x, 0, z)) + Vector3.new(0, GROUND_TOP, 0)
@@ -511,6 +534,121 @@ local function buildSigns(root: Folder)
 	addSign(signs, "Residential", Vector3.new(-62, 0, 40), "Жилая зона")
 	addSign(signs, "MainGate", Vector3.new(14, 0, 110), "Главные ворота")
 	addSign(signs, "ForestRoad", Vector3.new(14, 0, 135), "Лесная дорога (опасно)")
+	addSign(signs, "NorthGate", Vector3.new(14, 0, -110), "Северные ворота")
+	addSign(signs, "TowerRoad", Vector3.new(14, 0, -Refuge.wallHalf - 18), "Старая дорога к башне")
+end
+
+-- ---------- ruined tower (quest 6) ----------
+
+-- Greybox of a burnt tower north of the Refuge: four broken corner columns, wall stumps of different height,
+-- a door in the south wall facing the road, rubble, faded seals on the ground, dead trees and a ground that
+-- gets darker towards the tower. A real architecture replaces this later; nothing in the gameplay depends on it.
+local function buildRuinedTower(root: Folder)
+	local site = folder(root, "RuinedTowerSite")
+	local tower = Refuge.ruinedTower
+	local c = world(tower.center)
+	local half = tower.footprint.X / 2 - 3 -- centre line of the walls
+	local thick = 3
+
+	local function block(model: Model, name: string, offsetX: number, offsetZ: number, sizeX: number, height: number, sizeZ: number, color: Color3, tilt: CFrame?)
+		local cf = CFrame.new(c + Vector3.new(offsetX, GROUND_TOP + height / 2, offsetZ))
+		part(model, name, Vector3.new(sizeX, height, sizeZ), if tilt then cf * tilt else cf, color, Enum.Material.Slate)
+	end
+
+	once(site, "RuinedTower", function(model)
+		-- corner columns: north-west is the tallest, its top is the landmark seen from the gates
+		local corners = {
+			{ name = "NW", x = -half, z = -half, h = tower.height },
+			{ name = "NE", x = half, z = -half, h = tower.height * 0.74 },
+			{ name = "SW", x = -half, z = half, h = tower.height * 0.63 },
+			{ name = "SE", x = half, z = half, h = tower.height * 0.86 },
+		}
+		for _, corner in corners do
+			block(model, "Column_" .. corner.name, corner.x, corner.z, 6, corner.h, 6, COLORS.ruin, nil)
+			-- jagged broken top
+			part(model, "BrokenTop_" .. corner.name, Vector3.new(4.5, 3, 5), CFrame.new(c + Vector3.new(corner.x, GROUND_TOP + corner.h + 1, corner.z)) * CFrame.Angles(0.22, 0.4, 0.12), COLORS.ruinDark, Enum.Material.Slate)
+		end
+
+		local run = half - 3 -- the wall runs between the columns
+		-- back (north) wall: mostly standing
+		block(model, "Wall_North", 0, -half, run * 2, 40, thick, COLORS.ruin, nil)
+		-- west wall: one tall part, one breach, one stump
+		block(model, "Wall_West_A", -half, -run + 5, thick, 34, 10, COLORS.ruin, nil)
+		block(model, "Wall_West_B", -half, run - 3, thick, 12, 6, COLORS.ruinDark, nil)
+		-- east wall: collapsed in the middle
+		block(model, "Wall_East_A", half, -run + 4, thick, 26, 8, COLORS.ruin, nil)
+		block(model, "Wall_East_B", half, run - 2, thick, 8, 4, COLORS.ruinDark, nil)
+		-- south wall with the door in the middle (doorWidth), stumps on both sides
+		local sideLength = run - tower.doorWidth / 2
+		block(model, "Wall_South_West", -(tower.doorWidth / 2 + sideLength / 2), half, sideLength, 22, thick, COLORS.ruin, nil)
+		block(model, "Wall_South_East", tower.doorWidth / 2 + sideLength / 2, half, sideLength, 15, thick, COLORS.ruinDark, nil)
+		-- a fallen lintel lies in front of the door, off the road centre
+		part(model, "FallenLintel", Vector3.new(11, 2.4, 3.2), CFrame.new(c + Vector3.new(11, GROUND_TOP + 1.2, half + 8)) * CFrame.Angles(0, -0.5, 0.06), COLORS.ruin, Enum.Material.Slate)
+
+		-- the burnt floor inside
+		part(model, "ScorchedFloor", Vector3.new(tower.footprint.X - 8, 0.2, tower.footprint.Z - 8), CFrame.new(c + Vector3.new(0, GROUND_TOP + 0.08, 0)), COLORS.soot, Enum.Material.Slate, { collide = false })
+
+		-- rubble in a ring, none on the road in front of the door
+		local rng = Random.new(11)
+		for index = 1, 18 do
+			local angle = rng:NextNumber(0, math.pi * 2)
+			local radius = rng:NextNumber(14, 30)
+			local x = math.cos(angle) * radius
+			local z = math.sin(angle) * radius
+			if not (math.abs(x) < 8 and z > half) then
+				local size = rng:NextNumber(1.5, 4)
+				part(model, "Rubble_" .. tostring(index), Vector3.new(size * rng:NextNumber(0.8, 1.6), size * 0.7, size), CFrame.new(c + Vector3.new(x, GROUND_TOP + size * 0.3, z)) * CFrame.Angles(rng:NextNumber(0, 0.5), rng:NextNumber(0, 3), rng:NextNumber(0, 0.5)), if index % 3 == 0 then COLORS.ruinDark else COLORS.ruin, Enum.Material.Slate)
+			end
+		end
+	end)
+
+	-- Remains of magic seals: faint rings and rune plates on the ground around the ruin (decoration only).
+	once(site, "FadedSeals", function(model)
+		for index, radius in { 24, 29 } do
+			part(model, "SealRing_" .. tostring(index), Vector3.new(0.12, radius * 2, radius * 2), CFrame.new(c + Vector3.new(0, GROUND_TOP + 0.09 + index * 0.01, 0)) * CFrame.Angles(0, 0, math.pi / 2), COLORS.seal, Enum.Material.Neon, { shape = Enum.PartType.Cylinder, transparency = 0.82, collide = false })
+		end
+		for index = 1, 6 do
+			local angle = index * math.pi / 3 + 0.3
+			local x = math.cos(angle) * 26
+			local z = math.sin(angle) * 26
+			part(model, "RunePlate_" .. tostring(index), Vector3.new(3.2, 0.12, 3.2), CFrame.new(c + Vector3.new(x, GROUND_TOP + 0.1, z)) * CFrame.Angles(0, angle, 0), COLORS.seal, Enum.Material.Neon, { transparency = 0.6, collide = false })
+		end
+	end)
+
+	-- Burnt dead trees around the tower (trunk and two bare branches).
+	once(site, "DeadTrees", function(model)
+		local rng = Random.new(23)
+		local placed = 0
+		local attempts = 0
+		while placed < 14 and attempts < 200 do
+			attempts += 1
+			local angle = rng:NextNumber(0, math.pi * 2)
+			local radius = rng:NextNumber(34, 72)
+			local x = math.cos(angle) * radius
+			local z = math.sin(angle) * radius
+			local localPos = tower.center + Vector3.new(x, 0, z)
+			local onRoad = math.abs(localPos.X) <= tower.roadWidth + 4 and localPos.Z > tower.center.Z
+			if not onRoad then
+				placed += 1
+				local height = rng:NextNumber(8, 14)
+				local base = c + Vector3.new(x, GROUND_TOP, z)
+				part(model, "Dead_" .. tostring(placed), Vector3.new(1.6, height, 1.6), CFrame.new(base + Vector3.new(0, height / 2, 0)), COLORS.deadWood, Enum.Material.Wood)
+				for branch = 1, 2 do
+					local side = if branch == 1 then 1 else -1
+					part(model, "DeadBranch_" .. tostring(placed) .. "_" .. tostring(branch), Vector3.new(0.7, 4.5, 0.7), CFrame.new(base + Vector3.new(side * 1.6, height * 0.72, 0)) * CFrame.Angles(0, 0, -side * 0.9), COLORS.deadWood, Enum.Material.Wood, { collide = false })
+				end
+			end
+		end
+	end)
+
+	-- The ground gets gloomier towards the tower: flat dark layers, darker the closer to the ruin. The road stays on top.
+	once(site, "Gloom", function(model)
+		for index, band in tower.gloom do
+			local length = math.abs(band.zTo - band.zFrom)
+			local centerZ = (band.zFrom + band.zTo) / 2
+			part(model, "Gloom_" .. tostring(index), Vector3.new(260, 0.04, length), CFrame.new(world(Vector3.new(0, 0, centerZ)) + Vector3.new(0, GROUND_TOP + 0.03, 0)), COLORS.soot, Enum.Material.SmoothPlastic, { transparency = band.transparency, collide = false })
+		end
+	end)
 end
 
 -- ---------- temporary travel pads ----------
@@ -584,6 +722,7 @@ function RefugeService:Init()
 	buildPlaza(root)
 	buildTraining(root)
 	buildOutside(root)
+	buildRuinedTower(root)
 	buildSigns(root)
 	buildTravel(root)
 end

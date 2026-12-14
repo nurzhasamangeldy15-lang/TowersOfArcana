@@ -34,6 +34,7 @@ export type ObjectiveKind =
 	| "kill"
 	| "useModule"
 	| "hitDummy"
+	| "inspect"
 	| "reach"
 	| "talk"
 	| "saveSpell"

@@ -16,7 +16,10 @@
 
 	Abandon: side quests and abandonable trials (QuestRules.CanAbandon), no NPC needed.
 
-	Not here yet (later stages): reach, defeatBoss, reachLevel, temporary modules.
+	reachLevel: PlayerDataService.LevelUp (QuestService:ReportLevel), and the current level counts when a quest is accepted.
+	reach and inspect come from QuestWorldService (area polling and inspect prompts), which reports through ReportEvent.
+
+	Not here yet (later stages): temporary modules.
 ]]
 
 local Players = game:GetService("Players")
@@ -127,6 +130,7 @@ function QuestService:Accept(player: Player, questId: string): ActionResult
 			for _, event in events do
 				QuestEngine.RecordEventForQuest(profile, questId, def, event.kind, event.targetId, 1, now)
 			end
+			QuestEngine.RecordLevelForQuest(profile, questId, def, profile.level, now)
 		end
 		return accepted
 	end)
@@ -214,6 +218,16 @@ end
 
 -- Source signals call listeners synchronously and without pcall. A quest bug must never break
 -- combat or tower flow, so every listener is wrapped and failures only log a warning.
+-- A level-up (PlayerDataService.LevelUp) moves reachLevel objectives.
+function QuestService:ReportLevel(player: Player, level: number)
+	local ok, changed = PlayerDataService:Transact(player, function(profile)
+		return QuestEngine.RecordLevel(profile, Quests, level, os.time())
+	end)
+	if ok and #(changed :: { string }) > 0 then
+		QuestService:PushSnapshot(player)
+	end
+end
+
 local function reportMapped(player: any, events: { QuestEventMap.Event })
 	if typeof(player) ~= "Instance" or not player:IsA("Player") or #events == 0 then
 		return
@@ -246,6 +260,16 @@ local function connectEventSources()
 	-- A saved spell: recipe is nil when the slot was cleared, which maps to no events.
 	ModuleService.RecipeUpdated:Connect(function(player: any, _slot: any, recipe: any)
 		reportMapped(player, QuestEventMap.SaveSpell(recipe))
+	end)
+	PlayerDataService.LevelUp:Connect(function(player: any, level: any)
+		if typeof(player) == "Instance" and player:IsA("Player") and typeof(level) == "number" then
+			local ok, err = pcall(function()
+				QuestService:ReportLevel(player, level)
+			end)
+			if not ok then
+				warn(string.format("[QuestService] level event failed for %s: %s", player.Name, tostring(err)))
+			end
+		end
 	end)
 	CombatService.SpellCast:Connect(function(player: any, _slot: any, recipe: any, hitDummy: any)
 		local events = QuestEventMap.UseModule(recipe)
