@@ -27,6 +27,8 @@ local StaffOwnership = require(ReplicatedStorage.Shared.StaffOwnership)
 local StaffLooks = require(ReplicatedStorage.Shared.Config.StaffLooks)
 local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
+local Areas = require(ReplicatedStorage.Shared.Config.Areas)
+local Inspectables = require(ReplicatedStorage.Shared.Config.Inspectables)
 local Contribution = require(ReplicatedStorage.Shared.Contribution)
 local SpawnZones = require(ReplicatedStorage.Shared.Config.SpawnZones)
 local QuestTracker = require(ReplicatedStorage.Shared.QuestTracker)
@@ -2243,6 +2245,14 @@ do
 				known = objective.targetId == "*" or Modules[objective.targetId] ~= nil
 			elseif objective.kind == "kill" then
 				known = objective.targetId == "*" or Enemies[objective.targetId] ~= nil
+			elseif objective.kind == "reach" then
+				known = Areas.defs[objective.targetId] ~= nil
+			elseif objective.kind == "inspect" then
+				known = Inspectables.defs[objective.targetId] ~= nil
+			elseif objective.kind == "talk" then
+				known = Npcs.defs[objective.targetId] ~= nil
+			elseif objective.kind == "reachLevel" then
+				known = objective.targetId == "level"
 			end
 			if not known then
 				table.insert(badTargets, questId .. "." .. objective.id)
@@ -2917,6 +2927,168 @@ end
 
 -- Service lifecycle: Bootstrap calls Init, Start and OnPlayerReady on every registered service,
 -- so a service without one of them breaks player loading for all services after it.
+-- Quest 6 "Tracks of the Ruined Tower": reach, inspect and reachLevel sources, the tower, Miro
+do
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local function newProfile(level: number): Types.Profile
+		local profile = PlayerDataService.CreateDefaultProfile()
+		profile.level = level
+		return profile
+	end
+	local function turnedIn(profile: Types.Profile, questId: string)
+		local record = QuestEngine.NewRecord(Quests[questId], 1)
+		record.state = "turnedIn"
+		profile.quests[questId] = record
+	end
+
+	-- Validator rules for the new kinds
+	local function validCount(kind: string, targetId: string, count: number): boolean
+		return #QuestValidator.Validate({ q = { name = "Q", giver = "n", kind = "side", objectives = { { id = "o", kind = kind, targetId = targetId, count = count } } } }) == 0
+	end
+	check("validator_inspect_count_one_ok", validCount("inspect", "tower_sigil", 1))
+	check("validator_inspect_count_two_rejected", not validCount("inspect", "tower_sigil", 2))
+	check("validator_reach_level_target_ok", validCount("reachLevel", "level", 8))
+	check("validator_reach_level_wrong_target_rejected", not validCount("reachLevel", "ten", 8))
+	check("validator_reach_ok", validCount("reach", "ruined_tower", 1))
+
+	-- Pending targets: what the server still waits for
+	local profile = newProfile(6)
+	turnedIn(profile, "fire_guardian")
+	check("quest6_accepts_at_level_6_after_quest_5", QuestEngine.Accept(profile, "tower_traces", Quests.tower_traces, Quests, 10).ok == true)
+	check("quest6_is_sequential", Quests.tower_traces.sequential == true)
+	check("pending_reach_first", QuestEngine.PendingTargets(profile, Quests, "reach").ruined_tower == true)
+	check("pending_inspect_waits_for_its_turn", next(QuestEngine.PendingTargets(profile, Quests, "inspect")) == nil)
+	check("pending_talk_waits_for_its_turn", next(QuestEngine.PendingTargets(profile, Quests, "talk")) == nil)
+
+	-- Out of order events change nothing
+	QuestEngine.RecordEvent(profile, Quests, "talk", "miro", 1, 11)
+	QuestEngine.RecordEvent(profile, Quests, "inspect", "tower_sigil", 1, 11)
+	check("quest6_out_of_order_events_ignored", profile.quests.tower_traces.objectives.talk_miro == 0 and profile.quests.tower_traces.objectives.inspect_sigil == 0)
+
+	QuestEngine.RecordEvent(profile, Quests, "reach", "ruined_tower", 1, 12)
+	check("quest6_reach_counts", profile.quests.tower_traces.objectives.reach_tower == 1 and profile.quests.tower_traces.state == "active")
+	check("pending_reach_gone_after_arrival", next(QuestEngine.PendingTargets(profile, Quests, "reach")) == nil)
+	check("pending_talk_after_reach", QuestEngine.PendingTargets(profile, Quests, "talk").miro == true)
+	QuestEngine.RecordEvent(profile, Quests, "talk", "miro", 1, 13)
+	check("pending_inspect_after_talk", QuestEngine.PendingTargets(profile, Quests, "inspect").tower_sigil == true)
+	QuestEngine.RecordEvent(profile, Quests, "inspect", "tower_sigil", 1, 14)
+	QuestEngine.RecordEvent(profile, Quests, "inspect", "tower_sigil", 1, 15)
+	check("quest6_inspect_repeat_adds_nothing", profile.quests.tower_traces.objectives.inspect_sigil == 1)
+	check("quest6_completes_in_order", profile.quests.tower_traces.state == "completed")
+	check("pending_empty_when_completed", next(QuestEngine.PendingTargets(profile, Quests, "inspect")) == nil)
+
+	local turn = QuestEngine.TurnIn(profile, "tower_traces", Quests.tower_traces, 20)
+	local gaveChain, gaveXp = false, false
+	for _, reward in turn.rewards or {} do
+		if reward.kind == "module" and reward.id == "mod_chain" then
+			gaveChain = true
+		end
+		if reward.kind == "xp" and reward.amount == 100 then
+			gaveXp = true
+		end
+	end
+	check("quest6_turn_in_gives_chain_xp_and_flag", turn.ok == true and gaveChain and gaveXp and profile.flags.tower_traces_done == true)
+	check("quest6_no_second_reward", QuestEngine.TurnIn(profile, "tower_traces", Quests.tower_traces, 21).ok == false)
+
+	-- Requirements
+	local lowLevel = newProfile(5)
+	turnedIn(lowLevel, "fire_guardian")
+	local lowOk, lowWhy = QuestEngine.CanAccept(lowLevel, "tower_traces", Quests.tower_traces, Quests)
+	check("quest6_needs_level_6", lowOk == false and lowWhy == "level_too_low")
+	local noQuest5 = newProfile(6)
+	local noOk, noWhy = QuestEngine.CanAccept(noQuest5, "tower_traces", Quests.tower_traces, Quests)
+	check("quest6_needs_quest_5", noOk == false and noWhy == "requirements_not_met")
+
+	-- Non sequential quests expose every waiting objective
+	local flatDefs: { [string]: Types.QuestDef } = {
+		flat = { name = "F", giver = "n", kind = "side", objectives = { { id = "a", kind = "reach", targetId = "ruined_tower", count = 1 }, { id = "b", kind = "inspect", targetId = "tower_sigil", count = 1 } } },
+	}
+	local flat = newProfile(1)
+	QuestEngine.Accept(flat, "flat", flatDefs.flat, flatDefs, 1)
+	check("pending_non_sequential_exposes_all", QuestEngine.PendingTargets(flat, flatDefs, "reach").ruined_tower == true and QuestEngine.PendingTargets(flat, flatDefs, "inspect").tower_sigil == true)
+
+	-- reachLevel
+	local levelDefs: { [string]: Types.QuestDef } = {
+		lv = { name = "L", giver = "n", kind = "side", objectives = { { id = "lv", kind = "reachLevel", targetId = "level", count = 10 } } },
+	}
+	local leveler = newProfile(1)
+	QuestEngine.Accept(leveler, "lv", levelDefs.lv, levelDefs, 1)
+	check("level_event_moves_progress", #QuestEngine.RecordLevel(leveler, levelDefs, 4, 2) == 1 and leveler.quests.lv.objectives.lv == 4)
+	check("level_progress_never_lowered", #QuestEngine.RecordLevel(leveler, levelDefs, 3, 3) == 0 and leveler.quests.lv.objectives.lv == 4)
+	QuestEngine.RecordLevel(leveler, levelDefs, 10, 4)
+	check("level_event_completes_quest", leveler.quests.lv.state == "completed" and leveler.quests.lv.objectives.lv == 10)
+	check("level_event_ignored_when_completed", #QuestEngine.RecordLevel(leveler, levelDefs, 12, 5) == 0)
+	local late = newProfile(12)
+	QuestEngine.Accept(late, "lv", levelDefs.lv, levelDefs, 1)
+	check("level_counts_at_accept_for_that_quest", QuestEngine.RecordLevelForQuest(late, "lv", levelDefs.lv, late.level, 2) == true and late.quests.lv.state == "completed" and late.quests.lv.objectives.lv == 10)
+	check("level_for_quest_ignores_missing_quest", QuestEngine.RecordLevelForQuest(late, "zzz", levelDefs.lv, 12, 3) == false)
+
+	-- Areas and inspectables
+	local doorZ = Refuge.RuinedTowerDoorZ()
+	check("area_ruined_tower_in_front_of_door", Areas.IsInside("ruined_tower", Refuge.ToWorld(Vector3.new(0, 3, doorZ + 4))))
+	check("area_ruined_tower_not_at_north_gate", not Areas.IsInside("ruined_tower", Refuge.ToWorld(Vector3.new(0, 3, -Refuge.wallHalf - 10))))
+	check("area_ruined_tower_not_in_plaza", not Areas.IsInside("ruined_tower", Refuge.ToWorld(Vector3.new(0, 3, 0))))
+	check("area_ruined_tower_contains_miro", Areas.IsInside("ruined_tower", Refuge.NpcPosition("miro") + Vector3.new(0, 3, 0)))
+	check("inspectable_sigil_at_tower_sigil", Inspectables.defs.tower_sigil ~= nil and Inspectables.defs.tower_sigil.position == Refuge.RuinedTowerSigilPosition())
+
+	-- The tower: outside the walls to the north, tall, open world, sigil inside, Miro at the door
+	local tower = Refuge.ruinedTower
+	local towerNorthSouthEdge = tower.center.Z + tower.footprint.Z / 2
+	check("tower_north_of_the_north_wall", towerNorthSouthEdge < -Refuge.wallHalf - 100)
+	check("tower_on_the_ground_plate", tower.center.Z - tower.footprint.Z / 2 - 40 > Refuge.groundMin.Z and math.abs(tower.center.X) + tower.footprint.X / 2 + 40 < Refuge.groundMax.X)
+	check("tower_visible_over_the_walls", tower.height >= Refuge.wallHeight * 2.5)
+	local sigil = tower.sigil
+	check("tower_sigil_inside_the_ruin", math.abs(sigil.X - tower.center.X) < tower.footprint.X / 2 - 3 and math.abs(sigil.Z - tower.center.Z) < tower.footprint.Z / 2 - 3)
+	local miro = Refuge.npcs.miro.position
+	check("tower_miro_outside_at_the_door", math.abs(miro.X - tower.center.X) < 14 and miro.Z > doorZ and miro.Z - doorZ < 30)
+	check("tower_is_open_world_not_safe", not CombatService:IsInSafeZone(Refuge.RuinedTowerSigilPosition() + Vector3.new(0, 3, 0)))
+	local towerInBuildings = false
+	for _, def in Refuge.buildings do
+		if def.id == "RuinedTower" then
+			towerInBuildings = true
+		end
+	end
+	check("tower_not_a_settlement_building", towerInBuildings == false)
+	check("tower_road_wide_enough_for_the_door", tower.roadWidth >= tower.doorWidth)
+	check("tower_door_not_wider_than_wall", tower.doorWidth < tower.footprint.X - 12)
+	local northGateTowers = 0
+	for _, def in Refuge.buildings do
+		if def.id == "GateTower_North_West" or def.id == "GateTower_North_East" then
+			northGateTowers += 1
+			check("north_gate_tower_beside_the_gate_" .. def.id, math.abs(def.center.X) >= Refuge.gateWidth / 2 and def.center.Z == -Refuge.wallHalf)
+		end
+	end
+	check("north_gate_has_two_towers", northGateTowers == 2)
+	local gloomOrdered = true
+	for index = 2, #tower.gloom do
+		if tower.gloom[index].transparency >= tower.gloom[index - 1].transparency then
+			gloomOrdered = false
+		end
+	end
+	check("tower_ground_gets_darker_towards_the_tower", gloomOrdered and #tower.gloom >= 2)
+	check("npc_miro_uses_refuge_position", Npcs.defs.miro ~= nil and Npcs.defs.miro.position == Refuge.NpcPosition("miro"))
+
+	-- Dialogue: Miro is a "talk" target, Irven gives and takes the quest
+	local function statusMap(map: { [string]: string }): (string) -> string
+		return function(questId: string): string
+			return map[questId] or "locked"
+		end
+	end
+	local function selectNpc(npcId: string, map: { [string]: string })
+		return DialogueRules.Select(npcId, statusMap(map), Quests, Dialogues.quests, Dialogues.idle, {})
+	end
+	local miroActive = selectNpc("miro", { tower_traces = "active" })
+	check("dialogue_miro_has_quest_lines_when_active", miroActive.kind == "active" and miroActive.action == nil and #miroActive.lines > 0 and miroActive.lines[1].t == Dialogues.quests.tower_traces.talk.miro.lines[1].t)
+	check("dialogue_miro_idle_without_quest", selectNpc("miro", { tower_traces = "available" }).kind == "idle" and #selectNpc("miro", {}).lines > 0)
+	check("dialogue_miro_idle_after_quest", selectNpc("miro", { tower_traces = "done" }).kind == "idle")
+	check("dialogue_irven_offers_quest_6", selectNpc("archivist", { tower_traces = "available" }).kind == "offer" and selectNpc("archivist", { tower_traces = "available" }).questId == "tower_traces")
+	check("dialogue_irven_reminds_about_quest_6", selectNpc("archivist", { tower_traces = "active" }).kind == "active")
+	check("dialogue_irven_takes_back_quest_6", selectNpc("archivist", { tower_traces = "completed" }).action == "turnin")
+	check("dialogue_giver_still_uses_active_lines", selectNpc("talia", { awakened = "active" }).lines[1].t == Dialogues.quests.awakened.active.lines[1].t)
+	check("dialogue_quest6_talk_target_has_text", Dialogues.quests.tower_traces.talk ~= nil and Dialogues.quests.tower_traces.talk.miro ~= nil and #Dialogues.quests.tower_traces.talk.miro.lines > 0)
+end
+
 do
 	local okRegistry, Registry = pcall(function()
 		return require(script.Parent.Services.Registry)

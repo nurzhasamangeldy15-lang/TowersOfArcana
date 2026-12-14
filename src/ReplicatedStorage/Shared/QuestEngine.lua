@@ -205,6 +205,72 @@ function QuestEngine.Abandon(profile: Profile, questId: string, def: QuestDef): 
 	return { ok = true }
 end
 
+-- Targets of a given objective kind that still wait for progress right now (active quests only;
+-- sequential quests expose only their first unfinished objective). The server polls or listens only
+-- for these, so a finished or out-of-order objective costs nothing.
+function QuestEngine.PendingTargets(profile: Profile, defs: { [string]: QuestDef }, kind: string): { [string]: boolean }
+	local targets: { [string]: boolean } = {}
+	for questId, record in profile.quests do
+		local def = defs[questId]
+		if def ~= nil and record.state == "active" then
+			for _, objective in def.objectives do
+				local done = (record.objectives[objective.id] or 0) >= objective.count
+				if not done and objective.kind == kind then
+					targets[objective.targetId] = true
+				end
+				if def.sequential and not done then
+					break
+				end
+			end
+		end
+	end
+	return targets
+end
+
+-- reachLevel objectives: progress is the player's current level, capped at the objective count, never lowered.
+local function applyLevelToQuest(def: QuestDef, record: QuestRecord, level: number, now: number): boolean
+	local touched = false
+	for _, objective in def.objectives do
+		local current = record.objectives[objective.id] or 0
+		if objective.kind == "reachLevel" and current < objective.count then
+			local value = math.min(objective.count, math.floor(level))
+			if value > current then
+				record.objectives[objective.id] = value
+				touched = true
+			end
+		end
+		if def.sequential and (record.objectives[objective.id] or 0) < objective.count then
+			break
+		end
+	end
+	if touched and allObjectivesDone(def, record) then
+		record.state = "completed"
+		record.completedAt = now
+	end
+	return touched
+end
+
+-- The player reached a level: updates every active quest with a reachLevel objective. Returns changed quest ids.
+function QuestEngine.RecordLevel(profile: Profile, defs: { [string]: QuestDef }, level: number, now: number): { string }
+	local changed: { string } = {}
+	for questId, record in profile.quests do
+		local def = defs[questId]
+		if def ~= nil and record.state == "active" and applyLevelToQuest(def, record, level, now) then
+			table.insert(changed, questId)
+		end
+	end
+	return changed
+end
+
+-- Same for ONE quest, right after accepting (the player may already be above the level).
+function QuestEngine.RecordLevelForQuest(profile: Profile, questId: string, def: QuestDef, level: number, now: number): boolean
+	local record = profile.quests[questId]
+	if record == nil or record.state ~= "active" then
+		return false
+	end
+	return applyLevelToQuest(def, record, level, now)
+end
+
 -- Turn-in is one synchronous step: check, mark, ledger, flags. Nothing here can yield.
 -- Returns the rewards the caller must still grant (xp, arcana, shards, module).
 function QuestEngine.TurnIn(profile: Profile, questId: string, def: QuestDef, now: number): TurnInResult

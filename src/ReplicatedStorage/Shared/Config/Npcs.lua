@@ -44,6 +44,17 @@ Npcs.defs = {
 		robeColor = Color3.fromRGB(110, 78, 42),
 		accentColor = Color3.fromRGB(232, 194, 124),
 	},
+	-- Story NPC at the ruined tower (quest 6). Stays at his post: a companion system is a later stage.
+	miro = {
+		id = "miro",
+		name = "Миро",
+		title = "Ученик Убежища",
+		position = Refuge.NpcPosition("miro"),
+		lookAt = Refuge.NpcLookAt("miro"),
+		anchor = nil,
+		robeColor = Color3.fromRGB(88, 104, 84),
+		accentColor = Color3.fromRGB(214, 198, 122),
+	},
 } :: { [string]: NpcDef }
 
 return Npcs

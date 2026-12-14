@@ -10,7 +10,7 @@
 	- Basic Global modules are given for free by story quests, one problem at a time.
 	- Names, numbers and giver ids are placeholders until NPCs exist (CHAPTER1_SCRIPT.md).
 
-	Quests 0-4 exist. The rest of the chapter is added stage by stage.
+	Quests 0-6 exist. The rest of the chapter is added stage by stage.
 ]]
 
 local Types = require(script.Parent.Parent.Types)
@@ -124,6 +124,28 @@ local Quests: { [string]: QuestDef } = {
 			{ kind = "module", id = "mod_ward" },
 			{ kind = "xp", amount = 120 },
 			{ kind = "flag", id = "fire_guardian_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 6. A burnt tower north of the Refuge carries a sigil nobody can explain. Irven sends the
+	-- hero: walk the old stone road to the tower, talk to Miro who waits at the door, inspect the sigil inside.
+	-- Sequential: the story goes in this order. Chain is the reward (no longer a vague "tower / progression" module).
+	-- The hint at the High Mage is only in the dialogue, never spelled out (PROLOGUE_STORY).
+	tower_traces = {
+		name = "Tracks of the Ruined Tower",
+		giver = "archivist",
+		kind = "main",
+		sequential = true,
+		requires = { level = 6, quests = { "fire_guardian" } },
+		objectives = {
+			{ id = "reach_tower", label = "Дойти по каменной дороге до разрушенной башни на севере", kind = "reach", targetId = "ruined_tower", count = 1 },
+			{ id = "talk_miro", label = "Поговорить с Миро у входа в башню", kind = "talk", targetId = "miro", count = 1 },
+			{ id = "inspect_sigil", label = "Осмотреть знак на сигиле внутри башни", kind = "inspect", targetId = "tower_sigil", count = 1 },
+		},
+		rewards = {
+			{ kind = "module", id = "mod_chain" },
+			{ kind = "xp", amount = 100 },
+			{ kind = "flag", id = "tower_traces_done" },
 		},
 	},
 
