@@ -2,12 +2,14 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
 sharedFolder:WaitForChild("Types")
 local configFolder = sharedFolder:WaitForChild("Config")
 
 local Types = require(ReplicatedStorage.Shared.Types)
+local UiVisibility = require(ReplicatedStorage.Shared.Config.UiVisibility)
 local Towers = require(configFolder:WaitForChild("Towers") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
@@ -503,6 +505,31 @@ function TowerController.Start(remotes: Folder)
 			lastNotifiedKey = nil
 		end
 		refreshUI()
+	end)
+
+	-- Stage 4: in the city the panel is hidden. It shows near the tower portal (floor list) or during a run.
+	local portalPart: BasePart? = nil
+	local function updatePanelVisibility()
+		local state = TowerController.Latest
+		local visible = state ~= nil and state.active
+		if not visible then
+			if portalPart == nil or portalPart.Parent == nil then
+				local prompt = Workspace:FindFirstChild("EnterCinderAscentPrompt", true)
+				portalPart = if prompt and prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
+			end
+			local character = player.Character
+			local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+			if portalPart ~= nil and root ~= nil and root:IsA("BasePart") then
+				visible = (root.Position - portalPart.Position).Magnitude <= UiVisibility.towerPanelDistance
+			end
+		end
+		panel.Visible = visible == true
+	end
+	task.spawn(function()
+		while screenGui.Parent do
+			updatePanelVisibility()
+			task.wait(0.5)
+		end
 	end)
 
 	refreshUI()

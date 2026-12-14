@@ -23,6 +23,7 @@ UiVisibility.distances = {
 }
 
 UiVisibility.promptDistance = 10 -- ProximityPrompt.MaxActivationDistance everywhere
+UiVisibility.towerPanelDistance = 40 -- the tower panel (floor list) appears this close to the tower portal
 UiVisibility.fadeWidth = 6 -- studs before the max distance over which the label fades out
 UiVisibility.emphasisBonus = 1.25 -- quest-relevant NPCs may be seen this much farther (still faded)
 
