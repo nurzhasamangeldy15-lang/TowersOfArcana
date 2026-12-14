@@ -6,6 +6,8 @@ local Workspace = game:GetService("Workspace")
 
 local TrainingYard = require(ReplicatedStorage.Shared.Config.TrainingYard)
 local TowerService = require(script.Parent.TowerService)
+local UiVisibility = require(ReplicatedStorage.Shared.Config.UiVisibility)
+local WorldLabelTag = require(script.Parent.WorldLabelTag)
 
 local SANCTUM_NAME = "CinderSanctum"
 local SANCTUM_ORIGIN = Vector3.new(0, 0, -10)
@@ -111,15 +113,14 @@ local function addPointLight(parent: Instance, color: Color3, brightness: number
 	light.Parent = parent
 end
 
-local function attachNameplate(adornee: BasePart, title: string, subtitle: string, titleColor: Color3, offsetY: number)
+local function attachNameplate(adornee: BasePart, title: string, subtitle: string, titleColor: Color3, offsetY: number, kind: string?, hasPrompt: boolean?)
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "Nameplate"
-	billboard.Size = UDim2.fromOffset(180, 44)
+	billboard.Size = UDim2.fromOffset(160, 42)
 	billboard.StudsOffset = Vector3.new(0, offsetY, 0)
-	billboard.AlwaysOnTop = false
-	billboard.MaxDistance = 64
 	billboard.Adornee = adornee
 	billboard.Parent = adornee
+	WorldLabelTag.Tag(billboard, kind or "building", { hasPrompt = hasPrompt })
 
 	local bg = Instance.new("Frame")
 	bg.Size = UDim2.fromScale(1, 1)
@@ -143,7 +144,7 @@ local function attachNameplate(adornee: BasePart, title: string, subtitle: strin
 	titleLabel.Position = UDim2.fromOffset(4, 2)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBold
-	titleLabel.TextSize = 14
+	titleLabel.TextSize = 13
 	titleLabel.TextColor3 = titleColor
 	titleLabel.Text = title
 	titleLabel.Parent = bg
@@ -280,7 +281,7 @@ local function buildNpcPlaceholder(
 	)
 	addPointLight(body, accentColor, 0.25, 14)
 
-	attachNameplate(head, displayTitle, subtitle, titleColor, 2.6)
+	attachNameplate(head, displayTitle, subtitle, titleColor, 2.6, "npc")
 end
 
 local function buildCentralHall(sanctum: Folder)
@@ -528,14 +529,14 @@ local function buildCinderAscentPortal(sanctum: Folder): ProximityPrompt
 	)
 	portalCore.Transparency = 0.45
 	addPointLight(portalCore, COLORS.portalCore, 0.5, 30)
-	attachNameplate(lintel, "THE CINDER ASCENT", "Teleport to Tower (Floor 1)", COLORS.emberText, 3.0)
+	attachNameplate(lintel, "THE CINDER ASCENT", "Teleport to Tower (Floor 1)", COLORS.emberText, 3.0, "building", true)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "EnterCinderAscentPrompt"
 	prompt.ActionText = "Enter Cinder Ascent"
 	prompt.ObjectText = "Tower Portal"
 	prompt.HoldDuration = 0
-	prompt.MaxActivationDistance = 12
+	prompt.MaxActivationDistance = UiVisibility.promptDistance
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = portalCore
 
