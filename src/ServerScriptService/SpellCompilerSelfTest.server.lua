@@ -3136,6 +3136,7 @@ do
 	check("ui_emphasis_skips_finished_talk", done.talia == nil)
 	check("ui_emphasis_empty_without_quests", next(UiVisibility.EmphasizedNpcs({}, QuestsCfg :: any)) == nil)
 	local Npcs = require(game:GetService("ReplicatedStorage").Shared.Config.Npcs)
+	check("ui_tower_panel_distance_sane", UiVisibility.towerPanelDistance > UiVisibility.promptDistance and UiVisibility.towerPanelDistance <= 100)
 	check("ui_npc_prompt_distance_is_config", Npcs.interactDistance == UiVisibility.promptDistance)
 end
 

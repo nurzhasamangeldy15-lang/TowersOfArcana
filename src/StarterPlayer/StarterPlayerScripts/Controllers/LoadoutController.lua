@@ -537,6 +537,7 @@ function LoadoutController.Start(remotes: Folder)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
 	-- Temporary home of the cast buttons and the menu buttons until the hotbar (UI stage 3) and the main menu
 	-- (stage 4) replace them. The stat bars moved to HudController (stage 2).
+	panel.Visible = false -- nothing left to show; F8 in Studio brings it back for the debug tools
 	panel.AnchorPoint = Vector2.new(0, 1)
 	panel.Position = UDim2.new(0, 12, 1, -12)
 	panel.BackgroundColor3 = COLORS.panelBg
@@ -596,6 +597,7 @@ function LoadoutController.Start(remotes: Folder)
 	spellsList.Visible = false
 
 	local navColumn = Instance.new("Frame")
+	navColumn.Visible = false -- Stage 4: the main menu (MenuController) opens these windows now
 	navColumn.Size = UDim2.new(1, 0, 0, 50)
 	navColumn.BackgroundTransparency = 1
 	navColumn.LayoutOrder = 9
@@ -1024,6 +1026,7 @@ function LoadoutController.Start(remotes: Folder)
 		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 			if not processed and input.KeyCode == Enum.KeyCode.F8 then
 				debugToggleButton.Visible = not debugToggleButton.Visible
+				panel.Visible = debugToggleButton.Visible
 				if not debugToggleButton.Visible then
 					debugBody.Visible = false
 					debugExpanded = false
