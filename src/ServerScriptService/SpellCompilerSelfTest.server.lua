@@ -2930,6 +2930,7 @@ end
 -- Quest 6 "Tracks of the Ruined Tower": reach, inspect and reachLevel sources, the tower, Miro
 do
 	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
 	local function newProfile(level: number): Types.Profile
 		local profile = PlayerDataService.CreateDefaultProfile()
 		profile.level = level
