@@ -3139,4 +3139,23 @@ do
 	check("ui_npc_prompt_distance_is_config", Npcs.interactDistance == UiVisibility.promptDistance)
 end
 
+do
+	local Places = require(game:GetService("ReplicatedStorage").Shared.Config.Places)
+	local RefugeCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Refuge)
+	local function at(localPos: Vector3): string?
+		local place = Places.Find(RefugeCfg.ToWorld(localPos))
+		return if place then place.id else nil
+	end
+	check("places_refuge_inside_walls", at(Vector3.new(0, 3, 70)) == "refuge")
+	check("places_plaza_beats_refuge", at(Vector3.new(0, 3, 0)) == "central_plaza")
+	check("places_training_courtyard", at(RefugeCfg.training.center + Vector3.new(0, 3, 0)) == "refuge_training")
+	check("places_forest_road_outside", at(Vector3.new(0, 3, 200)) == "forest_road")
+	check("places_ruined_tower", at(Vector3.new(0, 3, -380)) == "ruined_tower")
+	check("places_open_ground_is_nil", Places.Find(Vector3.new(5000, 0, 5000)) == nil)
+	check("places_sanctum_spawn", (Places.Find(Vector3.new(0, 3.5, 24)) :: any).id == "sanctum")
+	for id, place in Places.defs do
+		check("places_valid_" .. id, place.id == id and place.minX < place.maxX and place.minZ < place.maxZ and place.title ~= "")
+	end
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

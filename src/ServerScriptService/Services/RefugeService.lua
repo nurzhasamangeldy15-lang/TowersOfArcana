@@ -22,7 +22,6 @@ local Workspace = game:GetService("Workspace")
 
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
 local UiVisibility = require(ReplicatedStorage.Shared.Config.UiVisibility)
-local WorldLabelTag = require(script.Parent.WorldLabelTag)
 
 type BuildingDef = Refuge.BuildingDef
 
@@ -120,27 +119,6 @@ end
 
 local function world(localPos: Vector3): Vector3
 	return Refuge.ToWorld(localPos)
-end
-
-local function addSign(parent: Instance, name: string, localPos: Vector3, text: string)
-	once(parent, "Sign_" .. name, function(model)
-		local post = part(model, "Post", Vector3.new(0.8, 9, 0.8), CFrame.new(world(localPos) + Vector3.new(0, GROUND_TOP + 4.5, 0)), COLORS.timber, Enum.Material.Wood)
-		local board = part(model, "Board", Vector3.new(0.4, 0.4, 0.4), post.CFrame * CFrame.new(0, 5, 0), COLORS.timber, Enum.Material.Wood, { collide = false, transparency = 1 })
-		local gui = Instance.new("BillboardGui")
-		gui.Adornee = board
-		gui.Size = UDim2.fromOffset(190, 26)
-		gui.Parent = board
-		WorldLabelTag.Tag(gui, "building")
-		local label = Instance.new("TextLabel")
-		label.Size = UDim2.fromScale(1, 1)
-		label.BackgroundTransparency = 0.25
-		label.BackgroundColor3 = Color3.fromRGB(26, 24, 28)
-		label.TextColor3 = Color3.fromRGB(232, 214, 170)
-		label.Font = Enum.Font.GothamBold
-		label.TextSize = 14
-		label.Text = text
-		label.Parent = gui
-	end)
 end
 
 -- ---------- terrain-like base ----------
@@ -468,7 +446,6 @@ local function buildTraining(root: Folder)
 		rail("WestNorth", Vector3.new(-halfX, 0, -halfZ), Vector3.new(-halfX, 0, -12))
 		rail("WestSouth", Vector3.new(-halfX, 0, 12), Vector3.new(-halfX, 0, halfZ))
 	end)
-	addSign(zone, "TrainingCourtyard", c + Vector3.new(-size.X / 2 + 3, 0, -14), "Тренировочный двор")
 end
 
 -- ---------- zone signs, fence, barrels, forest ----------
@@ -526,18 +503,6 @@ local function buildOutside(root: Folder)
 			end
 		end
 	end)
-end
-
-local function buildSigns(root: Folder)
-	local signs = folder(root, "Signs")
-	addSign(signs, "AwakeningHouse", Vector3.new(-70, 0, -50), "Дом пробуждения")
-	addSign(signs, "ArcaneArchive", Vector3.new(75, 0, -49), "Архив магии")
-	addSign(signs, "CentralPlaza", Vector3.new(0, 0, 30), "Центральная площадь")
-	addSign(signs, "Residential", Vector3.new(-62, 0, 40), "Жилая зона")
-	addSign(signs, "MainGate", Vector3.new(14, 0, 110), "Главные ворота")
-	addSign(signs, "ForestRoad", Vector3.new(14, 0, 135), "Лесная дорога (опасно)")
-	addSign(signs, "NorthGate", Vector3.new(14, 0, -110), "Северные ворота")
-	addSign(signs, "TowerRoad", Vector3.new(14, 0, -Refuge.wallHalf - 18), "Старая дорога к башне")
 end
 
 -- ---------- ruined tower (quest 6) ----------
@@ -725,7 +690,6 @@ function RefugeService:Init()
 	buildTraining(root)
 	buildOutside(root)
 	buildRuinedTower(root)
-	buildSigns(root)
 	buildTravel(root)
 end
 

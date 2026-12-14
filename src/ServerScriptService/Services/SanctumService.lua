@@ -418,7 +418,6 @@ local function buildCentralHall(sanctum: Folder)
 		COLORS.pillar,
 		Enum.Material.Cobblestone
 	)
-	attachNameplate(archLintel, "Тренировочный двор", "Тест заклинаний и манекены", COLORS.emberText, 3.0)
 
 	-- Hall columns
 	local columnPositions = {
@@ -665,7 +664,6 @@ local function buildTrainingYard(sanctum: Folder)
 		COLORS.pedestal,
 		Enum.Material.Cobblestone
 	)
-	attachNameplate(signPost, "Тренировочный двор", "Самоурон активен • Прогресс отключён", COLORS.emberText, 4.0)
 end
 
 function SanctumService:Init()
