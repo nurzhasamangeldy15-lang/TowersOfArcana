@@ -919,7 +919,7 @@ function LoadoutController.Start(remotes: Folder)
 					return
 				end
 				if not result.ok then
-					local message = if result.error == "no_staff" then "Нужен посох: его выдаёт Талья" else "Cast error: " .. tostring(result.error)
+					local message = if result.error == "no_staff" then "Нужен посох: его выдаёт Талья" elseif result.error == "staff_stowed" then "Достань посох (клавиша 1)" else "Cast error: " .. tostring(result.error)
 					setStatus(message, Color3.fromRGB(240, 150, 120))
 				end
 			end)
