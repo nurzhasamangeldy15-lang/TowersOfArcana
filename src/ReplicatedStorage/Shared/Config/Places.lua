@@ -37,11 +37,11 @@ local function refugeRect(id: string, title: string, subtitle: string?, priority
 	}
 end
 
-local function buildingRect(id: string, priority: number, subtitle: string?): Place
+local function buildingRect(placeId: string, id: string, priority: number, subtitle: string?): Place
 	for _, def in Refuge.buildings do
 		if def.id == id then
 			local hx, hz = def.size.X / 2 + 6, def.size.Z / 2 + 6
-			return refugeRect(id, def.name, subtitle, priority, def.center.X - hx, def.center.X + hx, def.center.Z - hz, def.center.Z + hz)
+			return refugeRect(placeId, def.name, subtitle, priority, def.center.X - hx, def.center.X + hx, def.center.Z - hz, def.center.Z + hz)
 		end
 	end
 	error("Places: unknown Refuge building " .. id)
@@ -53,8 +53,8 @@ local trainMin, trainMax = Refuge.TrainingBounds()
 
 Places.defs = {
 	refuge = refugeRect("refuge", "Убежище", "Безопасная зона", 1, -half, half, -half, half),
-	awakening_house = buildingRect("AwakeningHouse", 3, nil),
-	arcane_archive = buildingRect("ArcaneArchive", 3, nil),
+	awakening_house = buildingRect("awakening_house", "AwakeningHouse", 3, nil),
+	arcane_archive = buildingRect("arcane_archive", "ArcaneArchive", 3, nil),
 	central_plaza = refugeRect("central_plaza", "Центральная площадь", nil, 2, -plaza, plaza, -plaza, plaza),
 	refuge_training = {
 		id = "refuge_training",
