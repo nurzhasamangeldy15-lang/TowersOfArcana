@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
@@ -534,7 +535,10 @@ function LoadoutController.Start(remotes: Folder)
 	panel.Name = "Panel"
 	panel.Size = UDim2.fromOffset(268, 0)
 	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.Position = UDim2.fromOffset(12, 12)
+	-- Temporary home of the cast buttons and the menu buttons until the hotbar (UI stage 3) and the main menu
+	-- (stage 4) replace them. The stat bars moved to HudController (stage 2).
+	panel.AnchorPoint = Vector2.new(0, 1)
+	panel.Position = UDim2.new(0, 12, 1, -12)
 	panel.BackgroundColor3 = COLORS.panelBg
 	panel.BackgroundTransparency = 0.16
 	panel.BorderSizePixel = 0
@@ -576,8 +580,13 @@ function LoadoutController.Start(remotes: Folder)
 	local playerHpFill, playerHpLabel = makeBar(panel, "HP: --", 17, 4, COLORS.playerHpTrack, COLORS.playerHpFill)
 	local focusFill, focusLabel = makeBar(panel, "Focus: --", 17, 5, COLORS.focusTrack, COLORS.focusFill)
 	local dummyFill, dummyLabel = makeBar(panel, "Dummy HP: --", 16, 6, COLORS.hpTrack, COLORS.hpFill)
-	if dummyFill.Parent and dummyFill.Parent:IsA("GuiObject") then
-		dummyFill.Parent.Visible = false
+	-- Stage 2: the old stat rows are hidden, not deleted (they keep updating; HudController shows the same data).
+	titleLabel.Visible = false
+	statsRow.Visible = false
+	for _, fill in { xpFill, playerHpFill, focusFill, dummyFill } do
+		if fill.Parent and fill.Parent:IsA("GuiObject") then
+			fill.Parent.Visible = false
+		end
 	end
 
 	makeSectionHeader(panel, "Active Spells", 7)
@@ -632,7 +641,8 @@ function LoadoutController.Start(remotes: Folder)
 	local statusLabel = makeLabel(notificationArea, "Waiting for profile...", 20, 1, COLORS.panelBg, COLORS.textMuted)
 	statusLabel.BackgroundTransparency = 0.22
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Center
-	statusLabel.Text = "Waiting for profile..."
+	statusLabel.Text = ""
+	statusLabel.Visible = false
 	addStroke(statusLabel, COLORS.panelStroke, 1, 0.35)
 
 	local progressionNoticeLabel =
@@ -655,9 +665,9 @@ function LoadoutController.Start(remotes: Folder)
 		statusLabel.Text = text
 		statusLabel.TextColor3 = color or COLORS.textPrimary
 		statusLabel.Visible = true
-		task.delay(4, function()
+		task.delay(3, function()
 			if statusSerial == currentSerial and statusLabel.Parent then
-				statusLabel.TextColor3 = COLORS.textMuted
+				statusLabel.Visible = false
 			end
 		end)
 	end
@@ -818,9 +828,6 @@ function LoadoutController.Start(remotes: Folder)
 	end
 
 	local function bindDummy(instance: Model)
-		if dummyFill.Parent and dummyFill.Parent:IsA("GuiObject") then
-			dummyFill.Parent.Visible = true
-		end
 		local function refreshDummy()
 			local hp = instance:GetAttribute("Health")
 			local maxHp = instance:GetAttribute("MaxHealth")
@@ -906,9 +913,7 @@ function LoadoutController.Start(remotes: Folder)
 					setStatus("Cast failed", Color3.fromRGB(240, 120, 120))
 					return
 				end
-				if result.ok then
-					setStatus("Cast ok", Color3.fromRGB(145, 225, 165))
-				else
+				if not result.ok then
 					local message = if result.error == "no_staff" then "Нужен посох: его выдаёт Талья" else "Cast error: " .. tostring(result.error)
 					setStatus(message, Color3.fromRGB(240, 150, 120))
 				end
@@ -1008,9 +1013,21 @@ function LoadoutController.Start(remotes: Folder)
 		debugToggleButton.TextColor3 = COLORS.sectionText
 		debugToggleButton.TextXAlignment = Enum.TextXAlignment.Left
 		debugToggleButton.Text = "  Debug Tools  [+]"
+		debugToggleButton.Visible = false -- Studio only: F8 shows the debug tools
 
 		local debugBody = makeSectionList(panel, 11)
 		debugBody.Visible = false
+
+		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+			if not processed and input.KeyCode == Enum.KeyCode.F8 then
+				debugToggleButton.Visible = not debugToggleButton.Visible
+				if not debugToggleButton.Visible then
+					debugBody.Visible = false
+					debugExpanded = false
+					debugToggleButton.Text = "  Debug Tools  [+]"
+				end
+			end
+		end)
 
 		debugToggleButton.MouseButton1Click:Connect(function()
 			debugExpanded = not debugExpanded
@@ -1113,11 +1130,7 @@ function LoadoutController.Start(remotes: Folder)
 
 	snapshot.OnClientEvent:Connect(function(profile: Profile)
 		local previous = LoadoutController.Latest
-		local isFirstSnapshot = previous == nil
 		LoadoutController.Latest = profile
-		if isFirstSnapshot then
-			setStatus("Profile ready (Lv " .. tostring(profile.level) .. ")", COLORS.textPrimary)
-		end
 		refreshProgression(profile, previous)
 		rebuild(profile)
 	end)
