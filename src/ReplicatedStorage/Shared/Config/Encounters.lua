@@ -20,8 +20,8 @@ export type EncounterDef = {
 	padRadius: number,
 	bossPosition: Vector3,
 	leaveDistance: number, -- farther than this from the boss spawn: the fight is abandoned
-	trialSlot: string,
-	trialSequence: { string },
+	trialSlot: string?,
+	trialSequence: { string }?,
 }
 
 local Encounters = {}
@@ -39,6 +39,19 @@ Encounters.defs = {
 		leaveDistance = 60,
 		trialSlot = "defense",
 		trialSequence = { "mod_ward" },
+	},
+	-- Quest 10: Rift Commander near the northern approach (no trial spell; player fights with their own build).
+	rift_commander = {
+		id = "rift_commander",
+		questId = "rift_commander",
+		bossId = "rift_commander",
+		label = "Площадка испытания: Командир разлома",
+		padPosition = Refuge.ToWorld(Vector3.new(18, 0.3, -210)),
+		padRadius = 5,
+		bossPosition = Refuge.ToWorld(Vector3.new(18, 3.4, -255)),
+		leaveDistance = 65,
+		trialSlot = nil,
+		trialSequence = nil,
 	},
 } :: { [string]: EncounterDef }
 

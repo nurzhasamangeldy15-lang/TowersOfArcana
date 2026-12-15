@@ -69,7 +69,9 @@ local function startEncounter(player: Player, def: EncounterDef)
 	activeByPlayer[player] = active
 	activeByDef[def.id] = active
 	activeByBoss[bossTargetId] = active
-	TrialAccess.Grant(player, def.trialSlot, def.trialSequence)
+	if def.trialSlot and def.trialSequence then
+		TrialAccess.Grant(player, def.trialSlot, def.trialSequence)
+	end
 end
 
 local function playerPosition(player: Player): (Vector3?, boolean)

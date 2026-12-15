@@ -438,3 +438,13 @@ Spellbook показывает три состояния (usable, owned but pend
 - `Controllers/OrderController.lua` (+ `Controllers/Registry.lua`, `MenuController.lua`): окно «Выбор Ордена» в стиле `UiTheme` со светящимися сферами стихий, описаниями, двухшаговым подтверждением (защита от случайного клика) и пунктом «Орден» в меню (M).
 - `SpellCompilerSelfTest.server.lua`: 10 проверок (`orders_*`, `order_rules_*`, `reconcile_v7_to_v8_*`, `character_data_get_order_id`).
 **Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок; меню (M) → «Орден».
+
+## 2026-12-15 (квесты 10-11 и Order-блокировка модулей)
+Ветка `feat/quests-10-11-order-gating` (поверх `feat/order-choice`).
+**Сделано:**
+- `ModuleRegistry.IsUsableInProfile`: нестартовые Order-модули (`def.orderId ~= nil and not def.starter`) теперь доступны к использованию только при совпадении `profile.orderId == def.orderId` (Owned и Usable разделены).
+- `Config/Enemies.lua`, `Config/Encounters.lua`, `EncounterService.lua`: добавлен босс 10 уровня `rift_commander` («Командир разлома») и площадка испытания на северном подступе (без временного заклинания; `TrialAccess.Grant` вызывается только если заданы `trialSlot` и `trialSequence`).
+- `Config/Quests.lua`, `Config/Dialogues.lua`: добавлены квест 10 `rift_commander` («Командир разлома», Талья, ур. 10, `defeatBoss`) и квест 11 `order_choice` («Выбор», Талья, ур. 10, цель `chooseOrder`).
+- `Types.lua`, `QuestValidator.lua`, `QuestService.lua`: добавлен тип цели `chooseOrder`, подключён к `OrderService.OrderChosen` и засчитывается при принятии квеста, если Орден уже выбран.
+- `SpellCompilerSelfTest.server.lua`: добавлено 11 проверок (Order-блокировка, квесты 10 и 11, диалоги, энкаунтер).
+**Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок.

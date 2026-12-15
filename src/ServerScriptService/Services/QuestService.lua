@@ -34,6 +34,7 @@ local Types = require(ReplicatedStorage.Shared.Types)
 local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
 local CombatService = require(script.Parent.CombatService)
 local ModuleService = require(script.Parent.ModuleService)
+local OrderService = require(script.Parent.OrderService)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local TowerService = require(script.Parent.TowerService)
 
@@ -131,6 +132,10 @@ function QuestService:Accept(player: Player, questId: string): ActionResult
 				QuestEngine.RecordEventForQuest(profile, questId, def, event.kind, event.targetId, 1, now)
 			end
 			QuestEngine.RecordLevelForQuest(profile, questId, def, profile.level, now)
+			local existingOrder = CharacterData.GetOrderId(profile)
+			if existingOrder ~= nil then
+				QuestEngine.RecordEventForQuest(profile, questId, def, "chooseOrder", existingOrder, 1, now)
+			end
 		end
 		return accepted
 	end)
@@ -268,6 +273,16 @@ local function connectEventSources()
 			end)
 			if not ok then
 				warn(string.format("[QuestService] level event failed for %s: %s", player.Name, tostring(err)))
+			end
+		end
+	end)
+	OrderService.OrderChosen:Connect(function(player: any, orderId: any)
+		if typeof(player) == "Instance" and player:IsA("Player") and typeof(orderId) == "string" then
+			local ok, err = pcall(function()
+				QuestService:ReportEvent(player, "chooseOrder", orderId, 1)
+			end)
+			if not ok then
+				warn(string.format("[QuestService] order event failed for %s: %s", player.Name, tostring(err)))
 			end
 		end
 	end)

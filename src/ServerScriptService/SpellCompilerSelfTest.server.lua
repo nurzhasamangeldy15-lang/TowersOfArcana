@@ -3509,6 +3509,69 @@ do
 	v8Bad.orderId = "bogus"
 	local recV8Bad = PlayerDataService.ReconcileProfile(v8Bad)
 	check("reconcile_v8_drops_invalid_order_id", recV8Bad ~= nil and recV8Bad.orderId == nil)
+
+	-- Order-locked gating in ModuleRegistry.IsUsableInProfile
+	local gated = PlayerDataService.CreateDefaultProfile()
+	gated.level = 15
+	gated.unlockedModules.elem_stone = true
+	gated.modules.elements.stone = true
+	check("order_module_blocked_without_order", not ModuleRegistry.IsUsableInProfile(gated, "elem_stone", true))
+	gated.orderId = "red"
+	check("order_module_blocked_for_wrong_order", not ModuleRegistry.IsUsableInProfile(gated, "elem_stone", true))
+	gated.orderId = "brown"
+	check("order_module_usable_for_matching_order", ModuleRegistry.IsUsableInProfile(gated, "elem_stone", true))
+end
+
+-- Quests 10 and 11 (CHAPTER1_SCRIPT): Rift Commander & Order Choice
+do
+	local QuestsCfg = require(ReplicatedStorage.Shared.Config.Quests)
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+	local Encounters = require(ReplicatedStorage.Shared.Config.Encounters)
+	local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	check("quest10_11_data_valid", #QuestValidator.Validate(QuestsCfg) == 0)
+	check("quest10_encounter_and_boss_exist", Encounters.defs.rift_commander ~= nil and Enemies.rift_commander ~= nil and Enemies.rift_commander.boss == true)
+
+	local function makeProfile(level: number)
+		local p = PlayerDataService.CreateDefaultProfile()
+		p.level = level
+		return p
+	end
+	local function markDone(p, qid: string)
+		local rec = QuestEngine.NewRecord(QuestsCfg[qid], 1)
+		rec.state = "turnedIn"
+		rec.rewardClaimed = true
+		p.quests[qid] = rec
+		p.questLedger[qid] = 1
+	end
+
+	local p10 = makeProfile(10)
+	markDone(p10, "novice_trial")
+	check("quest10_accepts_at_level_10", QuestEngine.Accept(p10, "rift_commander", QuestsCfg.rift_commander, QuestsCfg, 10).ok == true)
+	QuestEngine.RecordEvent(p10, QuestsCfg, "defeatBoss", "rift_commander", 1, 11)
+	check("quest10_completes_on_boss_defeat", p10.quests.rift_commander.state == "completed")
+	local t10 = QuestEngine.TurnIn(p10, "rift_commander", QuestsCfg.rift_commander, 12)
+	check("quest10_turnin_sets_flag", t10.ok == true and p10.flags.rift_commander_done == true)
+
+	check("quest11_accepts_after_quest10", QuestEngine.Accept(p10, "order_choice", QuestsCfg.order_choice, QuestsCfg, 13).ok == true)
+	QuestEngine.RecordEvent(p10, QuestsCfg, "chooseOrder", "white", 1, 14)
+	check("quest11_completes_on_choose_order", p10.quests.order_choice.state == "completed")
+	local t11 = QuestEngine.TurnIn(p10, "order_choice", QuestsCfg.order_choice, 15)
+	check("quest11_turnin_sets_flag", t11.ok == true and p10.flags.order_choice_done == true)
+
+	local function statusMap(map: { [string]: string }): (string) -> string
+		return function(questId: string): string
+			return map[questId] or "locked"
+		end
+	end
+	local dlg10 = DialogueRules.Select("talia", statusMap({ rift_commander = "available" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	local dlg11 = DialogueRules.Select("talia", statusMap({ order_choice = "available" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	check("quest10_dialogue_offer", dlg10.questId == "rift_commander" and dlg10.kind == "offer")
+	check("quest11_dialogue_offer", dlg11.questId == "order_choice" and dlg11.kind == "offer")
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

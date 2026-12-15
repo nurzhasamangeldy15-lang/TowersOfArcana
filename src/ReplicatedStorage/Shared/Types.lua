@@ -40,6 +40,7 @@ export type ObjectiveKind =
 	| "saveSpell"
 	| "defeatBoss"
 	| "reachLevel"
+	| "chooseOrder"
 	| "floor"
 	| "equip"
 	| "defeat"

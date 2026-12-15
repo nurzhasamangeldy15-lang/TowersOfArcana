@@ -22,6 +22,7 @@ QuestValidator.ObjectiveKinds = {
 	saveSpell = true,
 	defeatBoss = true,
 	reachLevel = true,
+	chooseOrder = true,
 	floor = true,
 	equip = true,
 } :: { [string]: boolean }

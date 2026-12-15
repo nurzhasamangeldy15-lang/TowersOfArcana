@@ -300,6 +300,11 @@ function ModuleRegistry.IsUsableInProfile(
 	if not ignoreDevOverride and ModuleRegistry.IsDevUnlockAll() then
 		return true
 	end
+	if def.orderId ~= nil and not def.starter then
+		if not profile or profile.orderId ~= def.orderId then
+			return false
+		end
+	end
 	if def.requiredLevel == nil then
 		return true
 	end
