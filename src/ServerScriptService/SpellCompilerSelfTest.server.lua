@@ -3463,6 +3463,7 @@ end
 
 do
 	local SlotAccess = require(game:GetService("ReplicatedStorage").Shared.SlotAccess)
+	local LevelsForSlots = require(game:GetService("ReplicatedStorage").Shared.Config.Levels)
 	local QuestsCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Quests)
 	check("slotaccess_primary_always_open", SlotAccess.IsUnlocked({}, "primary", false) and SlotAccess.IsUnlocked(nil, "primary", false))
 	check("slotaccess_defense_closed_by_default", not SlotAccess.IsUnlocked({}, "defense", false) and not SlotAccess.IsUnlocked(nil, "defense", false))
@@ -3481,6 +3482,20 @@ do
 		end
 	end
 	check("slotaccess_quest5_reward_sets_flag", grantsFlag)
+	check("slotaccess_equip_defense_needs_quest_not_level", not SlotAccess.CanEquipLoadoutSlot({}, "defense", 30, 5, false) and not SlotAccess.CanEquipLoadoutSlot(nil, "defense", 30, 5, false))
+	check("slotaccess_equip_defense_ignores_other_flags", not SlotAccess.CanEquipLoadoutSlot({ awakened_done = true, paths_of_magic_done = true }, "defense", 30, 5, false))
+	check("slotaccess_equip_defense_open_after_quest5", SlotAccess.CanEquipLoadoutSlot({ fire_guardian_done = true }, "defense", 5, 5, false))
+	check("slotaccess_equip_defense_dev_unlock", SlotAccess.CanEquipLoadoutSlot({}, "defense", 1, 5, true))
+	check("slotaccess_equip_core_keeps_level_rule", SlotAccess.CanEquipLoadoutSlot({}, "core", 1, 1, false) and not SlotAccess.CanEquipLoadoutSlot({}, "core", 0, 1, false))
+	check("slotaccess_equip_other_slots_keep_level_rule", SlotAccess.CanEquipLoadoutSlot({}, "offense", 1, 1, false) and not SlotAccess.CanEquipLoadoutSlot({}, "utility", 11, 12, false) and SlotAccess.CanEquipLoadoutSlot({}, "utility", 12, 12, false) and not SlotAccess.CanEquipLoadoutSlot({}, "signature", 17, 18, false))
+	check("slotaccess_equip_matches_levels_config_for_defense_slot", (function(): boolean
+		for _, entry in LevelsForSlots.slots do
+			if entry.slot == "defense" then
+				return SlotAccess.CanEquipLoadoutSlot({ fire_guardian_done = true }, "defense", entry.level, entry.level, false)
+			end
+		end
+		return false
+	end)())
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
