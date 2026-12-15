@@ -418,6 +418,7 @@ Dialogues.quests = {
 				{ s = "npc", t = "Просила. Но многие не понимают, зачем." },
 				{ s = "npc", t = "Я записала тебя на испытание. Больше тебе от меня ничего не нужно, кроме одного совета." },
 				{ s = "npc", t = "Что бы там ни стояло, не пытайся победить его так, как привык. Посмотри, что оно делает, и ответь." },
+				{ s = "npc", t = "Ты многому научился за это время. Думаю, скоро ты будешь готов выбрать собственный путь." },
 			},
 		},
 	},
@@ -509,5 +510,63 @@ Dialogues.idle = {
 		},
 	},
 } :: { [string]: { lines: { Line } } }
+
+-- Level 9 "Затишье перед бурей" warning-sign dialogues: active after paths_of_magic_done and before rift_commander_done.
+Dialogues.idleByFlag = {
+	talia = {
+		{
+			flag = "paths_of_magic_done",
+			excludedFlag = "rift_commander_done",
+			lines = {
+				{ s = "npc", t = "Защитные печати по периметру сегодня мерцают неровно. Держи посох наготове и заканчивай подготовку." },
+			},
+		},
+	},
+	archivist = {
+		{
+			flag = "paths_of_magic_done",
+			excludedFlag = "rift_commander_done",
+			lines = {
+				{ s = "npc", t = "Магические печати барьера сбиваются с ритма... Словно снаружи что-то проверяет нашу защиту на прочность." },
+			},
+		},
+	},
+	miro = {
+		{
+			flag = "paths_of_magic_done",
+			excludedFlag = "rift_commander_done",
+			lines = {
+				{ s = "npc", t = "С башни видно больше, чем кажется. За стенами мелькали демонические существа, а разведчики сообщают о необычной активности у леса." },
+			},
+		},
+	},
+	kai_ember = {
+		{
+			flag = "paths_of_magic_done",
+			excludedFlag = "rift_commander_done",
+			lines = {
+				{ s = "npc", t = "Воздух тяжёлый, как перед грозой. Разведчики доложили о движении за южной стеной — будь начеку." },
+			},
+		},
+	},
+	laris_veil = {
+		{
+			flag = "paths_of_magic_done",
+			excludedFlag = "rift_commander_done",
+			lines = {
+				{ s = "npc", t = "Ветер приносит запах пепла со стороны леса. Затишье перед бурей долго не продлится." },
+			},
+		},
+	},
+	orm_dolmen = {
+		{
+			flag = "paths_of_magic_done",
+			excludedFlag = "rift_commander_done",
+			lines = {
+				{ s = "npc", t = "Камень под ногами едва заметно дрожит. Снаружи кто-то стягивает силы, но стены пока держатся." },
+			},
+		},
+	},
+} :: { [string]: { DialogueRules.FlaggedIdleEntry } }
 
 return Dialogues
