@@ -15,16 +15,14 @@ local StaffBuilderController = require(script.Parent.StaffBuilderController)
 local SpellbookController = require(script.Parent.SpellbookController)
 local MasteryController = require(script.Parent.MasteryController)
 
-local UiTheme = require(script.Parent.UiTheme)
-
 local COLORS = {
-	panel = UiTheme.C.panelBottom,
-	stroke = UiTheme.C.gold,
-	gold = UiTheme.C.goldBright,
-	text = UiTheme.C.text,
-	muted = UiTheme.C.muted,
-	row = UiTheme.C.raised,
-	rowOpen = Color3.fromRGB(116, 64, 32),
+	panel = Color3.fromRGB(22, 20, 24),
+	stroke = Color3.fromRGB(196, 150, 70),
+	gold = Color3.fromRGB(232, 200, 130),
+	text = Color3.fromRGB(240, 234, 224),
+	muted = Color3.fromRGB(120, 114, 112),
+	row = Color3.fromRGB(34, 31, 36),
+	rowOpen = Color3.fromRGB(70, 52, 30),
 }
 
 type Window = {
@@ -80,7 +78,6 @@ local function setMenuOpen(open: boolean)
 	menuFrame.Visible = open
 	if open then
 		refreshRows()
-		UiTheme.pop(menuFrame)
 	end
 end
 
@@ -143,7 +140,6 @@ local function build()
 	stroke.Color = COLORS.stroke
 	stroke.Transparency = 0.55
 	stroke.Parent = menuFrame
-	UiTheme.skin(menuFrame, 10, 0.2)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingTop = UDim.new(0, 6)
 	pad.PaddingBottom = UDim.new(0, 6)
