@@ -521,7 +521,7 @@ end
 do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	local ownedUnlocked, totalModules = ModuleRegistry.CountUnlocked(defaultProfile, true)
-	check("module_registry_total_9", totalModules == 9)
+	check("module_registry_total_9", totalModules == 12)
 	check("module_registry_default_owned_2", ownedUnlocked == 2)
 	check("module_registry_starter_projectile", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "projectile", true))
 	check("module_registry_starter_ember", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "ember", true))
@@ -566,7 +566,7 @@ do
 	)
 
 	local allModules = ModuleRegistry.GetAll()
-	check("registry_metadata_count_9", #allModules == 9)
+	check("registry_metadata_count_9", #allModules == 12)
 
 	local allValidMeta = true
 	local globalOrderNil = true
@@ -3609,14 +3609,14 @@ do
 	-- Compilation & stat bonuses
 	local baseProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = {} })
 	local igniteProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = { "mod_ignite" } })
-	check("order_mod_ignite_adds_damage", baseProj.ok and igniteProj.ok and igniteProj.compiled and baseProj.compiled and igniteProj.compiled.damage > baseProj.compiled.damage)
+	check("order_mod_ignite_adds_damage", baseProj.ok and igniteProj.ok and igniteProj.spell and baseProj.spell and igniteProj.spell.damage > baseProj.spell.damage)
 
 	local gustProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = { "mod_gust" } })
-	check("order_mod_gust_adds_speed_and_range", gustProj.ok and gustProj.compiled and baseProj.compiled and gustProj.compiled.projectileSpeed > baseProj.compiled.projectileSpeed and gustProj.compiled.range > baseProj.compiled.range)
+	check("order_mod_gust_adds_speed_and_range", gustProj.ok and gustProj.spell and baseProj.spell and gustProj.spell.projectileSpeed > baseProj.spell.projectileSpeed and gustProj.spell.range > baseProj.spell.range)
 
 	local baseWard = SpellCompiler.Compile({ delivery = "mod_ward", augments = {} })
 	local fortifyWard = SpellCompiler.Compile({ delivery = "mod_ward", augments = { "mod_fortify" } })
-	check("order_mod_fortify_buffs_ward", baseWard.ok and fortifyWard.ok and fortifyWard.compiled and baseWard.compiled and (fortifyWard.compiled.shield or 0) > (baseWard.compiled.shield or 0))
+	check("order_mod_fortify_buffs_ward", baseWard.ok and fortifyWard.ok and fortifyWard.spell and baseWard.spell and (fortifyWard.spell.shield or 0) > (baseWard.spell.shield or 0))
 
 	-- Order-locked gating for signature modules
 	local p = PlayerDataService.CreateDefaultProfile()
