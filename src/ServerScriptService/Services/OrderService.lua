@@ -25,6 +25,11 @@ OrderService.OrderChosen = Signal.new() :: Signal.Signal<Player, string>
 
 local lastAttemptAt: { [Player]: number } = {}
 local chooseRemote: RemoteFunction? = nil
+local npcChecker: ((Player, string) -> boolean)? = nil
+
+function OrderService:SetNpcChecker(checker: (Player, string) -> boolean)
+	npcChecker = checker
+end
 
 function OrderService:Choose(player: Player, orderId: string): ActionResult
 	if typeof(orderId) ~= "string" then
@@ -37,6 +42,10 @@ function OrderService:Choose(player: Player, orderId: string): ActionResult
 	end
 
 	local orderDef = Orders.ById[orderId]
+	if not npcChecker or not orderDef or not npcChecker(player, orderDef.envoyId) then
+		return { ok = false, error = "no_npc" }
+	end
+
 	local setRes = PlayerDataService:SetOrder(player, orderId, "order_choice")
 	if not setRes.ok then
 		return setRes

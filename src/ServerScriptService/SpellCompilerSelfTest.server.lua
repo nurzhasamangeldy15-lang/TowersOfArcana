@@ -3626,6 +3626,12 @@ do
 	check("order_mod_ignite_blocked_for_white", not ModuleRegistry.IsUsableInProfile(p, "mod_ignite", true))
 	p.orderId = "red"
 	check("order_mod_ignite_usable_for_red", ModuleRegistry.IsUsableInProfile(p, "mod_ignite", true))
+
+	-- Envoy NPC mapping (Order choice goes through the 3 NPCs, not a menu)
+	check("order_envoy_kai_is_red", Orders.GetByEnvoyId("kai_ember") ~= nil and Orders.GetByEnvoyId("kai_ember").id == "red")
+	check("order_envoy_laris_is_white", Orders.GetByEnvoyId("laris_veil") ~= nil and Orders.GetByEnvoyId("laris_veil").id == "white")
+	check("order_envoy_orm_is_brown", Orders.GetByEnvoyId("orm_dolmen") ~= nil and Orders.GetByEnvoyId("orm_dolmen").id == "brown")
+	check("order_envoy_unknown_is_nil", Orders.GetByEnvoyId("talia") == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

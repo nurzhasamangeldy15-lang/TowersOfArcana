@@ -189,11 +189,10 @@ local Quests: { [string]: QuestDef } = {
 		},
 	},
 
-	-- CHAPTER1_SCRIPT quest 9. Talia prepares the hero for the 10-level trial while rifts tighten around the Refuge.
-	-- Sequential: clear nearby enemies (shadows and defiled), then speak with Irven ("Это не набег. Это поиск."),
-	-- and report back to Talia for trial clearance. No permanent module or element reward (neutral magic rule).
+	-- CHAPTER1_SCRIPT quest 9. Calm before the storm: Talia's final checks while protective seals grow unstable.
+	-- Does not spoil the attack in the quest name. Sequential: clear nearby enemies, talk to Irven, return to Talia.
 	novice_trial = {
-		name = "Novice Mage Trial",
+		name = "Calm Before the Storm",
 		giver = "talia",
 		kind = "main",
 		sequential = true,
@@ -210,15 +209,15 @@ local Quests: { [string]: QuestDef } = {
 		},
 	},
 
-	-- CHAPTER1_SCRIPT quest 10. Level 10 trial boss: Rift Commander, defeated with any neutral build.
-	-- Grants the right to choose an Order in quest 11.
+	-- CHAPTER1_SCRIPT quest 10. "Нападение на Убежище": Demon Commander attacks the Refuge (working title).
+	-- Defeating him grants the right to choose an Order through the three NPC envoys in quest 11.
 	rift_commander = {
-		name = "Commander of the Rift",
+		name = "Assault on the Refuge",
 		giver = "talia",
 		kind = "main",
 		requires = { level = 10, quests = { "novice_trial" } },
 		objectives = {
-			{ id = "defeat_commander", label = "Победить Командира разлома на северном подступе", kind = "defeatBoss", targetId = "rift_commander", count = 1 },
+			{ id = "defeat_commander", label = "Победить Демона-командира и защитить Убежище", kind = "defeatBoss", targetId = "rift_commander", count = 1 },
 		},
 		rewards = {
 			{ kind = "xp", amount = 250 },
@@ -227,15 +226,15 @@ local Quests: { [string]: QuestDef } = {
 		},
 	},
 
-	-- CHAPTER1_SCRIPT quest 11. The ceremony: player chooses one of the three Orders (Red, White, Brown)
-	-- via the Order UI (M -> Орден). OrderService grants the Order's base element module.
+	-- CHAPTER1_SCRIPT quest 11. Choice happens directly through the three Order envoy NPCs on the plaza
+	-- (kai_ember, laris_veil, orm_dolmen), NOT through a menu button. OrderService grants element + Order module.
 	order_choice = {
 		name = "The Choice",
 		giver = "talia",
 		kind = "main",
 		requires = { level = 10, quests = { "rift_commander" } },
 		objectives = {
-			{ id = "choose_order", label = "Выбрать Орден в меню (M -> Орден)", kind = "chooseOrder", targetId = "*", count = 1 },
+			{ id = "choose_order", label = "Подойти к представителю Ордена на площади и выбрать путь", kind = "chooseOrder", targetId = "*", count = 1 },
 		},
 		rewards = {
 			{ kind = "xp", amount = 300 },

@@ -18,6 +18,7 @@ export type OrderDef = {
 	envoyId: string,
 	accent: Color3,
 	description: string,
+	envoySpeech: string,
 	highlights: { string },
 }
 
@@ -39,6 +40,7 @@ Orders.ById = {
 		envoyId = "kai_ember",
 		accent = Color3.fromRGB(240, 110, 52),
 		description = "Путь огня и натиска. Поджоги, взрывы и выжженные зоны — сокрушительная сила, требующая контроля над жаром.",
+		envoySpeech = "Неплохо для мага, который ещё не принадлежит ни одному Ордену. Ты не отступил даже перед демоническим командиром. В тебе есть сила. Красный Орден поможет тебе раскрыть её.",
 		highlights = {
 			"Стихия: Огонь (Ember)",
 			"Высокий урон и поджог по целям",
@@ -56,6 +58,7 @@ Orders.ById = {
 		envoyId = "laris_veil",
 		accent = Color3.fromRGB(122, 220, 176),
 		description = "Путь ветра и предвидения. Толчки, притяжение и вихри управляют полем боя ещё до первого удара.",
+		envoySpeech = "Сила без контроля ничего не стоит. Но ты показал, что умеешь принимать решения даже посреди хаоса. В нашем Ордене ты сможешь развить свои способности.",
 		highlights = {
 			"Стихия: Ветер (Wind)",
 			"Отбрасывание и контроль дистанции",
@@ -73,6 +76,7 @@ Orders.ById = {
 		envoyId = "orm_dolmen",
 		accent = Color3.fromRGB(176, 140, 96),
 		description = "Путь камня и стойкости. Прочные щиты, осколки и ударные волны превращают мага в живую крепость.",
+		envoySpeech = "Ты выдержал натиск, перед которым многие бы отступили. Твоя стойкость заслуживает уважения. Присоединяйся к нам. Мы научим тебя стоять против самых опасных врагов.",
 		highlights = {
 			"Стихия: Земля (Stone)",
 			"Усиление защиты и площади взрыва",
@@ -86,6 +90,19 @@ function Orders.Get(orderId: string?): OrderDef?
 		return nil
 	end
 	return Orders.ById[orderId]
+end
+
+function Orders.GetByEnvoyId(envoyId: string?): OrderDef?
+	if envoyId == nil then
+		return nil
+	end
+	for _, id in Orders.List do
+		local def = Orders.ById[id]
+		if def and def.envoyId == envoyId then
+			return def
+		end
+	end
+	return nil
 end
 
 return Orders
