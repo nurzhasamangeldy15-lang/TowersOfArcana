@@ -49,7 +49,7 @@ local windows: { [string]: Window } = {
 local entries: { Entry } = {
 	{ id = "spellbook", title = "Книга заклинаний", window = windows.spellbook },
 	{ id = "builder", title = "Конструктор заклинаний", window = windows.builder },
-	{ id = "staff", title = "Посох", window = windows.staff },
+	{ id = "staff", title = "Слоты заклинаний", window = windows.staff },
 	{ id = "mastery", title = "Мастерство", window = windows.mastery },
 	{ id = "character", title = "Персонаж", window = nil, soon = "скоро" },
 	{ id = "inventory", title = "Инвентарь", window = nil, soon = "скоро" },

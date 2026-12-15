@@ -104,7 +104,7 @@ local function formatCompilerError(err: string?, count: number, capacity: number
 		end
 		return "Неверный состав заклинания."
 	elseif err == "over_capacity" then
-		return string.format("Превышена вместимость посоха: %d / %d.", count, capacity)
+		return string.format("Цепочка слишком длинная: %d / %d.", count, capacity)
 	elseif err == "too_deep" then
 		return string.format("Слишком глубокая нагрузка (макс. %d).", CastLimits.maxPayloadDepth)
 	elseif err == "too_many_shots" then
@@ -356,7 +356,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	titleLabel.TextSize = 18
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.Text = "РЕДАКТОР ПОСОХА"
+	titleLabel.Text = "СЛОТЫ ЗАКЛИНАНИЙ"
 	titleLabel.Parent = modal
 	UiTheme.goldText(titleLabel)
 
@@ -412,19 +412,20 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local stripTitle = Instance.new("TextLabel")
 	stripTitle.Position = UDim2.fromOffset(12, 4)
-	stripTitle.Size = UDim2.new(0.7, 0, 0, 18)
+	stripTitle.Size = UDim2.new(0.74, 0, 0, 18)
+	stripTitle.TextTruncate = Enum.TextTruncate.AtEnd
 	stripTitle.BackgroundTransparency = 1
 	stripTitle.Font = Enum.Font.GothamBold
 	stripTitle.TextSize = 11
 	stripTitle.TextColor3 = C.gold
 	stripTitle.TextXAlignment = Enum.TextXAlignment.Left
-	stripTitle.Text = "ЦЕПОЧКА КАСТА (слева направо)"
+	stripTitle.Text = "ЦЕПОЧКА КАСТА: перетаскивай слоты, чтобы поменять порядок; вынеси за рамку, чтобы убрать"
 	stripTitle.Parent = stripCard
 
 	local capacityLabel = Instance.new("TextLabel")
 	capacityLabel.AnchorPoint = Vector2.new(1, 0)
 	capacityLabel.Position = UDim2.new(1, -12, 0, 4)
-	capacityLabel.Size = UDim2.new(0.3, 0, 0, 18)
+	capacityLabel.Size = UDim2.new(0.24, 0, 0, 18)
 	capacityLabel.BackgroundTransparency = 1
 	capacityLabel.Font = Enum.Font.GothamBold
 	capacityLabel.TextSize = 11
@@ -500,7 +501,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	palTitle.TextSize = 11
 	palTitle.TextColor3 = C.gold
 	palTitle.TextXAlignment = Enum.TextXAlignment.Left
-	palTitle.Text = "МОДУЛИ (нажми, чтобы добавить)    оранжевый: носитель   красный: стихия   голубой: усиление"
+	palTitle.Text = "МОДУЛИ: нажми или перетащи в цепочку   оранжевый: носитель   красный: стихия   голубой: усиление"
 	palTitle.TextTruncate = Enum.TextTruncate.AtEnd
 	palTitle.Parent = paletteCard
 
@@ -540,7 +541,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	infoTitle.TextSize = 12
 	infoTitle.TextColor3 = C.goldBright
 	infoTitle.TextXAlignment = Enum.TextXAlignment.Left
-	infoTitle.Text = "Наведи на значок: покажу, что он делает"
+	infoTitle.Text = "Наведи на модуль, чтобы узнать, что он делает"
 	infoTitle.Parent = infoBar
 	local infoText = Instance.new("TextLabel")
 	infoText.Position = UDim2.fromOffset(10, 19)
@@ -689,6 +690,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	local selectedIndex: number? = nil -- selected chain slot (filled)
 	local hasLoadedInitialSlot = false
 	local isSaving = false
+	local slotButtons: { [number]: TextButton } = {}
 	local lastSavedKey = ""
 
 	local function sequenceKey(): string
@@ -720,8 +722,8 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local function refreshSlotButtons()
 		local defenseOpen = isDefenseUnlocked(latestProfile)
-		styleTab(primarySlotBtn, primaryStroke, "Посох 1 · Q", selectedSlot == "primary", false)
-		local defenseText = if defenseOpen then "Посох 2 · E" else string.format("Посох 2 · ур. %d", getDefenseRequiredLevel())
+		styleTab(primarySlotBtn, primaryStroke, "Слот Q", selectedSlot == "primary", false)
+		local defenseText = if defenseOpen then "Слот E" else string.format("Слот E · ур. %d", getDefenseRequiredLevel())
 		styleTab(defenseSlotBtn, defenseStroke, defenseText, selectedSlot == "defense", not defenseOpen)
 	end
 
@@ -815,6 +817,135 @@ function StaffBuilderController.Start(remotes: Folder)
 		refreshStrip()
 	end
 
+	local function containsPoint(gui: GuiObject, p: Vector2): boolean
+		local pos, size = gui.AbsolutePosition, gui.AbsoluteSize
+		return p.X >= pos.X and p.X <= pos.X + size.X and p.Y >= pos.Y and p.Y <= pos.Y + size.Y
+	end
+
+	-- Unified press handler for palette tiles (fromIndex == nil) and filled chain slots.
+	-- A short press is a click; moving past the threshold starts a drag with a ghost icon.
+	local function beginDrag(def: ModuleDefEntry, fromIndex: number?, startInput: InputObject)
+		local startPos = Vector2.new(startInput.Position.X, startInput.Position.Y)
+		local dragging = false
+		local ghost: Frame? = nil
+		local hoverBtn: TextButton? = nil
+		local hoverColor: Color3? = nil
+		local moveConn: RBXScriptConnection? = nil
+		local endConn: RBXScriptConnection? = nil
+
+		local function pointerOf(input: InputObject): Vector2
+			return Vector2.new(input.Position.X, input.Position.Y)
+		end
+
+		local function slotAt(p: Vector2): number?
+			for index, btn in slotButtons do
+				if btn.Parent ~= nil and containsPoint(btn, p) then
+					return index
+				end
+			end
+			return nil
+		end
+
+		local function setHover(index: number?)
+			local btn = if index then slotButtons[index] else nil
+			if btn == hoverBtn then
+				return
+			end
+			if hoverBtn and hoverBtn.Parent and hoverColor then
+				hoverBtn.BackgroundColor3 = hoverColor
+			end
+			hoverBtn = btn
+			if btn then
+				hoverColor = btn.BackgroundColor3
+				btn.BackgroundColor3 = C.goldDim
+			end
+		end
+
+		local function finish(p: Vector2)
+			if moveConn then
+				moveConn:Disconnect()
+			end
+			if endConn then
+				endConn:Disconnect()
+			end
+			setHover(nil)
+			if ghost then
+				ghost:Destroy()
+			end
+
+			if not dragging then
+				-- plain click
+				showInfo(def)
+				if fromIndex == nil then
+					insertModule(def.moduleId)
+				else
+					selectedIndex = if selectedIndex == fromIndex then nil else fromIndex
+					refreshStrip()
+				end
+				return
+			end
+
+			local target = slotAt(p)
+			local inChain = containsPoint(stripCard, p)
+			if fromIndex == nil then
+				if target ~= nil then
+					local at = math.min(target, #workingSequence + 1)
+					table.insert(workingSequence, at, def.moduleId)
+					selectedIndex = at
+				elseif inChain then
+					table.insert(workingSequence, def.moduleId)
+					selectedIndex = #workingSequence
+				else
+					return
+				end
+			else
+				if target ~= nil then
+					local to = math.min(target, #workingSequence)
+					if to ~= fromIndex then
+						local moved = table.remove(workingSequence, fromIndex) :: string
+						table.insert(workingSequence, to, moved)
+					end
+					selectedIndex = to
+				elseif not inChain then
+					table.remove(workingSequence, fromIndex)
+					selectedIndex = nil
+				else
+					return
+				end
+			end
+			setStatus("", nil)
+			refreshStrip()
+		end
+
+		moveConn = UserInputService.InputChanged:Connect(function(input: InputObject)
+			if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+			local p = pointerOf(input)
+			if not dragging and (p - startPos).Magnitude > 8 then
+				dragging = true
+				local g = Instance.new("Frame")
+				g.AnchorPoint = Vector2.new(0.5, 0.5)
+				g.Size = UDim2.fromOffset(44, 44)
+				g.BackgroundTransparency = 1
+				g.Parent = screenGui
+				drawModuleIcon(g, def)
+				ghost = g
+			end
+			if dragging then
+				if ghost then
+					ghost.Position = UDim2.fromOffset(p.X, p.Y)
+				end
+				setHover(slotAt(p))
+			end
+		end)
+		endConn = UserInputService.InputEnded:Connect(function(input: InputObject)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				finish(pointerOf(input))
+			end
+		end)
+	end
+
 	local function makeSlot(index: number, moduleId: string?, overCapacity: boolean): Frame
 		local def = if moduleId then ModuleRegistry.Get(moduleId) else nil
 		local roleColor = if def then select(2, getRoleLabelAndColor(def.kind)) else COLORS.cardStroke
@@ -829,6 +960,7 @@ function StaffBuilderController.Start(remotes: Folder)
 		btn.BackgroundTransparency = if moduleId then 0 else 0.4
 		btn.BorderSizePixel = 0
 		btn.Parent = slotsScroll
+		slotButtons[index] = btn
 		addCorner(btn, 9)
 		local stroke = addStroke(btn, if overCapacity then COLORS.warnRedText elseif isSelected then C.goldBright else roleColor, if isSelected then 2.5 else 1.5, if moduleId then 0.1 else 0.6)
 		if moduleId == nil then
@@ -877,17 +1009,18 @@ function StaffBuilderController.Start(remotes: Folder)
 			plus.Parent = btn
 		end
 
-		btn.MouseButton1Click:Connect(function()
-			if moduleId ~= nil then
-				selectedIndex = if selectedIndex == index then nil else index
-				if def then
-					showInfo(def)
+		if def then
+			btn.InputBegan:Connect(function(input: InputObject)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+					beginDrag(def, index, input)
 				end
-			else
+			end)
+		else
+			btn.MouseButton1Click:Connect(function()
 				selectedIndex = nil
-			end
-			refreshStrip()
-		end)
+				refreshStrip()
+			end)
+		end
 		return btn
 	end
 
@@ -906,6 +1039,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	end
 
 	refreshStrip = function()
+		table.clear(slotButtons)
 		for _, child in slotsScroll:GetChildren() do
 			if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
 				child:Destroy()
@@ -979,9 +1113,10 @@ function StaffBuilderController.Start(remotes: Folder)
 					tile.MouseEnter:Connect(function()
 						showInfo(def)
 					end)
-					tile.MouseButton1Click:Connect(function()
-						showInfo(def)
-						insertModule(def.moduleId)
+					tile.InputBegan:Connect(function(input: InputObject)
+						if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+							beginDrag(def, nil, input)
+						end
 					end)
 				end
 			end
@@ -1024,7 +1159,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	defenseSlotBtn.MouseButton1Click:Connect(function()
 		if not isDefenseUnlocked(latestProfile) then
-			setStatus(string.format("Посох 2 открывается на %d уровне.", getDefenseRequiredLevel()), COLORS.warnYellowText)
+			setStatus(string.format("Слот E открывается на %d уровне.", getDefenseRequiredLevel()), COLORS.warnYellowText)
 			return
 		end
 		loadSlotSequence("defense")
