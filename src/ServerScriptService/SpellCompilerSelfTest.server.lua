@@ -3089,6 +3089,185 @@ do
 	check("dialogue_quest6_talk_target_has_text", Dialogues.quests.tower_traces.talk ~= nil and Dialogues.quests.tower_traces.talk.miro ~= nil and #Dialogues.quests.tower_traces.talk.miro.lines > 0)
 end
 
+-- Quests 7 and 8 (CHAPTER1_SCRIPT): combination trial and the envoys of the Orders
+do
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local QuestEventMap = require(ReplicatedStorage.Shared.QuestEventMap)
+
+	local function newProfile(level: number): Types.Profile
+		local profile = PlayerDataService.CreateDefaultProfile()
+		profile.level = level
+		return profile
+	end
+	local function turnedIn(profile: Types.Profile, questId: string)
+		local record = QuestEngine.NewRecord(Quests[questId], 1)
+		record.state = "turnedIn"
+		record.rewardClaimed = true
+		profile.quests[questId] = record
+		profile.questLedger[questId] = 1
+	end
+	local function feed(profile: Types.Profile, events: { QuestEventMap.Event })
+		for _, event in events do
+			QuestEngine.RecordEvent(profile, Quests, event.kind, event.targetId, 1, 50)
+		end
+	end
+
+	check("quest7_8_data_valid", #QuestValidator.Validate(Quests) == 0)
+	check("quest7_is_irven_main_quest", Quests.combinations ~= nil and Quests.combinations.giver == "archivist" and Quests.combinations.kind == "main")
+	check("quest8_is_talia_main_quest", Quests.paths_of_magic ~= nil and Quests.paths_of_magic.giver == "talia" and Quests.paths_of_magic.kind == "main")
+	check("quest7_requires_quest6_and_level8", Quests.combinations.requires ~= nil and Quests.combinations.requires.level == 8 and Quests.combinations.requires.quests[1] == "tower_traces")
+	check("quest8_requires_quest7", Quests.paths_of_magic.requires ~= nil and Quests.paths_of_magic.requires.quests[1] == "combinations")
+
+	-- Quest 7: gated by level and quest 6
+	local low = newProfile(7)
+	turnedIn(low, "tower_traces")
+	check("quest7_not_offered_below_level_8", QuestEngine.Accept(low, "combinations", Quests.combinations, Quests, 10).ok == false)
+	local noPrev = newProfile(8)
+	check("quest7_not_offered_without_quest6", QuestEngine.Accept(noPrev, "combinations", Quests.combinations, Quests, 10).ok == false)
+
+	local profile = newProfile(8)
+	turnedIn(profile, "tower_traces")
+	check("quest7_accepts_at_level_8_after_quest_6", QuestEngine.Accept(profile, "combinations", Quests.combinations, Quests, 10).ok == true)
+
+	-- Only one module of the combination is not enough
+	local onlySplit = { sequence = { "mod_projectile", "mod_split" } }
+	for _ = 1, 3 do
+		feed(profile, QuestEventMap.HitDummy(onlySplit))
+	end
+	check("quest7_one_module_is_not_enough", profile.quests.combinations.state == "active" and profile.quests.combinations.objectives.hit_split == 3 and profile.quests.combinations.objectives.hit_chain == 0)
+
+	-- Casts that did not hit a dummy never count
+	local noHit = newProfile(8)
+	turnedIn(noHit, "tower_traces")
+	QuestEngine.Accept(noHit, "combinations", Quests.combinations, Quests, 10)
+	local fullSpell = { sequence = { "mod_projectile", "mod_split", "mod_chain", "mod_explosion" } }
+	for _ = 1, 3 do
+		feed(noHit, QuestEventMap.UseModule(fullSpell))
+	end
+	check("quest7_casts_away_from_dummy_do_not_count", noHit.quests.combinations.state == "active" and noHit.quests.combinations.objectives.hit_explosion == 0)
+
+	-- One combined spell, three dummy hits: done
+	for _ = 1, 3 do
+		feed(noHit, QuestEventMap.HitDummy(fullSpell))
+	end
+	check("quest7_combined_spell_completes_after_three_dummy_hits", noHit.quests.combinations.state == "completed")
+	local turn7 = QuestEngine.TurnIn(noHit, "combinations", Quests.combinations, 60)
+	local xp7, module7 = false, false
+	for _, reward in turn7.rewards or {} do
+		if reward.kind == "xp" and reward.amount == 150 then
+			xp7 = true
+		end
+		if reward.kind == "module" then
+			module7 = true
+		end
+	end
+	check("quest7_turn_in_gives_xp_flag_and_no_module", turn7.ok == true and xp7 and not module7 and noHit.flags.combinations_done == true)
+	check("quest7_reward_only_once", QuestEngine.TurnIn(noHit, "combinations", Quests.combinations, 61).ok == false)
+
+	-- Quest 8: three envoys
+	local paths = newProfile(8)
+	turnedIn(paths, "tower_traces")
+	check("quest8_not_offered_before_quest7", QuestEngine.Accept(paths, "paths_of_magic", Quests.paths_of_magic, Quests, 70).ok == false)
+	turnedIn(paths, "combinations")
+	check("quest8_accepts_after_quest_7", QuestEngine.Accept(paths, "paths_of_magic", Quests.paths_of_magic, Quests, 71).ok == true)
+	check("quest8_not_sequential_any_order", Quests.paths_of_magic.sequential ~= true)
+	check("pending_talk_lists_all_three_envoys", (function(): boolean
+		local pending = QuestEngine.PendingTargets(paths, Quests, "talk")
+		return pending.kai_ember == true and pending.laris_veil == true and pending.orm_dolmen == true
+	end)())
+	QuestEngine.RecordEvent(paths, Quests, "talk", "orm_dolmen", 1, 72)
+	QuestEngine.RecordEvent(paths, Quests, "talk", "talia", 1, 72)
+	check("quest8_wrong_npc_or_one_envoy_not_enough", paths.quests.paths_of_magic.state == "active" and paths.quests.paths_of_magic.objectives.talk_orm == 1)
+	QuestEngine.RecordEvent(paths, Quests, "talk", "orm_dolmen", 1, 73)
+	check("quest8_repeat_talk_does_not_double_count", paths.quests.paths_of_magic.objectives.talk_orm == 1)
+	QuestEngine.RecordEvent(paths, Quests, "talk", "kai_ember", 1, 74)
+	QuestEngine.RecordEvent(paths, Quests, "talk", "laris_veil", 1, 75)
+	check("quest8_completes_after_all_three_in_any_order", paths.quests.paths_of_magic.state == "completed")
+	local turn8 = QuestEngine.TurnIn(paths, "paths_of_magic", Quests.paths_of_magic, 76)
+	local module8 = false
+	for _, reward in turn8.rewards or {} do
+		if reward.kind == "module" then
+			module8 = true
+		end
+	end
+	check("quest8_gives_nothing_permanent_but_xp_and_flag", turn8.ok == true and not module8 and paths.flags.paths_of_magic_done == true)
+
+	-- The Order is not chosen here: no quest below level 10 gives an element or an Order module (global rule, spot check)
+	local objectiveTargets: { string } = {}
+	for _, questId in { "combinations", "paths_of_magic" } do
+		for _, objective in Quests[questId].objectives do
+			table.insert(objectiveTargets, objective.targetId)
+		end
+	end
+	local neutral = true
+	for _, target in objectiveTargets do
+		if string.sub(target, 1, 5) == "elem_" then
+			neutral = false
+		end
+	end
+	check("quest7_8_objectives_are_neutral", neutral)
+
+	-- NPCs: positions come from the Refuge, stand on the plaza, away from buildings, roads and each other
+	local envoyIds = { "kai_ember", "laris_veil", "orm_dolmen" }
+	for _, npcId in envoyIds do
+		local def = Npcs.defs[npcId]
+		check("envoy_" .. npcId .. "_defined", def ~= nil and def.id == npcId and def.name ~= "" and def.title ~= "")
+		local localPos = Refuge.npcs[npcId].position
+		check("envoy_" .. npcId .. "_uses_refuge_position", def.position == Refuge.NpcPosition(npcId))
+		check("envoy_" .. npcId .. "_on_plaza", math.sqrt(localPos.X * localPos.X + localPos.Z * localPos.Z) < Refuge.plazaRadius)
+		check("envoy_" .. npcId .. "_clear_of_crystal_and_north_south_road", math.sqrt(localPos.X * localPos.X + localPos.Z * localPos.Z) > 10 and math.abs(localPos.X) > 10)
+		check("envoy_" .. npcId .. "_in_safe_zone", Refuge.IsInSafeZone(Refuge.NpcPosition(npcId)))
+		local inBuilding = false
+		for _, building in Refuge.buildings do
+			local half = building.size / 2
+			if math.abs(localPos.X - building.center.X) <= half.X + 2 and math.abs(localPos.Z - building.center.Z) <= half.Z + 2 then
+				inBuilding = true
+			end
+		end
+		check("envoy_" .. npcId .. "_not_inside_a_building", not inBuilding)
+	end
+	local spaced = true
+	for i = 1, #envoyIds do
+		for j = i + 1, #envoyIds do
+			if (Npcs.defs[envoyIds[i]].position - Npcs.defs[envoyIds[j]].position).Magnitude <= Npcs.interactDistance * 2 then
+				spaced = false
+			end
+		end
+	end
+	check("envoys_far_enough_apart_for_separate_prompts", spaced)
+
+	-- Dialogue
+	local function statusMap(map: { [string]: string }): (string) -> string
+		return function(questId: string): string
+			return map[questId] or "locked"
+		end
+	end
+	local function selectNpc(npcId: string, map: { [string]: string })
+		return DialogueRules.Select(npcId, statusMap(map), Quests, Dialogues.quests, Dialogues.idle, { capacity = "4" })
+	end
+	check("dialogue_irven_offers_quest_7", selectNpc("archivist", { combinations = "available" }).questId == "combinations" and selectNpc("archivist", { combinations = "available" }).kind == "offer")
+	check("dialogue_irven_takes_back_quest_7", selectNpc("archivist", { combinations = "completed" }).action == "turnin")
+	check("dialogue_talia_offers_quest_8", selectNpc("talia", { paths_of_magic = "available" }).questId == "paths_of_magic" and selectNpc("talia", { paths_of_magic = "available" }).kind == "offer")
+	check("dialogue_talia_takes_back_quest_8", selectNpc("talia", { paths_of_magic = "completed" }).action == "turnin")
+	check("dialogue_quest7_token_is_replaced", (function(): boolean
+		for _, line in selectNpc("archivist", { combinations = "available" }).lines do
+			if string.find(line.t, "{capacity}", 1, true) then
+				return false
+			end
+		end
+		return true
+	end)())
+	for _, npcId in envoyIds do
+		local active = selectNpc(npcId, { paths_of_magic = "active" })
+		check("dialogue_" .. npcId .. "_has_quest_lines_when_active", active.kind == "active" and active.action == nil and #active.lines > 0 and active.lines[1].t == Dialogues.quests.paths_of_magic.talk[npcId].lines[1].t)
+		check("dialogue_" .. npcId .. "_idle_without_quest", selectNpc(npcId, { paths_of_magic = "available" }).kind == "idle" and #selectNpc(npcId, {}).lines > 0)
+		check("dialogue_" .. npcId .. "_idle_after_quest", selectNpc(npcId, { paths_of_magic = "done" }).kind == "idle")
+	end
+end
+
 do
 	local okRegistry, Registry = pcall(function()
 		return require(script.Parent.Services.Registry)
