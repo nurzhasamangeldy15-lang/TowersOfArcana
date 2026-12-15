@@ -44,18 +44,20 @@ local SECTIONS: { { bucket: ModuleBucketKey, title: string, subtitle: string } }
 	},
 }
 
+local UiTheme = require(script.Parent.UiTheme)
+
 local COLORS = {
-	backdrop = Color3.fromRGB(6, 5, 10),
-	modalBg = Color3.fromRGB(18, 15, 21),
-	modalStroke = Color3.fromRGB(122, 86, 54),
-	headerBg = Color3.fromRGB(32, 24, 26),
-	sectionBg = Color3.fromRGB(24, 20, 30),
-	cardBg = Color3.fromRGB(28, 24, 34),
-	lockedCardBg = Color3.fromRGB(22, 19, 27),
-	titleText = Color3.fromRGB(250, 204, 140),
+	backdrop = Color3.fromRGB(8, 6, 14),
+	modalBg = Color3.fromRGB(22, 18, 32),
+	modalStroke = Color3.fromRGB(204, 164, 92),
+	headerBg = Color3.fromRGB(48, 37, 62),
+	sectionBg = Color3.fromRGB(30, 25, 43),
+	cardBg = Color3.fromRGB(38, 32, 54),
+	lockedCardBg = Color3.fromRGB(26, 22, 36),
+	titleText = Color3.fromRGB(252, 228, 160),
 	textPrimary = Color3.fromRGB(240, 238, 244),
-	textSecondary = Color3.fromRGB(192, 186, 204),
-	textMuted = Color3.fromRGB(134, 130, 148),
+	textSecondary = Color3.fromRGB(204, 196, 216),
+	textMuted = Color3.fromRGB(152, 144, 168),
 	unlockedBg = Color3.fromRGB(32, 68, 46),
 	unlockedText = Color3.fromRGB(134, 234, 160),
 	ownedPendingBg = Color3.fromRGB(48, 46, 62),
@@ -67,7 +69,7 @@ local COLORS = {
 	devBadgeBg = Color3.fromRGB(56, 44, 88),
 	devBadgeText = Color3.fromRGB(204, 178, 255),
 	closeBtn = Color3.fromRGB(116, 46, 50),
-	scrollBar = Color3.fromRGB(124, 96, 72),
+	scrollBar = Color3.fromRGB(168, 134, 84),
 }
 
 local SpellbookController = {}
@@ -153,6 +155,8 @@ function SpellbookController.Start(remotes: Folder)
 	modal.Parent = screenGui
 	addCorner(modal, 10)
 	addStroke(modal, COLORS.modalStroke, 1.5, 0.1)
+	UiTheme.skin(modal, 12, 0.1)
+	UiTheme.cornerDiamonds(modal, 9, UiTheme.C.gold)
 
 	local function updateResponsiveSize()
 		local camera = workspace.CurrentCamera
@@ -194,12 +198,13 @@ function SpellbookController.Start(remotes: Folder)
 	titleLabel.Size = UDim2.new(0.36, -12, 1, 0)
 	titleLabel.Position = UDim2.fromOffset(12, 0)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = Enum.Font.GothamBold
-	titleLabel.TextSize = 15
+	titleLabel.Font = UiTheme.TITLE_FONT
+	titleLabel.TextSize = 20
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Text = "SPELLBOOK"
 	titleLabel.Parent = header
+	UiTheme.goldText(titleLabel)
 
 	local progressLabel = Instance.new("TextLabel")
 	progressLabel.Size = UDim2.new(0.64, -46, 1, 0)
@@ -561,6 +566,9 @@ function SpellbookController.Start(remotes: Folder)
 		isOpenState = open
 		backdrop.Visible = open
 		modal.Visible = open
+		if open then
+			UiTheme.pop(modal)
+		end
 		if open then
 			refreshAll()
 		end

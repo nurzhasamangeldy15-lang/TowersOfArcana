@@ -114,38 +114,40 @@ local ELEMENT_THEMES: { [string]: ElementTheme } = {
 	},
 }
 
+local UiTheme = require(script.Parent.UiTheme)
+
 local COLORS = {
-	backdrop = Color3.fromRGB(6, 5, 10),
-	modalBg = Color3.fromRGB(18, 15, 21),
-	modalStroke = Color3.fromRGB(122, 86, 54),
-	headerBg = Color3.fromRGB(32, 24, 26),
-	columnBg = Color3.fromRGB(23, 19, 27),
-	resultBg = Color3.fromRGB(24, 20, 29),
-	cardBg = Color3.fromRGB(33, 29, 40),
-	cardHoverBg = Color3.fromRGB(42, 36, 50),
-	cardLockedBg = Color3.fromRGB(25, 23, 30),
-	statCardBg = Color3.fromRGB(31, 27, 38),
+	backdrop = Color3.fromRGB(8, 6, 14),
+	modalBg = Color3.fromRGB(22, 18, 32),
+	modalStroke = Color3.fromRGB(204, 164, 92),
+	headerBg = Color3.fromRGB(48, 37, 62),
+	columnBg = Color3.fromRGB(28, 23, 40),
+	resultBg = Color3.fromRGB(30, 25, 43),
+	cardBg = Color3.fromRGB(38, 32, 54),
+	cardHoverBg = Color3.fromRGB(54, 45, 74),
+	cardLockedBg = Color3.fromRGB(26, 22, 36),
+	statCardBg = Color3.fromRGB(36, 30, 50),
 	pillNeutralBg = Color3.fromRGB(46, 42, 58),
 	pillAugmentBg = Color3.fromRGB(56, 42, 68),
 	pillAugmentStroke = Color3.fromRGB(178, 134, 232),
-	sectionBg = Color3.fromRGB(38, 28, 30),
-	sectionText = Color3.fromRGB(232, 194, 138),
-	titleText = Color3.fromRGB(250, 204, 140),
+	sectionBg = Color3.fromRGB(30, 25, 43),
+	sectionText = Color3.fromRGB(232, 200, 140),
+	titleText = Color3.fromRGB(252, 228, 160),
 	textPrimary = Color3.fromRGB(240, 238, 244),
-	textSecondary = Color3.fromRGB(192, 186, 204),
-	textMuted = Color3.fromRGB(134, 130, 148),
+	textSecondary = Color3.fromRGB(204, 196, 216),
+	textMuted = Color3.fromRGB(152, 144, 168),
 	validGreen = Color3.fromRGB(128, 228, 152),
 	errorRed = Color3.fromRGB(246, 108, 108),
 	errorBg = Color3.fromRGB(58, 24, 28),
 	warningBg = Color3.fromRGB(68, 44, 18),
 	warningStroke = Color3.fromRGB(228, 166, 62),
 	warningText = Color3.fromRGB(255, 212, 104),
-	saveBtn = Color3.fromRGB(52, 154, 94),
-	castBtn = Color3.fromRGB(204, 82, 40),
-	disabledBtn = Color3.fromRGB(40, 37, 48),
-	tabInactive = Color3.fromRGB(38, 33, 44),
+	saveBtn = Color3.fromRGB(50, 146, 96),
+	castBtn = Color3.fromRGB(222, 96, 44),
+	disabledBtn = Color3.fromRGB(42, 38, 54),
+	tabInactive = Color3.fromRGB(44, 37, 60),
 	closeBtn = Color3.fromRGB(116, 46, 50),
-	scrollBar = Color3.fromRGB(124, 96, 72),
+	scrollBar = Color3.fromRGB(168, 134, 84),
 }
 
 local SpellBuilderController = {}
@@ -678,6 +680,12 @@ function SpellBuilderController.Start(remotes: Folder)
 	modal.Parent = screenGui
 	addCorner(modal, 10)
 	local modalStroke = addStroke(modal, COLORS.modalStroke, 1.5, 0.1)
+	modal.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	local modalFill = Instance.new("UIGradient")
+	modalFill.Color = ColorSequence.new(UiTheme.C.panelTop, UiTheme.C.panelBottom)
+	modalFill.Rotation = 90
+	modalFill.Parent = modal
+	UiTheme.cornerDiamonds(modal, 9, UiTheme.C.gold)
 
 	local function updateResponsiveSize()
 		local camera = workspace.CurrentCamera
@@ -720,12 +728,13 @@ function SpellBuilderController.Start(remotes: Folder)
 	titleLabel.Size = UDim2.new(0, 230, 1, 0)
 	titleLabel.Position = UDim2.fromOffset(12, 0)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = Enum.Font.GothamBold
-	titleLabel.TextSize = 14
+	titleLabel.Font = UiTheme.TITLE_FONT
+	titleLabel.TextSize = 19
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Text = "SPELL FORGE"
 	titleLabel.Parent = header
+	UiTheme.goldText(titleLabel)
 
 	local slotSwitch = Instance.new("Frame")
 	slotSwitch.Size = UDim2.fromOffset(256, 26)
@@ -2065,6 +2074,9 @@ function SpellBuilderController.Start(remotes: Folder)
 		isOpenState = open
 		backdrop.Visible = open
 		modal.Visible = open
+		if open then
+			UiTheme.pop(modal)
+		end
 		if open then
 			previewCycleStart = os.clock()
 			if not previewRenderConn then
