@@ -189,6 +189,27 @@ local Quests: { [string]: QuestDef } = {
 		},
 	},
 
+	-- CHAPTER1_SCRIPT quest 9. Talia prepares the hero for the 10-level trial while rifts tighten around the Refuge.
+	-- Sequential: clear nearby enemies (shadows and defiled), then speak with Irven ("Это не набег. Это поиск."),
+	-- and report back to Talia for trial clearance. No permanent module or element reward (neutral magic rule).
+	novice_trial = {
+		name = "Novice Mage Trial",
+		giver = "talia",
+		kind = "main",
+		sequential = true,
+		requires = { level = 9, quests = { "paths_of_magic" } },
+		objectives = {
+			{ id = "kill_shadows", label = "Очистить окрестности от теней", kind = "kill", targetId = "shadow", count = 3 },
+			{ id = "kill_defiled", label = "Победить осквернённых у разломов", kind = "kill", targetId = "defiled", count = 2 },
+			{ id = "talk_irven", label = "Поговорить с Ирвеном о разломах", kind = "talk", targetId = "archivist", count = 1 },
+		},
+		rewards = {
+			{ kind = "xp", amount = 200 },
+			{ kind = "arcana", amount = 75 },
+			{ kind = "flag", id = "novice_trial_done" },
+		},
+	},
+
 	-- Test side quest [добавлено, можно переписать или удалить]: lets the tracker, the 3-side-quest limit and
 	-- abandoning be tried in the game. Any spell counts, one-time reward.
 	yard_drill = {

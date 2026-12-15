@@ -3380,4 +3380,82 @@ do
 	check("slotaccess_quest5_reward_sets_flag", grantsFlag)
 end
 
+-- Quest 9 (CHAPTER1_SCRIPT): Novice Mage Trial (level 9, sequential: shadows -> defiled -> Irven -> Talia)
+do
+	local QuestsCfg = require(ReplicatedStorage.Shared.Config.Quests)
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	local function newProfile(level: number)
+		local p = PlayerDataService.CreateDefaultProfile()
+		p.level = level
+		return p
+	end
+	local function markTurnedIn(p, questId: string)
+		local rec = QuestEngine.NewRecord(QuestsCfg[questId], 1)
+		rec.state = "turnedIn"
+		rec.rewardClaimed = true
+		p.quests[questId] = rec
+		p.questLedger[questId] = 1
+	end
+
+	check("quest9_data_valid", #QuestValidator.Validate(QuestsCfg) == 0)
+	local q9 = QuestsCfg.novice_trial
+	check("quest9_is_talia_sequential_main", q9 ~= nil and q9.giver == "talia" and q9.kind == "main" and q9.sequential == true)
+	check("quest9_requires_level9_and_quest8", q9.requires ~= nil and q9.requires.level == 9 and q9.requires.quests[1] == "paths_of_magic")
+
+	local low = newProfile(8)
+	markTurnedIn(low, "paths_of_magic")
+	check("quest9_not_offered_below_level9", QuestEngine.Accept(low, "novice_trial", q9, QuestsCfg, 10).ok == false)
+
+	local noPrev = newProfile(9)
+	check("quest9_not_offered_without_quest8", QuestEngine.Accept(noPrev, "novice_trial", q9, QuestsCfg, 11).ok == false)
+
+	local p = newProfile(9)
+	markTurnedIn(p, "paths_of_magic")
+	check("quest9_accepts_at_level9_after_quest8", QuestEngine.Accept(p, "novice_trial", q9, QuestsCfg, 12).ok == true)
+
+	-- Sequential: talking to Irven before clearing enemies does not complete the talk step
+	QuestEngine.RecordEvent(p, QuestsCfg, "talk", "archivist", 1, 13)
+	check("quest9_talk_before_kills_ignored", p.quests.novice_trial.objectives.talk_irven == 0)
+
+	QuestEngine.RecordEvent(p, QuestsCfg, "kill", "shadow", 1, 14)
+	QuestEngine.RecordEvent(p, QuestsCfg, "kill", "shadow", 1, 15)
+	QuestEngine.RecordEvent(p, QuestsCfg, "kill", "shadow", 1, 16)
+	QuestEngine.RecordEvent(p, QuestsCfg, "kill", "defiled", 1, 17)
+	QuestEngine.RecordEvent(p, QuestsCfg, "kill", "defiled", 1, 18)
+	check("quest9_still_active_waiting_for_irven", p.quests.novice_trial.state == "active")
+
+	QuestEngine.RecordEvent(p, QuestsCfg, "talk", "archivist", 1, 19)
+	check("quest9_completes_after_irven_talk", p.quests.novice_trial.state == "completed")
+
+	local turn9 = QuestEngine.TurnIn(p, "novice_trial", q9, 20)
+	local hasXp, hasModule = false, false
+	for _, r in turn9.rewards or {} do
+		if r.kind == "xp" and r.amount == 200 then
+			hasXp = true
+		end
+		if r.kind == "module" then
+			hasModule = true
+		end
+	end
+	check("quest9_turnin_gives_xp_flag_no_module", turn9.ok == true and hasXp and not hasModule and p.flags.novice_trial_done == true)
+
+	-- Dialogue checks
+	local function statusMap(map: { [string]: string }): (string) -> string
+		return function(questId: string): string
+			return map[questId] or "locked"
+		end
+	end
+	local offerDlg = DialogueRules.Select("talia", statusMap({ novice_trial = "available" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	local talkDlg = DialogueRules.Select("archivist", statusMap({ novice_trial = "active" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	local readyDlg = DialogueRules.Select("talia", statusMap({ novice_trial = "completed" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	check("quest9_dialogue_talia_offer", offerDlg.questId == "novice_trial" and offerDlg.kind == "offer")
+	check("quest9_dialogue_irven_talk", talkDlg.questId == "novice_trial" and talkDlg.kind == "talk")
+	check("quest9_dialogue_talia_turnin", readyDlg.questId == "novice_trial" and readyDlg.action == "turnin")
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
