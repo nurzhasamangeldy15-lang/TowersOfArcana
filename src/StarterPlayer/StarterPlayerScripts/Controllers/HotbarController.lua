@@ -29,27 +29,17 @@ type CombatSnapshot = Types.CombatSnapshot
 type Profile = Types.Profile
 type ActionResult = Types.ActionResult
 
-local UiTheme = require(script.Parent:WaitForChild("UiTheme"))
-
 local COLORS = {
-	panel = UiTheme.C.panelBottom,
-	stroke = UiTheme.C.gold,
-	ember = UiTheme.C.ember,
-	gold = UiTheme.C.goldBright,
-	text = UiTheme.C.text,
-	muted = UiTheme.C.muted,
-	focus = UiTheme.C.focus,
-	noFocus = UiTheme.C.danger,
-	error = UiTheme.C.danger,
+	panel = Color3.fromRGB(22, 20, 24),
+	stroke = Color3.fromRGB(196, 150, 70),
+	ember = Color3.fromRGB(232, 120, 48),
+	gold = Color3.fromRGB(232, 200, 130),
+	text = Color3.fromRGB(240, 234, 224),
+	muted = Color3.fromRGB(128, 122, 120),
+	focus = Color3.fromRGB(96, 206, 238),
+	noFocus = Color3.fromRGB(230, 90, 70),
+	error = Color3.fromRGB(240, 150, 120),
 }
-
-local function paintSlotFill(button: GuiObject)
-	button.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-	local g = Instance.new("UIGradient")
-	g.Color = ColorSequence.new(UiTheme.C.panelTop, UiTheme.C.panelBottom)
-	g.Rotation = 90
-	g.Parent = button
-end
 
 local SLOT_SIZE = 54
 local SLOT_GAP = 6
@@ -70,7 +60,6 @@ type SlotView = {
 	hasSpell: boolean,
 	locked: string?,
 	totalCooldown: number,
-	element: string?,
 }
 
 local views: { SlotView } = {}
@@ -132,11 +121,11 @@ local function devUnlockAll(): boolean
 end
 
 -- Name, cost and base cooldown of the spell in a slot (same compile calls the old buttons used).
-local function describeSpell(profile: Profile, spellSlot: string): (string?, number, number, string?)
+local function describeSpell(profile: Profile, spellSlot: string): (string?, number, number)
 	local spells = CharacterData.GetSpells(profile)
 	local recipe = if spells then (if spellSlot == "defense" then spells.defense else spells.primary) else nil
 	if recipe == nil then
-		return nil, 0, 0, nil
+		return nil, 0, 0
 	end
 	if recipe.sequence and #recipe.sequence > 0 then
 		local result = SpellCompilerV2.Compile(recipe.sequence, {
@@ -146,7 +135,7 @@ local function describeSpell(profile: Profile, spellSlot: string): (string?, num
 			capacity = StaffData.EffectiveCapacity(spellSlot :: any, #recipe.sequence),
 		})
 		if result.ok and result.root then
-			return result.root.stats.displayName, result.focusCost or result.root.stats.focusCost, result.cooldown or result.root.stats.cooldown, result.root.stats.element
+			return result.root.stats.displayName, result.focusCost or result.root.stats.focusCost, result.cooldown or result.root.stats.cooldown
 		end
 	else
 		local result = SpellCompiler.Compile(recipe, {
@@ -155,10 +144,10 @@ local function describeSpell(profile: Profile, spellSlot: string): (string?, num
 			ignoreProgression = devUnlockAll(),
 		})
 		if result.ok and result.spell then
-			return result.spell.displayName, result.spell.focusCost, result.spell.cooldown, nil
+			return result.spell.displayName, result.spell.focusCost, result.spell.cooldown
 		end
 	end
-	return "Заклинание", 0, 0, nil
+	return "Заклинание", 0, 0
 end
 
 local function recompute()
@@ -172,15 +161,13 @@ local function recompute()
 		view.name = ""
 		view.cost = 0
 		view.baseCooldown = 0
-		view.element = nil
 		if view.locked == nil and view.def.spellSlot ~= nil then
-			local name, cost, cooldown, element = describeSpell(profile, view.def.spellSlot)
+			local name, cost, cooldown = describeSpell(profile, view.def.spellSlot)
 			if name ~= nil then
 				view.hasSpell = true
 				view.name = name
 				view.cost = cost
 				view.baseCooldown = cooldown
-				view.element = element
 			end
 		end
 	end
@@ -253,8 +240,8 @@ local function render()
 				view.cooldownText.Text = ""
 			end
 			view.button.BackgroundTransparency = 0.1
-			view.stroke.Transparency = if remaining > 0 then 0.7 else 0.12
-			view.stroke.Color = if remaining > 0 then COLORS.muted else UiTheme.elementColor(view.element)
+			view.stroke.Transparency = if remaining > 0 then 0.7 else 0.35
+			view.stroke.Color = if remaining > 0 then COLORS.muted else COLORS.ember
 		end
 	end
 end
@@ -352,8 +339,6 @@ local function build()
 	staffButton.BorderSizePixel = 0
 	staffButton.Parent = holder
 	corner(staffButton, 9)
-	paintSlotFill(staffButton)
-	UiTheme.cornerDiamonds(staffButton, 6, COLORS.stroke)
 	staffStroke = Instance.new("UIStroke")
 	staffStroke.Color = COLORS.ember
 	staffStroke.Thickness = 1.5
@@ -367,8 +352,6 @@ local function build()
 	staffGlow.Visible = false
 	staffGlow.Parent = staffButton
 	corner(staffGlow, 9)
-	-- The glow of a drawn staff breathes slowly (an engine tween, no per-frame code).
-	UiTheme.breathe(staffGlow, "BackgroundTransparency", 0.9, 0.68, 1.6)
 
 	-- Staff icon from three simple shapes: shaft, ring, crystal.
 	local shaft = Instance.new("Frame")
@@ -386,7 +369,6 @@ local function build()
 	crystal.Size = UDim2.fromOffset(11, 11)
 	crystal.Rotation = 45
 	crystal.BackgroundColor3 = COLORS.focus
-	UiTheme.breathe(crystal, "BackgroundTransparency", 0, 0.4, 2.2)
 	crystal.BorderSizePixel = 0
 	crystal.Parent = staffButton
 	corner(crystal, 2)
@@ -422,7 +404,6 @@ local function build()
 		button.ClipsDescendants = true
 		button.Parent = spellRow
 		corner(button, 9)
-		paintSlotFill(button)
 
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = COLORS.ember
@@ -486,7 +467,6 @@ local function build()
 			hasSpell = false,
 			locked = def.lockedText,
 			totalCooldown = 0,
-			element = nil,
 		}
 		views[i] = view
 		button.Activated:Connect(function()
