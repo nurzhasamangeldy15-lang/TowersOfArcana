@@ -73,6 +73,8 @@ function CutsceneService:Start()
 	end)
 end
 
+function CutsceneService:OnPlayerReady(_player: Player) end
+
 function CutsceneService:IsPlaying(player: Player): boolean
 	return activeCutscenes[player] ~= nil
 end
