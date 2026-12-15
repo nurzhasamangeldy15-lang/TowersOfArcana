@@ -1,6 +1,7 @@
 --!strict
 
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local sharedFolder = ReplicatedStorage:WaitForChild("Shared")
@@ -179,9 +180,9 @@ end
 local C = UiTheme.C
 
 local BUCKET_TITLES = {
-	deliveries = "НОСИТЕЛИ: как летит заклинание",
-	elements = "СТИХИИ: чем бьёт",
-	augments = "УСИЛЕНИЯ: что делает дальше",
+	deliveries = "НОСИТЕЛИ\nкак летит",
+	elements = "СТИХИИ\nчем бьёт",
+	augments = "УСИЛЕНИЯ\nчто делает потом",
 } :: { [string]: string }
 
 local ELEMENT_OF_MODULE = {
@@ -349,7 +350,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local sizeConstraint = Instance.new("UISizeConstraint")
 	sizeConstraint.MinSize = Vector2.new(320, 400)
-	sizeConstraint.MaxSize = Vector2.new(1000, 680)
+	sizeConstraint.MaxSize = Vector2.new(1120, 740)
 	sizeConstraint.Parent = modal
 
 	-- Header
@@ -417,7 +418,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	-- Cast chain card
 	local stripCard = Instance.new("Frame")
 	stripCard.Position = UDim2.fromOffset(0, 44)
-	stripCard.Size = UDim2.new(1, 0, 0, 158)
+	stripCard.Size = UDim2.new(1, 0, 0, 140)
 	stripCard.BackgroundColor3 = COLORS.sectionBg
 	stripCard.BorderSizePixel = 0
 	stripCard.Parent = content
@@ -448,7 +449,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local slotsScroll = Instance.new("ScrollingFrame")
 	slotsScroll.Position = UDim2.fromOffset(10, 30)
-	slotsScroll.Size = UDim2.new(1, -20, 0, 86)
+	slotsScroll.Size = UDim2.new(1, -20, 0, 76)
 	slotsScroll.BackgroundTransparency = 1
 	slotsScroll.BorderSizePixel = 0
 	slotsScroll.ScrollingDirection = Enum.ScrollingDirection.X
@@ -498,13 +499,13 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	-- Body: palette (left) and spell description (right)
 	local body = Instance.new("Frame")
-	body.Position = UDim2.fromOffset(0, 210)
-	body.Size = UDim2.new(1, 0, 1, -210)
+	body.Position = UDim2.fromOffset(0, 192)
+	body.Size = UDim2.new(1, 0, 1, -192)
 	body.BackgroundTransparency = 1
 	body.Parent = content
 
 	local paletteCard = Instance.new("Frame")
-	paletteCard.Size = UDim2.new(0.58, -6, 1, 0)
+	paletteCard.Size = UDim2.new(0.62, -6, 1, 0)
 	paletteCard.BackgroundColor3 = COLORS.sectionBg
 	paletteCard.BorderSizePixel = 0
 	paletteCard.Parent = body
@@ -513,7 +514,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local palScroll = Instance.new("ScrollingFrame")
 	palScroll.Position = UDim2.fromOffset(8, 8)
-	palScroll.Size = UDim2.new(1, -16, 1, -76)
+	palScroll.Size = UDim2.new(1, -16, 1, -72)
 	palScroll.BackgroundTransparency = 1
 	palScroll.BorderSizePixel = 0
 	palScroll.ScrollBarThickness = 5
@@ -558,8 +559,8 @@ function StaffBuilderController.Start(remotes: Folder)
 	infoText.Parent = infoBar
 
 	local rightCol = Instance.new("Frame")
-	rightCol.Size = UDim2.new(0.42, -6, 1, 0)
-	rightCol.Position = UDim2.new(0.58, 6, 0, 0)
+	rightCol.Size = UDim2.new(0.38, -6, 1, 0)
+	rightCol.Position = UDim2.new(0.62, 6, 0, 0)
 	rightCol.BackgroundColor3 = COLORS.sectionBg
 	rightCol.BorderSizePixel = 0
 	rightCol.Parent = body
@@ -833,7 +834,7 @@ function StaffBuilderController.Start(remotes: Folder)
 		local isSelected = selectedIndex == index and moduleId ~= nil
 
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.fromOffset(70, 78)
+		btn.Size = UDim2.fromOffset(64, 72)
 		btn.LayoutOrder = index * 2 - 1
 		btn.AutoButtonColor = false
 		btn.Text = ""
@@ -863,7 +864,7 @@ function StaffBuilderController.Start(remotes: Folder)
 			iconBox.BackgroundTransparency = 1
 			iconBox.AnchorPoint = Vector2.new(0.5, 0)
 			iconBox.Position = UDim2.new(0.5, 0, 0, 8)
-			iconBox.Size = UDim2.fromOffset(40, 40)
+			iconBox.Size = UDim2.fromOffset(36, 36)
 			iconBox.Parent = btn
 			drawModuleIcon(iconBox, def)
 
@@ -961,29 +962,42 @@ function StaffBuilderController.Start(remotes: Folder)
 			end
 			if #defs > 0 then
 				order += 1
+				-- One band per group: a narrow label on the left, tiles wrap to the right (everything visible at once).
+				local band = Instance.new("Frame")
+				band.Size = UDim2.new(1, 0, 0, 0)
+				band.AutomaticSize = Enum.AutomaticSize.Y
+				band.BackgroundColor3 = COLORS.cardBg
+				band.BackgroundTransparency = 0.45
+				band.BorderSizePixel = 0
+				band.LayoutOrder = order
+				band.Parent = palScroll
+				addCorner(band, 8)
+
 				local header = Instance.new("TextLabel")
-				header.Size = UDim2.new(1, 0, 0, 18)
+				header.Size = UDim2.new(0, 70, 1, 0)
 				header.BackgroundTransparency = 1
 				header.Font = Enum.Font.GothamBold
-				header.TextSize = 11
+				header.TextSize = 10
 				header.TextColor3 = C.gold
-				header.TextXAlignment = Enum.TextXAlignment.Left
+				header.TextWrapped = true
 				header.Text = BUCKET_TITLES[bucket] or string.upper(bucket)
-				header.LayoutOrder = order
-				header.Parent = palScroll
+				header.Parent = band
 
-				order += 1
 				local grid = Instance.new("Frame")
-				grid.Size = UDim2.new(1, 0, 0, 0)
+				grid.Position = UDim2.fromOffset(72, 0)
+				grid.Size = UDim2.new(1, -76, 0, 0)
 				grid.AutomaticSize = Enum.AutomaticSize.Y
 				grid.BackgroundTransparency = 1
-				grid.LayoutOrder = order
-				grid.Parent = palScroll
+				grid.Parent = band
 				local gridLayout = Instance.new("UIGridLayout")
-				gridLayout.CellSize = UDim2.fromOffset(78, 84)
-				gridLayout.CellPadding = UDim2.fromOffset(8, 8)
+				gridLayout.CellSize = UDim2.fromOffset(64, 70)
+				gridLayout.CellPadding = UDim2.fromOffset(6, 6)
 				gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 				gridLayout.Parent = grid
+				local gridPad = Instance.new("UIPadding")
+				gridPad.PaddingTop = UDim.new(0, 5)
+				gridPad.PaddingBottom = UDim.new(0, 5)
+				gridPad.Parent = grid
 
 				for i, def in defs do
 					local _, roleColor = getRoleLabelAndColor(def.kind)
@@ -1001,18 +1015,18 @@ function StaffBuilderController.Start(remotes: Folder)
 					local iconBox = Instance.new("Frame")
 					iconBox.BackgroundTransparency = 1
 					iconBox.AnchorPoint = Vector2.new(0.5, 0)
-					iconBox.Position = UDim2.new(0.5, 0, 0, 8)
-					iconBox.Size = UDim2.fromOffset(42, 42)
+					iconBox.Position = UDim2.new(0.5, 0, 0, 5)
+					iconBox.Size = UDim2.fromOffset(34, 34)
 					iconBox.Parent = tile
 					drawModuleIcon(iconBox, def)
 
 					local nameLabel = Instance.new("TextLabel")
 					nameLabel.AnchorPoint = Vector2.new(0, 1)
-					nameLabel.Position = UDim2.new(0, 2, 1, -4)
-					nameLabel.Size = UDim2.new(1, -4, 0, 26)
+					nameLabel.Position = UDim2.new(0, 1, 1, -2)
+					nameLabel.Size = UDim2.new(1, -2, 0, 24)
 					nameLabel.BackgroundTransparency = 1
 					nameLabel.Font = Enum.Font.GothamBold
-					nameLabel.TextSize = 11
+					nameLabel.TextSize = 10
 					nameLabel.TextColor3 = COLORS.textPrimary
 					nameLabel.TextWrapped = true
 					nameLabel.Text = def.name
@@ -1140,6 +1154,27 @@ function StaffBuilderController.Start(remotes: Folder)
 			setStatus("Сохранено! Достань посох (1) и жми Q или E.", Color3.fromRGB(134, 234, 160))
 		else
 			setStatus(formatCompilerError(result.error, #workingSequence, StaffData.CapacityForSlot(selectedSlot)), COLORS.warnRedText)
+		end
+	end)
+
+	-- Keyboard: Left / Right pick a slot of the chain, Delete removes the picked one.
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if processed or not isOpen or #workingSequence == 0 then
+			return
+		end
+		local key = input.KeyCode
+		local i = selectedIndex
+		if key == Enum.KeyCode.Left then
+			selectedIndex = if i == nil then #workingSequence else math.max(1, i - 1)
+			refreshStrip()
+		elseif key == Enum.KeyCode.Right then
+			selectedIndex = if i == nil then 1 else math.min(#workingSequence, i + 1)
+			refreshStrip()
+		elseif (key == Enum.KeyCode.Delete or key == Enum.KeyCode.Backspace) and i ~= nil then
+			table.remove(workingSequence, i)
+			selectedIndex = if #workingSequence > 0 then math.min(i, #workingSequence) else nil
+			setStatus("", nil)
+			refreshStrip()
 		end
 	end)
 
