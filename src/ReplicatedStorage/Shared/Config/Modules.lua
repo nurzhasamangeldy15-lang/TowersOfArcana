@@ -209,6 +209,58 @@ local Modules: { [string]: ModuleDef } = {
 			cooldownDelta = 12,
 		},
 	},
+	-- Order-specific signature augments (granted upon choosing an Order at level 10).
+	mod_ignite = {
+		name = "Ignite",
+		element = "ember",
+		slot = "offense",
+		rarity = "rare",
+		focusCost = 10,
+		cooldown = 0.6,
+		effect = { kind = "burn", element = "ember", damage = 10 },
+		component = {
+			kind = "augment",
+			damageBonus = 10,
+			rangeBonus = 4,
+			focusCostDelta = 10,
+			cooldownDelta = 0.6,
+		},
+	},
+	mod_gust = {
+		name = "Gust",
+		element = "gale",
+		slot = "offense",
+		rarity = "rare",
+		focusCost = 8,
+		cooldown = 0.3,
+		effect = { kind = "impulse", element = "gale", damage = 4 },
+		component = {
+			kind = "augment",
+			damageBonus = 4,
+			projectileSpeedMultiplier = 1.35,
+			rangeBonus = 14,
+			chainRangeBonus = 8,
+			focusCostDelta = 8,
+			cooldownDelta = 0.3,
+		},
+	},
+	mod_fortify = {
+		name = "Fortify",
+		element = "stone",
+		slot = "defense",
+		rarity = "rare",
+		focusCost = 12,
+		cooldown = 0.8,
+		effect = { kind = "shield", element = "stone", shield = 30, duration = 2.5 },
+		component = {
+			kind = "augment",
+			damageBonus = 6,
+			shieldBonus = 30,
+			durationBonus = 2.5,
+			focusCostDelta = 12,
+			cooldownDelta = 0.8,
+		},
+	},
 }
 
 if RunService:IsStudio() then

@@ -42,9 +42,16 @@ function OrderService:Choose(player: Player, orderId: string): ActionResult
 		return setRes
 	end
 
-	-- Unlock the Order's base element module (e.g. elem_ember, elem_wind, elem_stone).
-	if orderDef and orderDef.elementModule then
-		ModuleService:Unlock(player, orderDef.elementModule, "order_choice")
+	-- Unlock the Order's base element module and signature Order modules.
+	if orderDef then
+		if orderDef.elementModule then
+			ModuleService:Unlock(player, orderDef.elementModule, "order_choice")
+		end
+		if orderDef.orderModules then
+			for _, modId in orderDef.orderModules do
+				ModuleService:Unlock(player, modId, "order_choice")
+			end
+		end
 	end
 
 	OrderService.OrderChosen:Fire(player, orderId)

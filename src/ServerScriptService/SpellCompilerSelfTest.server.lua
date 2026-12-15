@@ -3575,4 +3575,43 @@ do
 	check("quest11_dialogue_offer", dlg11.questId == "order_choice" and dlg11.kind == "offer")
 end
 
+-- Phase 3: Signature Order modules (Ignite, Gust, Fortify)
+do
+	local Orders = require(ReplicatedStorage.Shared.Config.Orders)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	for _, orderId in Orders.List do
+		local def = Orders.ById[orderId]
+		local hasOrderMod = def.orderModules ~= nil and #def.orderModules > 0
+		check("order_" .. orderId .. "_has_order_modules", hasOrderMod)
+		if hasOrderMod then
+			for _, modId in def.orderModules do
+				local entry = ModuleRegistry.Get(modId)
+				check("order_mod_" .. modId .. "_registered", entry ~= nil and entry.orderId == orderId)
+			end
+		end
+	end
+
+	-- Compilation & stat bonuses
+	local baseProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = {} })
+	local igniteProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = { "mod_ignite" } })
+	check("order_mod_ignite_adds_damage", baseProj.ok and igniteProj.ok and igniteProj.compiled and baseProj.compiled and igniteProj.compiled.damage > baseProj.compiled.damage)
+
+	local gustProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = { "mod_gust" } })
+	check("order_mod_gust_adds_speed_and_range", gustProj.ok and gustProj.compiled and baseProj.compiled and gustProj.compiled.projectileSpeed > baseProj.compiled.projectileSpeed and gustProj.compiled.range > baseProj.compiled.range)
+
+	local baseWard = SpellCompiler.Compile({ delivery = "mod_ward", augments = {} })
+	local fortifyWard = SpellCompiler.Compile({ delivery = "mod_ward", augments = { "mod_fortify" } })
+	check("order_mod_fortify_buffs_ward", baseWard.ok and fortifyWard.ok and fortifyWard.compiled and baseWard.compiled and (fortifyWard.compiled.shield or 0) > (baseWard.compiled.shield or 0))
+
+	-- Order-locked gating for signature modules
+	local p = PlayerDataService.CreateDefaultProfile()
+	p.level = 10
+	p.unlockedModules.mod_ignite = true
+	p.modules.augments.ignite = true
+	check("order_mod_ignite_blocked_for_white", not ModuleRegistry.IsUsableInProfile(p, "mod_ignite", true))
+	p.orderId = "red"
+	check("order_mod_ignite_usable_for_red", ModuleRegistry.IsUsableInProfile(p, "mod_ignite", true))
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

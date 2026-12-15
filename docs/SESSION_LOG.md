@@ -448,3 +448,15 @@ Spellbook показывает три состояния (usable, owned but pend
 - `Types.lua`, `QuestValidator.lua`, `QuestService.lua`: добавлен тип цели `chooseOrder`, подключён к `OrderService.OrderChosen` и засчитывается при принятии квеста, если Орден уже выбран.
 - `SpellCompilerSelfTest.server.lua`: добавлено 11 проверок (Order-блокировка, квесты 10 и 11, диалоги, энкаунтер).
 **Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок.
+
+## 2026-12-15 (фирменные Order-модули: Ignite, Gust, Fortify)
+Ветка `feat/order-modules` (поверх `feat/quests-10-11-order-gating`).
+**Сделано:**
+- `Config/Modules.lua`, `ModuleRegistry.lua`: добавлены 3 Order-locked модуля-усилителя (уровень 10, `accessGroup = "order"`):
+  - `mod_ignite` (Красный Орден, `red`): +10 урона, +4 дальности.
+  - `mod_gust` (Белый Орден, `white`): +4 урона, x1.35 скорости снаряда, +14 дальности, +8 дальности цепи.
+  - `mod_fortify` (Коричневый Орден, `brown`): +30 прочности щита Ward, +2.5 с длительности, +6 урона.
+- `SpellCompiler.lua`: усилители теперь могут добавлять `shieldBonus` и `durationBonus` к Ward.
+- `Config/Orders.lua`, `OrderService.lua`: при выборе Ордена вместе со стихией (`elem_*`) автоматически выдаётся его фирменный Order-модуль.
+- `SpellCompilerSelfTest.server.lua`: добавлено 11 проверок (регистрация, компиляция бонусов Ignite/Gust/Fortify, Order-блокировка).
+**Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок.
