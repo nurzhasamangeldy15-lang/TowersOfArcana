@@ -3454,7 +3454,7 @@ do
 	local talkDlg = DialogueRules.Select("archivist", statusMap({ novice_trial = "active" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
 	local readyDlg = DialogueRules.Select("talia", statusMap({ novice_trial = "completed" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
 	check("quest9_dialogue_talia_offer", offerDlg.questId == "novice_trial" and offerDlg.kind == "offer")
-	check("quest9_dialogue_irven_talk", talkDlg.questId == "novice_trial" and talkDlg.kind == "talk")
+	check("quest9_dialogue_irven_talk", talkDlg.questId == "novice_trial" and talkDlg.kind == "active" and talkDlg.lines[1].t == Dialogues.quests.novice_trial.talk.archivist.lines[1].t)
 	check("quest9_dialogue_talia_turnin", readyDlg.questId == "novice_trial" and readyDlg.action == "turnin")
 end
 
