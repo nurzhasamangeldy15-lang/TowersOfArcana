@@ -210,6 +210,39 @@ local Quests: { [string]: QuestDef } = {
 		},
 	},
 
+	-- CHAPTER1_SCRIPT quest 10. "Нападение на Убежище": Demon Commander attacks the Refuge (working title).
+	-- Defeating him grants the right to choose an Order through the three NPC envoys in quest 11.
+	rift_commander = {
+		name = "Assault on the Refuge",
+		giver = "talia",
+		kind = "main",
+		requires = { level = 10, quests = { "novice_trial" } },
+		objectives = {
+			{ id = "defeat_commander", label = "Победить Демона-командира и защитить Убежище", kind = "defeatBoss", targetId = "rift_commander", count = 1 },
+		},
+		rewards = {
+			{ kind = "xp", amount = 250 },
+			{ kind = "arcana", amount = 100 },
+			{ kind = "flag", id = "rift_commander_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 11. Choice happens directly through the three Order envoy NPCs on the plaza
+	-- (kai_ember, laris_veil, orm_dolmen), NOT through a menu button. OrderService grants element + Order module.
+	order_choice = {
+		name = "The Choice",
+		giver = "talia",
+		kind = "main",
+		requires = { level = 10, quests = { "rift_commander" } },
+		objectives = {
+			{ id = "choose_order", label = "Подойти к представителю Ордена на площади и выбрать путь", kind = "chooseOrder", targetId = "*", count = 1 },
+		},
+		rewards = {
+			{ kind = "xp", amount = 300 },
+			{ kind = "arcana", amount = 100 },
+			{ kind = "flag", id = "order_choice_done" },
+		},
+	},
 	-- Test side quest [добавлено, можно переписать или удалить]: lets the tracker, the 3-side-quest limit and
 	-- abandoning be tried in the game. Any spell counts, one-time reward.
 	yard_drill = {

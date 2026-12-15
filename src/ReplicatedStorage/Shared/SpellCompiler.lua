@@ -301,7 +301,13 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 	end
 
 	if #rawAugments > 0 and deliverySpec.allowsAugments == false then
-		return { ok = false, error = "incompatible_component" }
+		for _, augId in rawAugments do
+			local augDef = Modules[augId]
+			local augComp = if augDef then augDef.component else nil
+			if not augComp or (augComp.shieldBonus == nil and augComp.durationBonus == nil) then
+				return { ok = false, error = "incompatible_component" }
+			end
+		end
 	end
 
 	local deliveryMode: SpellDeliveryMode = deliverySpec.deliveryMode
@@ -404,6 +410,15 @@ function SpellCompiler.Compile(recipe: SpellRecipe, options: CompileOptions?): S
 	local duration = if deliverySpec.duration
 		then deliverySpec.duration + (elementSpec.durationBonus or 0)
 		else nil
+	for _, augId in sortedAugments do
+		local augSpec = Modules[augId].component :: SpellComponentSpec
+		if shield ~= nil and augSpec.shieldBonus then
+			shield += augSpec.shieldBonus
+		end
+		if duration ~= nil and augSpec.durationBonus then
+			duration += augSpec.durationBonus
+		end
+	end
 	local wardRadius: number? = if deliverySpec.baseShield ~= nil then DEFAULT_WARD_RADIUS else nil
 
 	if options and options.mastery then

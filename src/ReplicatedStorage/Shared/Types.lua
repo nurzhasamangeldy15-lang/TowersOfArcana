@@ -40,6 +40,7 @@ export type ObjectiveKind =
 	| "saveSpell"
 	| "defeatBoss"
 	| "reachLevel"
+	| "chooseOrder"
 	| "floor"
 	| "equip"
 	| "defeat"
@@ -92,6 +93,8 @@ export type ErrorCode =
 	| "staff_stowed"
 	| "cannot_abandon"
 	| "not_active"
+	| "bad_order"
+	| "already_in_order"
 
 export type GrantReason =
 	"floor_clear"
@@ -102,6 +105,7 @@ export type GrantReason =
 	| "vendor_sell"
 	| "enemy_defeat"
 	| "starter"
+	| "order_choice"
 	| "debug"
 
 export type ActionResult = {
@@ -205,6 +209,7 @@ export type Profile = {
 		equipped: string?,
 	},
 	seenBosses: { [string]: boolean },
+	orderId: string?,
 }
 
 export type EffectDef = {

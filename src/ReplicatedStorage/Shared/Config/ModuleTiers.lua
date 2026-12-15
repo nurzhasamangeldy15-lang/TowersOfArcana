@@ -49,6 +49,9 @@ ModuleTiers.SourceTypes = {
 	boss = {
 		displayName = "Boss Reward",
 	},
+	quest = {
+		displayName = "Quest Reward",
+	},
 	secret = {
 		displayName = "Secret",
 	},

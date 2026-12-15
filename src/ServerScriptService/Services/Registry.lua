@@ -18,6 +18,7 @@ local QuestService = require(ServicesFolder.QuestService)
 local NpcService = require(ServicesFolder.NpcService)
 local QuestWorldService = require(ServicesFolder.QuestWorldService)
 local StaffService = require(ServicesFolder.StaffService)
+local OrderService = require(ServicesFolder.OrderService)
 local EncounterService = require(ServicesFolder.EncounterService)
 local AchievementService = require(ServicesFolder.AchievementService)
 local TradeService = require(ServicesFolder.TradeService)
@@ -37,6 +38,7 @@ local ordered: { Service } = {
 	NpcService,
 	QuestWorldService,
 	StaffService,
+	OrderService,
 	EncounterService,
 	AchievementService,
 	TradeService,

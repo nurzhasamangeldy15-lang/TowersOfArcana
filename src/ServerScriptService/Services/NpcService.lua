@@ -14,6 +14,8 @@ local Workspace = game:GetService("Workspace")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Npcs = require(ReplicatedStorage.Shared.Config.Npcs)
+local Orders = require(ReplicatedStorage.Shared.Config.Orders)
+local OrderRules = require(ReplicatedStorage.Shared.OrderRules)
 local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
 local Quests = require(ReplicatedStorage.Shared.Config.Quests)
 local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
@@ -22,6 +24,7 @@ local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local WorldLabelTag = require(script.Parent.WorldLabelTag)
 local QuestService = require(script.Parent.QuestService)
+local OrderService = require(script.Parent.OrderService)
 
 type ActionResult = Types.ActionResult
 
@@ -181,9 +184,37 @@ local function payloadFor(npcId: string, selection: DialogueRules.Selection): an
 	}
 end
 
+local function orderEnvoyRemote(): RemoteEvent?
+	local folder = ReplicatedStorage:FindFirstChild(Net.FolderName)
+	local remote = if folder then folder:FindFirstChild("OrderEnvoyOpen") else nil
+	if remote and remote:IsA("RemoteEvent") then
+		return remote
+	end
+	return nil
+end
+
 local function openDialog(player: Player, npcId: string)
 	if rateLimited(player) or not NpcService:IsNear(player, npcId) then
 		return
+	end
+	-- During quest 11 ("Выбор"), interacting with an Order envoy opens that Order's choice dialogue directly.
+	local orderDef = Orders.GetByEnvoyId(npcId)
+	if orderDef then
+		local profile = PlayerDataService:GetProfile(player)
+		if OrderRules.CanChoose(profile, orderDef.id) then
+			local envoyRemote = orderEnvoyRemote()
+			local npcDef = Npcs.defs[npcId]
+			local anchor = anchors[npcId]
+			if envoyRemote and npcDef then
+				envoyRemote:FireClient(player, {
+					orderId = orderDef.id,
+					envoyId = npcId,
+					name = npcDef.name,
+					position = if anchor then anchor.Position else npcDef.position,
+				})
+				return
+			end
+		end
 	end
 	-- Talking to the NPC counts for "talk" objectives (a quest that is active and waits for this NPC).
 	QuestService:ReportEvent(player, "talk", npcId, 1)
@@ -270,6 +301,9 @@ function NpcService:Start()
 	end
 
 	QuestService:SetNpcChecker(function(player: Player, npcId: string): boolean
+		return NpcService:IsNear(player, npcId)
+	end)
+	OrderService:SetNpcChecker(function(player: Player, npcId: string): boolean
 		return NpcService:IsNear(player, npcId)
 	end)
 

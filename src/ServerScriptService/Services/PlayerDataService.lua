@@ -16,6 +16,7 @@ local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
+local Orders = require(ReplicatedStorage.Shared.Config.Orders)
 local Towers = require(ReplicatedStorage.Shared.Config.Towers)
 
 type ActionResult = Types.ActionResult
@@ -47,7 +48,7 @@ type Session = {
 
 type LoadOutcome = "ok" | "locked" | "corrupt" | "cancelled"
 
-local SCHEMA_VERSION = 7
+local SCHEMA_VERSION = 8
 local STORE_NAME = "TowersOfArcana_Profile_v1"
 local AUTOSAVE_SECONDS = 60
 local LOCK_TTL_SECONDS = 180
@@ -627,6 +628,7 @@ local function reconcile(saved: any): Profile?
 		and savedVersion ~= 4
 		and savedVersion ~= 5
 		and savedVersion ~= 6
+		and savedVersion ~= 7
 		and savedVersion ~= SCHEMA_VERSION
 	then
 		return nil
@@ -859,6 +861,10 @@ local function reconcile(saved: any): Profile?
 				}
 			end
 		end
+	end
+
+	if typeof(saved.orderId) == "string" and Orders.ById[saved.orderId] ~= nil then
+		profile.orderId = saved.orderId
 	end
 
 	return profile
@@ -1352,6 +1358,23 @@ function PlayerDataService:UnlockModule(player: Player, moduleId: string, _reaso
 	end
 	session.profile.unlockedModules[targetId] = true
 	syncModulesBook(session.profile)
+	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:SetOrder(player: Player, orderId: string, _reason: GrantReason): ActionResult
+	local session = sessions[player]
+	if not session or not session.lockHeld then
+		return { ok = false, error = "not_ready" }
+	end
+	local orderDef = Orders.ById[orderId]
+	if not orderDef then
+		return { ok = false, error = "bad_order" }
+	end
+	if session.profile.orderId ~= nil then
+		return { ok = false, error = "already_in_order" }
+	end
+	session.profile.orderId = orderId
 	push(player, session.profile)
 	return { ok = true }
 end

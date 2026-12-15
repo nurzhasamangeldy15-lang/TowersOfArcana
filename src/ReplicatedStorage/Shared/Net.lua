@@ -38,6 +38,8 @@ local specs: { RemoteSpec } = {
 	{ name = "TradeAction", kind = "Function", direction = "ClientToServer" },
 	{ name = "TradeState", kind = "Event", direction = "ServerToClient" },
 	{ name = "BossState", kind = "Event", direction = "ServerToClient" },
+	{ name = "OrderEnvoyOpen", kind = "Event", direction = "ServerToClient" },
+	{ name = "ChooseOrder", kind = "Function", direction = "ClientToServer" },
 }
 
 Net.Specs = specs

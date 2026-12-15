@@ -283,7 +283,7 @@ do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	check(
 		"default_profile_has_spells_mastery_and_modules",
-		defaultProfile.schemaVersion == 7
+		defaultProfile.schemaVersion == 8
 			and typeof(defaultProfile.spells) == "table"
 			and typeof(defaultProfile.mastery) == "table"
 			and typeof(defaultProfile.modules) == "table"
@@ -521,7 +521,7 @@ end
 do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	local ownedUnlocked, totalModules = ModuleRegistry.CountUnlocked(defaultProfile, true)
-	check("module_registry_total_9", totalModules == 9)
+	check("module_registry_total_9", totalModules == 12)
 	check("module_registry_default_owned_2", ownedUnlocked == 2)
 	check("module_registry_starter_projectile", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "projectile", true))
 	check("module_registry_starter_ember", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "ember", true))
@@ -566,7 +566,7 @@ do
 	)
 
 	local allModules = ModuleRegistry.GetAll()
-	check("registry_metadata_count_9", #allModules == 9)
+	check("registry_metadata_count_9", #allModules == 12)
 
 	local allValidMeta = true
 	local globalOrderNil = true
@@ -1134,6 +1134,7 @@ do
 	check("usable_owned_wind_lv1_false", not ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", true))
 
 	windOwnedProfile.level = 12
+	windOwnedProfile.orderId = "white"
 	check("usable_owned_wind_lv12_true", ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", true))
 
 	if ModuleRegistry.IsDevUnlockAll() then
@@ -1482,7 +1483,7 @@ do
 	local migrated = PlayerDataService.ReconcileProfile(baseV5)
 	check("v2_1_v5_migrated_not_nil", migrated ~= nil)
 	if migrated then
-		check("v2_1_schema_v7", migrated.schemaVersion == 7)
+		check("v2_1_schema_v7", migrated.schemaVersion == 8)
 		check("v2_1_v5_preserves_modules", migrated.unlockedModules.mod_explosion == true and migrated.unlockedModules.elem_stone == true)
 		check("v2_1_v5_preserves_mastery", migrated.mastery.ember.xp == 250 and migrated.mastery.ember.rank == 1)
 		check(
@@ -1970,7 +1971,7 @@ do
 	local emptyV6 = PlayerDataService.ReconcileProfile(v6Base())
 	check("quests_v6_empty_migrates", emptyV6 ~= nil)
 	if emptyV6 then
-		check("quests_v6_schema_becomes_v7", emptyV6.schemaVersion == 7)
+		check("quests_v6_schema_becomes_v7", emptyV6.schemaVersion == 8)
 		check("quests_v6_keeps_progress", emptyV6.level == 7 and emptyV6.xp == 33 and emptyV6.arcana == 120)
 		check("quests_v6_keeps_modules_and_mastery", emptyV6.unlockedModules.mod_explosion == true and emptyV6.mastery.ember.xp == 90)
 		check("quests_v6_empty_ledger_and_flags", next(emptyV6.quests) == nil and next(emptyV6.questLedger) == nil and next(emptyV6.flags) == nil)
@@ -3496,6 +3497,181 @@ do
 		end
 		return false
 	end)())
+end
+
+-- Phase 3: Orders config, OrderRules, schema v8 reconcile, CharacterData.GetOrderId
+do
+	local Orders = require(ReplicatedStorage.Shared.Config.Orders)
+	local OrderRules = require(ReplicatedStorage.Shared.OrderRules)
+	local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	check("orders_has_three_release_orders", #Orders.List == 3 and Orders.ById.red ~= nil and Orders.ById.white ~= nil and Orders.ById.brown ~= nil)
+	check("orders_each_has_valid_element_module", (function(): boolean
+		for _, id in Orders.List do
+			local def = Orders.ById[id]
+			if not def or not def.elementModule or ModuleRegistry.Get(def.elementModule) == nil then
+				return false
+			end
+		end
+		return true
+	end)())
+
+	local pLow = PlayerDataService.CreateDefaultProfile()
+	pLow.level = 9
+	local okLow, errLow = OrderRules.CanChoose(pLow, "red")
+	check("order_rules_blocks_below_level_10", not okLow and errLow == "level_too_low")
+
+	local pReady = PlayerDataService.CreateDefaultProfile()
+	pReady.level = 10
+	local okBad, errBad = OrderRules.CanChoose(pReady, "purple")
+	check("order_rules_rejects_unknown_order", not okBad and errBad == "bad_order")
+
+	local okRedNoQ10, errRedNoQ10 = OrderRules.CanChoose(pReady, "red")
+	check("order_rules_blocks_without_quest10", not okRedNoQ10 and errRedNoQ10 == "requirements_not_met")
+
+	pReady.flags.rift_commander_done = true
+	local okRedNoQ11, errRedNoQ11 = OrderRules.CanChoose(pReady, "red")
+	check("order_rules_blocks_without_active_quest11", not okRedNoQ11 and errRedNoQ11 == "not_active")
+
+	pReady.quests.order_choice = {
+		questId = "order_choice",
+		state = "active",
+		objectives = { choose_order = 0 },
+		rewardClaimed = false,
+		startedAt = 1,
+	}
+	local okRed, errRed = OrderRules.CanChoose(pReady, "red")
+	check("order_rules_allows_during_quest11", okRed and errRed == nil)
+
+	pReady.orderId = "red"
+	check("character_data_get_order_id", CharacterData.GetOrderId(pReady) == "red" and CharacterData.GetOrderId(nil) == nil)
+	local okSecond, errSecond = OrderRules.CanChoose(pReady, "white")
+	check("order_rules_blocks_second_order", not okSecond and errSecond == "already_in_order")
+
+	-- Schema v7 profile reconciles cleanly to v8 with orderId = nil, and v8 preserves valid orderId
+	local v7 = PlayerDataService.CreateDefaultProfile()
+	v7.schemaVersion = 7
+	local recV7 = PlayerDataService.ReconcileProfile(v7)
+	check("reconcile_v7_to_v8_succeeds", recV7 ~= nil and recV7.schemaVersion == 8 and recV7.orderId == nil)
+
+	local v8 = PlayerDataService.CreateDefaultProfile()
+	v8.orderId = "white"
+	local recV8 = PlayerDataService.ReconcileProfile(v8)
+	check("reconcile_v8_preserves_order_id", recV8 ~= nil and recV8.orderId == "white")
+
+	local v8Bad = PlayerDataService.CreateDefaultProfile()
+	v8Bad.orderId = "bogus"
+	local recV8Bad = PlayerDataService.ReconcileProfile(v8Bad)
+	check("reconcile_v8_drops_invalid_order_id", recV8Bad ~= nil and recV8Bad.orderId == nil)
+
+	-- Order-locked gating in ModuleRegistry.IsUsableInProfile
+	local gated = PlayerDataService.CreateDefaultProfile()
+	gated.level = 15
+	gated.unlockedModules.elem_stone = true
+	gated.modules.elements.stone = true
+	check("order_module_blocked_without_order", not ModuleRegistry.IsUsableInProfile(gated, "elem_stone", true))
+	gated.orderId = "red"
+	check("order_module_blocked_for_wrong_order", not ModuleRegistry.IsUsableInProfile(gated, "elem_stone", true))
+	gated.orderId = "brown"
+	check("order_module_usable_for_matching_order", ModuleRegistry.IsUsableInProfile(gated, "elem_stone", true))
+end
+
+-- Quests 10 and 11 (CHAPTER1_SCRIPT): Rift Commander & Order Choice
+do
+	local QuestsCfg = require(ReplicatedStorage.Shared.Config.Quests)
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+	local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
+	local Encounters = require(ReplicatedStorage.Shared.Config.Encounters)
+	local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	check("quest10_11_data_valid", #QuestValidator.Validate(QuestsCfg) == 0)
+	check("quest10_encounter_and_boss_exist", Encounters.defs.rift_commander ~= nil and Enemies.rift_commander ~= nil and Enemies.rift_commander.boss == true)
+
+	local function makeProfile(level: number)
+		local p = PlayerDataService.CreateDefaultProfile()
+		p.level = level
+		return p
+	end
+	local function markDone(p, qid: string)
+		local rec = QuestEngine.NewRecord(QuestsCfg[qid], 1)
+		rec.state = "turnedIn"
+		rec.rewardClaimed = true
+		p.quests[qid] = rec
+		p.questLedger[qid] = 1
+	end
+
+	local p10 = makeProfile(10)
+	markDone(p10, "novice_trial")
+	check("quest10_accepts_at_level_10", QuestEngine.Accept(p10, "rift_commander", QuestsCfg.rift_commander, QuestsCfg, 10).ok == true)
+	QuestEngine.RecordEvent(p10, QuestsCfg, "defeatBoss", "rift_commander", 1, 11)
+	check("quest10_completes_on_boss_defeat", p10.quests.rift_commander.state == "completed")
+	local t10 = QuestEngine.TurnIn(p10, "rift_commander", QuestsCfg.rift_commander, 12)
+	check("quest10_turnin_sets_flag", t10.ok == true and p10.flags.rift_commander_done == true)
+
+	check("quest11_accepts_after_quest10", QuestEngine.Accept(p10, "order_choice", QuestsCfg.order_choice, QuestsCfg, 13).ok == true)
+	QuestEngine.RecordEvent(p10, QuestsCfg, "chooseOrder", "white", 1, 14)
+	check("quest11_completes_on_choose_order", p10.quests.order_choice.state == "completed")
+	local t11 = QuestEngine.TurnIn(p10, "order_choice", QuestsCfg.order_choice, 15)
+	check("quest11_turnin_sets_flag", t11.ok == true and p10.flags.order_choice_done == true)
+
+	local function statusMap(map: { [string]: string }): (string) -> string
+		return function(questId: string): string
+			return map[questId] or "locked"
+		end
+	end
+	local dlg10 = DialogueRules.Select("talia", statusMap({ rift_commander = "available" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	local dlg11 = DialogueRules.Select("talia", statusMap({ order_choice = "available" }), QuestsCfg, Dialogues.quests, Dialogues.idle, {})
+	check("quest10_dialogue_offer", dlg10.questId == "rift_commander" and dlg10.kind == "offer")
+	check("quest11_dialogue_offer", dlg11.questId == "order_choice" and dlg11.kind == "offer")
+end
+
+-- Phase 3: Signature Order modules (Ignite, Gust, Fortify)
+do
+	local Orders = require(ReplicatedStorage.Shared.Config.Orders)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	for _, orderId in Orders.List do
+		local def = Orders.ById[orderId]
+		local hasOrderMod = def.orderModules ~= nil and #def.orderModules > 0
+		check("order_" .. orderId .. "_has_order_modules", hasOrderMod)
+		if hasOrderMod then
+			for _, modId in def.orderModules do
+				local entry = ModuleRegistry.Get(modId)
+				check("order_mod_" .. modId .. "_registered", entry ~= nil and entry.orderId == orderId)
+			end
+		end
+	end
+
+	-- Compilation & stat bonuses
+	local baseProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = {} })
+	local igniteProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = { "mod_ignite" } })
+	check("order_mod_ignite_adds_damage", baseProj.ok and igniteProj.ok and igniteProj.spell and baseProj.spell and igniteProj.spell.damage > baseProj.spell.damage)
+
+	local gustProj = SpellCompiler.Compile({ delivery = "mod_projectile", augments = { "mod_gust" } })
+	check("order_mod_gust_adds_speed_and_range", gustProj.ok and gustProj.spell and baseProj.spell and gustProj.spell.projectileSpeed > baseProj.spell.projectileSpeed and gustProj.spell.range > baseProj.spell.range)
+
+	local baseWard = SpellCompiler.Compile({ delivery = "mod_ward", augments = {} })
+	local fortifyWard = SpellCompiler.Compile({ delivery = "mod_ward", augments = { "mod_fortify" } })
+	check("order_mod_fortify_buffs_ward", baseWard.ok and fortifyWard.ok and fortifyWard.spell and baseWard.spell and (fortifyWard.spell.shield or 0) > (baseWard.spell.shield or 0))
+
+	-- Order-locked gating for signature modules
+	local p = PlayerDataService.CreateDefaultProfile()
+	p.level = 10
+	p.unlockedModules.mod_ignite = true
+	p.modules.augments.ignite = true
+	check("order_mod_ignite_blocked_for_white", not ModuleRegistry.IsUsableInProfile(p, "mod_ignite", true))
+	p.orderId = "red"
+	check("order_mod_ignite_usable_for_red", ModuleRegistry.IsUsableInProfile(p, "mod_ignite", true))
+
+	-- Envoy NPC mapping (Order choice goes through the 3 NPCs, not a menu)
+	check("order_envoy_kai_is_red", Orders.GetByEnvoyId("kai_ember") ~= nil and Orders.GetByEnvoyId("kai_ember").id == "red")
+	check("order_envoy_laris_is_white", Orders.GetByEnvoyId("laris_veil") ~= nil and Orders.GetByEnvoyId("laris_veil").id == "white")
+	check("order_envoy_orm_is_brown", Orders.GetByEnvoyId("orm_dolmen") ~= nil and Orders.GetByEnvoyId("orm_dolmen").id == "brown")
+	check("order_envoy_unknown_is_nil", Orders.GetByEnvoyId("talia") == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

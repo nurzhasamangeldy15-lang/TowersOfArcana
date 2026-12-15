@@ -3,7 +3,7 @@
 --[[
 	Compact main menu (UI redesign, stage 4): one button (key M) that opens a short list. It only opens the
 	existing windows (Spellbook = what the character knows and has mastered; Spell Constructor = what the character
-	builds and has prepared in the staff, i.e. the Staff Editor; Mastery); entries that do not exist yet are shown
+	builds and has prepared in the staff); entries that do not exist yet are shown
 	disabled. Replaces the temporary button block of the old LoadoutController panel.
 ]]
 
@@ -13,7 +13,6 @@ local Workspace = game:GetService("Workspace")
 
 local StaffBuilderController = require(script.Parent.StaffBuilderController)
 local SpellbookController = require(script.Parent.SpellbookController)
-local MasteryController = require(script.Parent.MasteryController)
 
 local UiTheme = require(script.Parent.UiTheme)
 
@@ -42,13 +41,11 @@ type Entry = {
 local windows: { [string]: Window } = {
 	spellbook = { isOpen = SpellbookController.IsOpen, setOpen = SpellbookController.SetOpen },
 	staff = { isOpen = StaffBuilderController.IsOpen, setOpen = StaffBuilderController.SetOpen },
-	mastery = { isOpen = MasteryController.IsOpen, setOpen = MasteryController.SetOpen },
 }
 
 local entries: { Entry } = {
 	{ id = "spellbook", title = "Книга заклинаний", window = windows.spellbook },
 	{ id = "staff", title = "Конструктор заклинаний", window = windows.staff },
-	{ id = "mastery", title = "Мастерство", window = windows.mastery },
 	{ id = "character", title = "Персонаж", window = nil, soon = "скоро" },
 	{ id = "inventory", title = "Инвентарь", window = nil, soon = "скоро" },
 	{ id = "settings", title = "Настройки", window = nil, soon = "скоро" },

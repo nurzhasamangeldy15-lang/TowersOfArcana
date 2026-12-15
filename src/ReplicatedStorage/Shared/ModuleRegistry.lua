@@ -165,6 +165,51 @@ local definitions: { ModuleDefEntry } = {
 		requirementText = "Quest: Tracks of the Ruined Tower",
 		order = 3,
 	}),
+	ModuleDefinition.Define({
+		id = "ignite",
+		moduleId = "mod_ignite",
+		kind = "augment",
+		bucket = "augments",
+		accessGroup = "order",
+		orderId = "red",
+		tier = "common",
+		sourceType = "quest",
+		requiredLevel = 10,
+		name = "Ignite",
+		description = "Модуль Красного Ордена: усиливает заклинание огнём (+10 урона, +4 дальности).",
+		requirementText = "Выбрать Красный Орден (10 ур.)",
+		order = 4,
+	}),
+	ModuleDefinition.Define({
+		id = "gust",
+		moduleId = "mod_gust",
+		kind = "augment",
+		bucket = "augments",
+		accessGroup = "order",
+		orderId = "white",
+		tier = "common",
+		sourceType = "quest",
+		requiredLevel = 10,
+		name = "Gust",
+		description = "Модуль Белого Ордена: ускоряет заклинание и увеличивает дальность (+14 дальности, x1.35 скорости).",
+		requirementText = "Выбрать Белый Орден (10 ур.)",
+		order = 5,
+	}),
+	ModuleDefinition.Define({
+		id = "fortify",
+		moduleId = "mod_fortify",
+		kind = "augment",
+		bucket = "augments",
+		accessGroup = "order",
+		orderId = "brown",
+		tier = "common",
+		sourceType = "quest",
+		requiredLevel = 10,
+		name = "Fortify",
+		description = "Модуль Коричневого Ордена: укрепляет щит (+30 прочности, +2.5 с) и добавляет +6 урона.",
+		requirementText = "Выбрать Коричневый Орден (10 ур.)",
+		order = 6,
+	}),
 }
 
 local byId: { [string]: ModuleDefEntry } = {}
@@ -299,6 +344,11 @@ function ModuleRegistry.IsUsableInProfile(
 	end
 	if not ignoreDevOverride and ModuleRegistry.IsDevUnlockAll() then
 		return true
+	end
+	if def.orderId ~= nil and not def.starter then
+		if not profile or profile.orderId ~= def.orderId then
+			return false
+		end
 	end
 	if def.requiredLevel == nil then
 		return true
