@@ -10,7 +10,7 @@
 	- Basic Global modules are given for free by story quests, one problem at a time.
 	- Names, numbers and giver ids are placeholders until NPCs exist (CHAPTER1_SCRIPT.md).
 
-	Quests 0-8 exist. The rest of the chapter is added stage by stage.
+	Quests 0-9 exist. The rest of the chapter is added stage by stage.
 ]]
 
 local Types = require(script.Parent.Parent.Types)
@@ -186,6 +186,27 @@ local Quests: { [string]: QuestDef } = {
 		rewards = {
 			{ kind = "xp", amount = 80 },
 			{ kind = "flag", id = "paths_of_magic_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 9. Talia prepares the player for the trial: practise on every enemy type met so far
+	-- (the trial boss can be beaten with any build) and reach level 10. The reward is the admission to the trial:
+	-- the flag novice_trial_done, which quest 10 will require. No module, no element: neutral magic rule.
+	-- Balance: 5 shadows + 3 defiled + 3 breachers give 40 + 36 + 36 = 112 XP, enough for level 9 -> 10 (100 XP per level).
+	novice_trial = {
+		name = "Trial of the Novice Mage",
+		giver = "talia",
+		kind = "main",
+		requires = { level = 9, quests = { "paths_of_magic" } },
+		objectives = {
+			{ id = "kill_shadows", label = "Победить теней у изгороди", kind = "kill", targetId = "shadow", count = 5 },
+			{ id = "kill_defiled", label = "Остановить осквернённых, идущих строем", kind = "kill", targetId = "defiled", count = 3 },
+			{ id = "kill_breachers", label = "Разбить налётчиков у бочек", kind = "kill", targetId = "breacher", count = 3 },
+			{ id = "reach_level_10", label = "Достичь 10 уровня", kind = "reachLevel", targetId = "level", count = 10 },
+		},
+		rewards = {
+			{ kind = "xp", amount = 50 },
+			{ kind = "flag", id = "novice_trial_done" },
 		},
 	},
 
