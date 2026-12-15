@@ -1134,6 +1134,7 @@ do
 	check("usable_owned_wind_lv1_false", not ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", true))
 
 	windOwnedProfile.level = 12
+	windOwnedProfile.orderId = "white"
 	check("usable_owned_wind_lv12_true", ModuleRegistry.IsUsableInProfile(windOwnedProfile, "wind", true))
 
 	if ModuleRegistry.IsDevUnlockAll() then
