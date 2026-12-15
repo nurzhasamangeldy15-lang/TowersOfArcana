@@ -20,6 +20,13 @@ SlotAccess.QuestHint = "Квест «Огненный страж»"
 
 local KNOWN_SLOTS = { primary = true, defense = true }
 
+-- Legacy loadout slots (Config/Levels.slots names) that are also spell slots. Other loadout slots
+-- (offense, utility, signature) have no spell slot and keep their plain level rule.
+SlotAccess.LoadoutSlotToSpellSlot = {
+	core = "primary",
+	defense = "defense",
+} :: { [string]: string }
+
 function SlotAccess.IsUnlocked(flags: { [string]: boolean }?, spellSlot: string, devUnlockAll: boolean): boolean
 	if KNOWN_SLOTS[spellSlot] ~= true then
 		return false
@@ -32,6 +39,24 @@ function SlotAccess.IsUnlocked(flags: { [string]: boolean }?, spellSlot: string,
 		return true
 	end
 	return flags ~= nil and flags[flag] == true
+end
+
+-- May a module be equipped into this legacy loadout slot (ModuleService:Equip, server side)?
+-- A loadout slot that is a quest-gated spell slot (defense) follows the quest flag, not the level:
+-- otherwise a level 5+ character could equip into slot E without the quest, around the rule above.
+-- Every other loadout slot keeps its level rule (requiredLevel from Config/Levels.slots).
+function SlotAccess.CanEquipLoadoutSlot(
+	flags: { [string]: boolean }?,
+	loadoutSlot: string,
+	level: number,
+	requiredLevel: number,
+	devUnlockAll: boolean
+): boolean
+	local spellSlot = SlotAccess.LoadoutSlotToSpellSlot[loadoutSlot]
+	if spellSlot ~= nil and SlotAccess.UnlockFlags[spellSlot] ~= nil then
+		return SlotAccess.IsUnlocked(flags, spellSlot, devUnlockAll)
+	end
+	return level >= requiredLevel
 end
 
 return SlotAccess
