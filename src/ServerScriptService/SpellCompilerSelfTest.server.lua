@@ -3699,4 +3699,31 @@ do
 	check("cutscene_flag_for", Cutscenes.FlagFor("refuge_assault_intro") == "cutscene_refuge_assault_intro_seen")
 end
 
+-- Chapter 1 Finale: Private Refuge Siege Phase 1
+do
+	local RefugeSiege = require(ReplicatedStorage.Shared.Config.RefugeSiege)
+	local Enemies = require(ReplicatedStorage.Shared.Config.Enemies)
+	local Net = require(ReplicatedStorage.Shared.Net)
+	local RefugeSiegeService = require(script.Parent.Services.RefugeSiegeService)
+
+	check("siege_net_state_defined", Net.Get("SiegeState") ~= nil and Net.Get("SiegeState").direction == "ServerToClient")
+	check("siege_service_methods", typeof(RefugeSiegeService.OnPlayerReady) == "function" and typeof(RefugeSiegeService.StartSiege) == "function" and typeof(RefugeSiegeService.EndSiege) == "function")
+	check("siege_phase1_has_waves", #RefugeSiege.PHASE1_WAVES == 3)
+
+	local allWavesValid = true
+	for _, wave in RefugeSiege.PHASE1_WAVES do
+		if #wave.enemies == 0 or #wave.enemies ~= #wave.offsets then
+			allWavesValid = false
+			break
+		end
+		for _, enemyId in wave.enemies do
+			if not Enemies[enemyId] then
+				allWavesValid = false
+				break
+			end
+		end
+	end
+	check("siege_phase1_waves_valid", allWavesValid)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

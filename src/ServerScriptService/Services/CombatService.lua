@@ -88,6 +88,7 @@ type CombatTarget = {
 	burnUntil: number?,
 	nextBurnTickAt: number?,
 	burnOwner: Player?,
+	ownerUserId: number?,
 	defaultPosition: Vector3,
 	model: Model?,
 }
@@ -526,6 +527,9 @@ local function resolvePrimaryTarget(origin: Vector3, targetId: string?, maxRange
 	local nearestDistance = math.huge
 	for _, target in targets do
 		if target.alive then
+			if target.ownerUserId ~= nil and target.ownerUserId ~= casterUserId then
+				continue
+			end
 			local distance = (getTargetPosition(target) - origin).Magnitude
 			if distance < nearestDistance then
 				nearestDistance = distance
@@ -562,6 +566,9 @@ local function appendUniqueAdditionalNearestTargets(
 	local candidates: { { target: CombatTarget, distance: number } } = {}
 	for _, target in targets do
 		if target.alive and not hitSet[target.id] then
+			if target.ownerUserId ~= nil and target.ownerUserId ~= casterUserId then
+				continue
+			end
 			local distance = (getTargetPosition(target) - origin).Magnitude
 			if distance <= maxRange then
 				table.insert(candidates, { target = target, distance = distance })
@@ -736,6 +743,9 @@ local function resolveTargetsForCompiledSpell(
 
 			for _, candidate in targets do
 				if candidate.alive then
+					if candidate.ownerUserId ~= nil and candidate.ownerUserId ~= casterUserId then
+						continue
+					end
 					local delta = getTargetPosition(candidate) - origin
 					local dist = delta.Magnitude
 					if dist <= nearestDist then
@@ -1531,7 +1541,7 @@ function CombatService:CanCastAt(position: Vector3): ActionResult
 	return { ok = true }
 end
 
-function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn: boolean?): string?
+function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn: boolean?, ownerUserId: number?): string?
 	local def = Enemies[enemyId]
 	if not def then
 		return nil
@@ -1566,6 +1576,7 @@ function CombatService:SpawnEnemy(enemyId: string, position: Vector3?, noRespawn
 		respawnSeconds = def.respawnSeconds or ENEMY_RESPAWN_SECONDS,
 		contributors = {},
 		lastAttackAt = 0,
+		ownerUserId = ownerUserId,
 		defaultPosition = spawnPosition,
 		model = model,
 	}
@@ -1740,18 +1751,36 @@ local function stepEnemyAttacks()
 		local enemyPos = getTargetPosition(target)
 		local victim: Player? = nil
 		local closestDistance = ENEMY_ATTACK_RANGE
-		for _, player in Players:GetPlayers() do
-			local state = playerStates[player]
-			if not state or state.dead then
-				continue
+
+		if target.ownerUserId ~= nil then
+			local owner = Players:GetPlayerByUserId(target.ownerUserId)
+			if owner then
+				local state = playerStates[owner]
+				if state and not state.dead then
+					local character = owner.Character
+					local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
+					if rootPart and rootPart:IsA("BasePart") then
+						local distance = (rootPart.Position - enemyPos).Magnitude
+						if distance <= closestDistance then
+							victim = owner
+						end
+					end
+				end
 			end
-			local character = player.Character
-			local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
-			if rootPart and rootPart:IsA("BasePart") then
-				local distance = (rootPart.Position - enemyPos).Magnitude
-				if distance <= closestDistance then
-					closestDistance = distance
-					victim = player
+		else
+			for _, player in Players:GetPlayers() do
+				local state = playerStates[player]
+				if not state or state.dead then
+					continue
+				end
+				local character = player.Character
+				local rootPart = if character then character:FindFirstChild("HumanoidRootPart") else nil
+				if rootPart and rootPart:IsA("BasePart") then
+					local distance = (rootPart.Position - enemyPos).Magnitude
+					if distance <= closestDistance then
+						closestDistance = distance
+						victim = player
+					end
 				end
 			end
 		end

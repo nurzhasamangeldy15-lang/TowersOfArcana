@@ -542,4 +542,21 @@ Spellbook показывает три состояния (usable, owned but pend
 2. **Следующий шаг кода (пункт 4 плана):** добавить серверную изоляцию `ownerUserId` в `CombatService` и реализовать **личную копию площади Убежища + Фазу 1 осады** (`RefugeSiegeService`, волны демонов, союзные NPC-маги для атмосферы, контрольная точка `siege_phase1_done`, сохранение сдачи квеста 9 до запуска сцены).
 3. **Далее (пункты 5–8 плана):** босс **Мал'Казар, Вестник Разорения** (3 телеграфируемые атаки, фазы 66%/33%, контрольная точка `siege_commander_done`), связка с кат-сценами `refuge_assault_intro` и `order_envoys_approach`, тревожные реплики на 9 уровне по флагу `paths_of_magic_done`, упоминание «Осколка Памяти» в журнале и слот 3 за Robux.
 
+## 2026-12-16 (личная копия площади Убежища + Фаза 1 осады)
+Ветка `feat/refuge-siege-phase1` (от `feat/cutscene-engine`).
+
+**Сделано:**
+- `CombatService.lua`: добавлена серверная изоляция целей по `ownerUserId` в `SpawnEnemy`, `resolveTarget`, `appendUniqueAdditionalNearestTargets`, режиме `throw` и `stepEnemyAttacks`. Инстансные враги бьют только своего владельца, а игроки не цепляют чужих инстансных врагов.
+- `Config/RefugeSiege.lua`: размеры приватной копии площади, позиции защитников и 3 волны Фазы 1 (`shadow`, `defiled`, `breacher`).
+- `Types.lua`, `Net.lua`: добавлены `SiegeSnapshot` и `SiegeState` (`ServerToClient`).
+- `RefugeSiegeService.lua` (+ `Services/Registry.lua`): приватная копия площади со смещением по слотам (`RefugeSiege_Slot_<N>`), разрушенные ворота, атмосферные защитники, переход сразу после сдачи квеста 9 `novice_trial` (сначала сохранение сдачи, затем кат-сцена `refuge_assault_intro`, автопринятие квеста 10 `rift_commander`), прохождение 3 волн и сохранение контрольной точки 1 (`siege_phase1_done`). При смерти в Фазе 2 волны Фазы 1 не повторяются.
+- `SiegeController.lua` (+ `Controllers/Registry.lua`): HUD-баннер с фазой, номером волны и счётчиком врагов.
+- `SpellCompilerSelfTest.server.lua`: добавлены 4 проверки для `RefugeSiege` и `Net.SiegeState`.
+
+**Где мы остановились и что делать дальше (по порядку):**
+1. **Слить PR по цепочке:** `feat/order-envoy-dialogue` → `feat/cutscene-engine` → `feat/refuge-siege-phase1`. Проверить в Studio (`Play` → `Failed 0`, без красных ошибок).
+2. **Следующий шаг кода (пункт 5 плана `CHAPTER1_FINALE.md`):** реализовать **Фазу 2/3 и босса Мал'Казара, Вестника Разорения** (обновить `rift_commander` в `Enemies.lua`, 3 телеграфируемые атаки: круг под ногами, линия, призыв помощников; переходы фаз на 66%/33%; спавн в `RefugeSiegeService` при входе в Фазу 2; контрольная точка `siege_commander_done`; после победы кат-сцена `order_envoys_approach`, возврат в обычное Убежище и старт квеста 11).
+3. **Далее (пункты 7–8 плана):** тревожные реплики на 9 уровне по флагу `paths_of_magic_done`, упоминание «Осколка Памяти» в журнале, слот 3 за Robux.
+
+
 
