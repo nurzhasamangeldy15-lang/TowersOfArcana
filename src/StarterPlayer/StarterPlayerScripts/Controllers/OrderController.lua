@@ -443,6 +443,22 @@ function OrderController.Start(remotes: Folder)
 				actionButton.AutoButtonColor = false
 				statusLabel.Text = string.format("Выбор Ордена откроется на %d уровне (сейчас ур. %d).", Orders.RequiredLevel, lv)
 				statusLabel.TextColor3 = COLORS.textMuted
+			elseif err == "requirements_not_met" then
+				actionButton.Text = "Нужен квест 10"
+				actionButton.BackgroundColor3 = COLORS.disabledBg
+				actionButton.TextColor3 = COLORS.textMuted
+				actionButton.Active = false
+				actionButton.AutoButtonColor = false
+				statusLabel.Text = "Сначала пройди квест «Командир разлома» у Тальи."
+				statusLabel.TextColor3 = COLORS.textMuted
+			elseif err == "not_active" then
+				actionButton.Text = "Квест «Выбор»"
+				actionButton.BackgroundColor3 = COLORS.disabledBg
+				actionButton.TextColor3 = COLORS.textMuted
+				actionButton.Active = false
+				actionButton.AutoButtonColor = false
+				statusLabel.Text = "Прими квест «Выбор» у Тальи, чтобы выбрать Орден."
+				statusLabel.TextColor3 = COLORS.textMuted
 			end
 		end)
 	end
@@ -522,6 +538,14 @@ function OrderController.Start(remotes: Folder)
 			if err == "level_too_low" then
 				actionButton.Text = string.format("Нужен ур. %d", Orders.RequiredLevel)
 				statusLabel.Text = string.format("Выбор Ордена откроется на %d уровне (сейчас ур. %d).", Orders.RequiredLevel, lv)
+				statusLabel.TextColor3 = COLORS.textMuted
+			elseif err == "requirements_not_met" then
+				actionButton.Text = "Нужен квест 10"
+				statusLabel.Text = "Сначала пройди квест «Командир разлома» у Тальи."
+				statusLabel.TextColor3 = COLORS.textMuted
+			elseif err == "not_active" then
+				actionButton.Text = "Квест «Выбор»"
+				statusLabel.Text = "Прими квест «Выбор» у Тальи, чтобы выбрать Орден."
 				statusLabel.TextColor3 = COLORS.textMuted
 			else
 				actionButton.Text = "Недоступно"

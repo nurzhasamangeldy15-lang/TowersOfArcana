@@ -460,3 +460,8 @@ Spellbook показывает три состояния (usable, owned but pend
 - `Config/Orders.lua`, `OrderService.lua`: при выборе Ордена вместе со стихией (`elem_*`) автоматически выдаётся его фирменный Order-модуль.
 - `SpellCompilerSelfTest.server.lua`: добавлено 11 проверок (регистрация, компиляция бонусов Ignite/Gust/Fortify, Order-блокировка).
 **Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок.
+
+## 2026-12-15 (исправление: выбор Ордена строго во время квеста 11 после квеста 10)
+- `Shared/OrderRules.lua`: `CanChoose` теперь требует не только уровень 10, но и флаг `rift_commander_done` (квест 10 «Командир разлома» пройден) И активный квест `order_choice` (квест 11 «Выбор»). Поднять уровень через F8 и сразу выбрать Орден больше нельзя.
+- `OrderController.lua`: понятные подсказки для каждого состояния блокировки (`Нужен ур. 10`, `Нужен квест 10`, `Квест «Выбор»`).
+- `SpellCompilerSelfTest.server.lua`: проверки на все три условия (`order_rules_blocks_without_quest10`, `order_rules_blocks_without_active_quest11`, `order_rules_allows_during_quest11`).

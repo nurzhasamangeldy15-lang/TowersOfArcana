@@ -23,8 +23,17 @@ function OrderRules.CanChoose(profile: Profile?, orderId: string?, ignoreRequire
 	if profile.orderId ~= nil then
 		return false, "already_in_order"
 	end
-	if not ignoreRequirements and (profile.level or 1) < Orders.RequiredLevel then
-		return false, "level_too_low"
+	if not ignoreRequirements then
+		if (profile.level or 1) < Orders.RequiredLevel then
+			return false, "level_too_low"
+		end
+		if not (profile.flags and profile.flags.rift_commander_done == true) then
+			return false, "requirements_not_met"
+		end
+		local q = profile.quests and profile.quests.order_choice
+		if not q or q.state ~= "active" then
+			return false, "not_active"
+		end
 	end
 	return true, nil
 end

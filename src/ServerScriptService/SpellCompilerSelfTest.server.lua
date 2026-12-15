@@ -3487,8 +3487,22 @@ do
 	local okBad, errBad = OrderRules.CanChoose(pReady, "purple")
 	check("order_rules_rejects_unknown_order", not okBad and errBad == "bad_order")
 
+	local okRedNoQ10, errRedNoQ10 = OrderRules.CanChoose(pReady, "red")
+	check("order_rules_blocks_without_quest10", not okRedNoQ10 and errRedNoQ10 == "requirements_not_met")
+
+	pReady.flags.rift_commander_done = true
+	local okRedNoQ11, errRedNoQ11 = OrderRules.CanChoose(pReady, "red")
+	check("order_rules_blocks_without_active_quest11", not okRedNoQ11 and errRedNoQ11 == "not_active")
+
+	pReady.quests.order_choice = {
+		questId = "order_choice",
+		state = "active",
+		objectives = { choose_order = 0 },
+		rewardClaimed = false,
+		startedAt = 1,
+	}
 	local okRed, errRed = OrderRules.CanChoose(pReady, "red")
-	check("order_rules_allows_level_10_without_order", okRed and errRed == nil)
+	check("order_rules_allows_during_quest11", okRed and errRed == nil)
 
 	pReady.orderId = "red"
 	check("character_data_get_order_id", CharacterData.GetOrderId(pReady) == "red" and CharacterData.GetOrderId(nil) == nil)
