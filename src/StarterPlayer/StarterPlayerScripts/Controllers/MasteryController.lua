@@ -23,26 +23,24 @@ local CATEGORY_ACCENTS: { [MasteryCategoryId]: Color3 } = {
 	wind = Color3.fromRGB(78, 214, 255),
 }
 
-local UiTheme = require(script.Parent.UiTheme)
-
 local COLORS = {
-	backdrop = Color3.fromRGB(8, 6, 14),
-	modalBg = Color3.fromRGB(22, 18, 32),
-	modalStroke = Color3.fromRGB(204, 164, 92),
-	headerBg = Color3.fromRGB(48, 37, 62),
-	cardBg = Color3.fromRGB(38, 32, 54),
-	trackBg = Color3.fromRGB(16, 13, 24),
-	titleText = Color3.fromRGB(252, 228, 160),
+	backdrop = Color3.fromRGB(6, 5, 10),
+	modalBg = Color3.fromRGB(18, 15, 21),
+	modalStroke = Color3.fromRGB(122, 86, 54),
+	headerBg = Color3.fromRGB(32, 24, 26),
+	cardBg = Color3.fromRGB(28, 24, 34),
+	trackBg = Color3.fromRGB(20, 18, 26),
+	titleText = Color3.fromRGB(250, 204, 140),
 	textPrimary = Color3.fromRGB(240, 238, 244),
-	textSecondary = Color3.fromRGB(204, 196, 216),
-	textMuted = Color3.fromRGB(152, 144, 168),
+	textSecondary = Color3.fromRGB(192, 186, 204),
+	textMuted = Color3.fromRGB(134, 130, 148),
 	validGreen = Color3.fromRGB(128, 228, 152),
 	errorRed = Color3.fromRGB(246, 108, 108),
-	unlockBtn = Color3.fromRGB(50, 146, 96),
+	unlockBtn = Color3.fromRGB(52, 154, 94),
 	maxBadge = Color3.fromRGB(168, 132, 54),
-	disabledBtn = Color3.fromRGB(42, 38, 54),
+	disabledBtn = Color3.fromRGB(40, 37, 48),
 	closeBtn = Color3.fromRGB(116, 46, 50),
-	scrollBar = Color3.fromRGB(168, 134, 84),
+	scrollBar = Color3.fromRGB(124, 96, 72),
 }
 
 local MasteryController = {}
@@ -142,8 +140,6 @@ function MasteryController.Start(remotes: Folder)
 	modal.Parent = screenGui
 	addCorner(modal, 10)
 	addStroke(modal, COLORS.modalStroke, 1.5, 0.1)
-	UiTheme.skin(modal, 12, 0.1)
-	UiTheme.cornerDiamonds(modal, 9, UiTheme.C.gold)
 
 	local function updateResponsiveSize()
 		local camera = workspace.CurrentCamera
@@ -185,13 +181,12 @@ function MasteryController.Start(remotes: Folder)
 	titleLabel.Size = UDim2.new(0.45, -12, 1, 0)
 	titleLabel.Position = UDim2.fromOffset(12, 0)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = UiTheme.TITLE_FONT
-	titleLabel.TextSize = 19
+	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.TextSize = 14
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Text = "SPELL MASTERY"
 	titleLabel.Parent = header
-	UiTheme.goldText(titleLabel)
 
 	local shardsLabel = Instance.new("TextLabel")
 	shardsLabel.Size = UDim2.new(0.55, -44, 1, 0)
@@ -477,9 +472,6 @@ function MasteryController.Start(remotes: Folder)
 		isOpenState = open
 		backdrop.Visible = open
 		modal.Visible = open
-		if open then
-			UiTheme.pop(modal)
-		end
 		for _, cb in visibilityCallbacks do
 			cb(open)
 		end
