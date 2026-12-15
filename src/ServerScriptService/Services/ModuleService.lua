@@ -435,7 +435,7 @@ function ModuleService:Equip(player: Player, slot: string, moduleId: string?): A
 		if not def then
 			return { ok = false, error = "bad_module" }
 		end
-		if def.slot ~= slot or profile.level < requiredLevel then
+		if def.slot ~= slot or not SlotAccess.CanEquipLoadoutSlot(profile.flags, slot, profile.level, requiredLevel, ModuleRegistry.IsDevUnlockAll()) then
 			return { ok = false, error = "bad_slot" }
 		end
 		if not ModuleService:HasModule(player, moduleId) then
