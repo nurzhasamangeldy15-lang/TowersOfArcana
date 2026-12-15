@@ -26,25 +26,27 @@ type SpellSlotId = Types.SpellSlotId
 
 local StaffBuilderController = {}
 
+local UiTheme = require(script.Parent.UiTheme)
+
 local COLORS = {
-	backdrop = Color3.fromRGB(6, 5, 10),
-	modalBg = Color3.fromRGB(18, 15, 21),
-	modalStroke = Color3.fromRGB(122, 86, 54),
-	headerBg = Color3.fromRGB(32, 24, 26),
-	sectionBg = Color3.fromRGB(24, 20, 30),
-	cardBg = Color3.fromRGB(30, 26, 38),
-	cardAltBg = Color3.fromRGB(38, 33, 48),
-	cardStroke = Color3.fromRGB(72, 64, 88),
-	titleText = Color3.fromRGB(250, 204, 140),
+	backdrop = Color3.fromRGB(8, 6, 14),
+	modalBg = Color3.fromRGB(22, 18, 32),
+	modalStroke = Color3.fromRGB(204, 164, 92),
+	headerBg = Color3.fromRGB(48, 37, 62),
+	sectionBg = Color3.fromRGB(30, 25, 43),
+	cardBg = Color3.fromRGB(38, 32, 54),
+	cardAltBg = Color3.fromRGB(48, 40, 66),
+	cardStroke = Color3.fromRGB(112, 94, 76),
+	titleText = Color3.fromRGB(252, 228, 160),
 	textPrimary = Color3.fromRGB(240, 238, 244),
-	textSecondary = Color3.fromRGB(192, 186, 204),
-	textMuted = Color3.fromRGB(134, 130, 148),
-	slotActiveBg = Color3.fromRGB(98, 66, 36),
-	slotActiveStroke = Color3.fromRGB(238, 174, 88),
+	textSecondary = Color3.fromRGB(204, 196, 216),
+	textMuted = Color3.fromRGB(152, 144, 168),
+	slotActiveBg = Color3.fromRGB(118, 68, 32),
+	slotActiveStroke = Color3.fromRGB(255, 178, 96),
 	slotLockedBg = Color3.fromRGB(28, 24, 34),
-	saveBg = Color3.fromRGB(48, 118, 72),
+	saveBg = Color3.fromRGB(46, 128, 84),
 	clearBg = Color3.fromRGB(68, 50, 56),
-	btnDisabledBg = Color3.fromRGB(38, 35, 44),
+	btnDisabledBg = Color3.fromRGB(42, 38, 54),
 	warnRedBg = Color3.fromRGB(92, 30, 34),
 	warnRedText = Color3.fromRGB(255, 168, 168),
 	warnYellowBg = Color3.fromRGB(86, 68, 26),
@@ -351,11 +353,12 @@ function StaffBuilderController.Start(remotes: Folder)
 	titleLabel.Position = UDim2.fromOffset(16, 8)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBlack
-	titleLabel.TextSize = 13
+	titleLabel.TextSize = 18
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Text = "СЛОТЫ ЗАКЛИНАНИЙ"
 	titleLabel.Parent = modal
+	UiTheme.goldText(titleLabel)
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Size = UDim2.fromOffset(32, 32)
@@ -1139,6 +1142,7 @@ function StaffBuilderController.Start(remotes: Folder)
 		if open then
 			loadSlotSequence(selectedSlot)
 			refreshPalette()
+			UiTheme.pop(modal)
 		end
 		for _, listener in visibilityListeners do
 			listener(open)
