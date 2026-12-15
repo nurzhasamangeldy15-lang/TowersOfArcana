@@ -13,6 +13,7 @@ local PlayerDataService = require(script.Parent.PlayerDataService)
 local ModuleService = require(script.Parent.ModuleService)
 local Orders = require(ReplicatedStorage.Shared.Config.Orders)
 local OrderRules = require(ReplicatedStorage.Shared.OrderRules)
+local Net = require(ReplicatedStorage.Shared.Net)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 type ActionResult = Types.ActionResult
@@ -50,8 +51,9 @@ function OrderService:Choose(player: Player, orderId: string): ActionResult
 	return { ok = true }
 end
 
-function OrderService:Init(remotes: Folder)
-	chooseRemote = remotes:WaitForChild("ChooseOrder") :: RemoteFunction
+function OrderService:Init(remotes: Folder?)
+	local remotesFolder = remotes or (ReplicatedStorage:WaitForChild(Net.FolderName) :: Folder)
+	chooseRemote = remotesFolder:WaitForChild("ChooseOrder") :: RemoteFunction
 	if chooseRemote then
 		chooseRemote.OnServerInvoke = function(player: Player, orderId: any): ActionResult
 			local now = os.clock()

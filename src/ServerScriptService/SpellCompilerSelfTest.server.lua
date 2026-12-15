@@ -283,7 +283,7 @@ do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	check(
 		"default_profile_has_spells_mastery_and_modules",
-		defaultProfile.schemaVersion == 7
+		defaultProfile.schemaVersion == 8
 			and typeof(defaultProfile.spells) == "table"
 			and typeof(defaultProfile.mastery) == "table"
 			and typeof(defaultProfile.modules) == "table"
@@ -1482,7 +1482,7 @@ do
 	local migrated = PlayerDataService.ReconcileProfile(baseV5)
 	check("v2_1_v5_migrated_not_nil", migrated ~= nil)
 	if migrated then
-		check("v2_1_schema_v7", migrated.schemaVersion == 7)
+		check("v2_1_schema_v7", migrated.schemaVersion == 8)
 		check("v2_1_v5_preserves_modules", migrated.unlockedModules.mod_explosion == true and migrated.unlockedModules.elem_stone == true)
 		check("v2_1_v5_preserves_mastery", migrated.mastery.ember.xp == 250 and migrated.mastery.ember.rank == 1)
 		check(
@@ -1970,7 +1970,7 @@ do
 	local emptyV6 = PlayerDataService.ReconcileProfile(v6Base())
 	check("quests_v6_empty_migrates", emptyV6 ~= nil)
 	if emptyV6 then
-		check("quests_v6_schema_becomes_v7", emptyV6.schemaVersion == 7)
+		check("quests_v6_schema_becomes_v7", emptyV6.schemaVersion == 8)
 		check("quests_v6_keeps_progress", emptyV6.level == 7 and emptyV6.xp == 33 and emptyV6.arcana == 120)
 		check("quests_v6_keeps_modules_and_mastery", emptyV6.unlockedModules.mod_explosion == true and emptyV6.mastery.ember.xp == 90)
 		check("quests_v6_empty_ledger_and_flags", next(emptyV6.quests) == nil and next(emptyV6.questLedger) == nil and next(emptyV6.flags) == nil)
