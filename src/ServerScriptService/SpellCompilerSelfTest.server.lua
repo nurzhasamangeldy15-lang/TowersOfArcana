@@ -3724,6 +3724,9 @@ do
 		end
 	end
 	check("siege_phase1_waves_valid", allWavesValid)
+	check("siege_boss_malkazar_named", Enemies.rift_commander ~= nil and string.find(Enemies.rift_commander.name, "Мал'Казар") ~= nil)
+	check("siege_boss_config_valid", RefugeSiege.BOSS_ID == "rift_commander" and RefugeSiege.BOSS_CIRCLE_DAMAGE > 0 and RefugeSiege.BOSS_LINE_DAMAGE > 0)
+	check("combat_set_target_invuln_exists", typeof(CombatService.SetTargetInvulnerable) == "function")
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

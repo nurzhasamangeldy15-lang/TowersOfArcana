@@ -78,15 +78,15 @@ local Enemies: { [string]: EnemyDef } = {
 	hollow_pyre = { name = "Hollow Pyre", element = "ember", boss = true },
 	-- Quest 10 boss (CHAPTER1_SCRIPT): Rift Commander at level 10, beaten with any neutral build before choosing an Order.
 	rift_commander = {
-		name = "Командир разлома",
+		name = "Мал'Казар, Вестник Разорения",
 		element = "neutral",
 		boss = true,
-		maxHealth = 2200,
-		damage = 55,
-		attackInterval = 1.4,
-		phase2Threshold = 0.5,
-		phase2Damage = 80,
-		phase2AttackInterval = 0.85,
+		maxHealth = 1200,
+		damage = 32,
+		attackInterval = 2.0,
+		phase2Threshold = 0.33,
+		phase2Damage = 44,
+		phase2AttackInterval = 1.6,
 		xpReward = 250,
 	},
 	training_dummy = {

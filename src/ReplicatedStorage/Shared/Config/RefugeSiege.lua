@@ -17,6 +17,18 @@ RefugeSiege.PLAYER_SPAWN_OFFSET = Vector3.new(0, 3.5, -20)
 RefugeSiege.GATE_CENTER_OFFSET = Vector3.new(0, 0, 60)
 RefugeSiege.HUB_RETURN_CFRAME = CFrame.new(-520, 3.5, 0)
 
+RefugeSiege.BOSS_ID = "rift_commander"
+RefugeSiege.BOSS_SPAWN_OFFSET = Vector3.new(0, 4.2, 26)
+RefugeSiege.BOSS_ATTACK_INTERVAL = 4.2
+RefugeSiege.BOSS_CIRCLE_RADIUS = 13
+RefugeSiege.BOSS_CIRCLE_TELEGRAPH = 1.3
+RefugeSiege.BOSS_CIRCLE_DAMAGE = 28
+RefugeSiege.BOSS_LINE_LENGTH = 46
+RefugeSiege.BOSS_LINE_WIDTH = 8
+RefugeSiege.BOSS_LINE_TELEGRAPH = 1.25
+RefugeSiege.BOSS_LINE_DAMAGE = 34
+RefugeSiege.BOSS_PHASE_INVULN_SECONDS = 3.0
+
 RefugeSiege.DEFENDER_POSITIONS = {
 	Vector3.new(-16, 0, -12),
 	Vector3.new(16, 0, -12),
