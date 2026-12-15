@@ -85,6 +85,7 @@ type CombatTarget = {
 	contributors: { [Player]: Contribution.Entry }, -- who dealt damage (Shared/Contribution.lua)
 	lastAttackAt: number,
 	staggeredUntil: number?,
+	invulnerableUntil: number?,
 	burnUntil: number?,
 	nextBurnTickAt: number?,
 	burnOwner: Player?,
@@ -118,6 +119,7 @@ local ENEMY_APPEARANCES: { [string]: { size: Vector3, color: Color3 } } = {
 	shadow = { size = Vector3.new(3, 4.2, 3), color = Color3.fromRGB(46, 30, 66) },
 	defiled = { size = Vector3.new(3, 5, 3), color = Color3.fromRGB(74, 60, 52) },
 	breacher = { size = Vector3.new(3.2, 4.4, 3.2), color = Color3.fromRGB(96, 40, 40) },
+	rift_commander = { size = Vector3.new(5.5, 8.5, 5.5), color = Color3.fromRGB(132, 34, 62) },
 	training_dummy = { size = Vector3.new(3, 4.5, 3), color = Color3.fromRGB(168, 132, 92) },
 }
 
@@ -1129,6 +1131,9 @@ local function applyDamageToTarget(
 	if not target or not target.alive then
 		return 0, false
 	end
+	if target.invulnerableUntil and os.clock() < target.invulnerableUntil then
+		return 0, false
+	end
 	-- Interaction rules (V2-5): read the target's statuses at the moment of impact.
 	local interactionNow = os.clock()
 	local foundRules = InteractionRules.Find(element, {
@@ -1591,6 +1596,24 @@ function CombatService:GetBossSnapshot(targetId: string): BossSnapshot?
 		return nil
 	end
 	return makeBossSnapshot(target)
+end
+
+function CombatService:SetTargetInvulnerable(targetId: string, duration: number)
+	local target = targets[targetId]
+	if not target or not target.alive then
+		return
+	end
+	target.invulnerableUntil = os.clock() + math.max(0, duration)
+	if target.model and target.model.Parent then
+		target.model:SetAttribute("Invulnerable", duration > 0)
+		if duration > 0 then
+			task.delay(duration, function()
+				if target.model and target.model.Parent and (not target.invulnerableUntil or os.clock() >= target.invulnerableUntil) then
+					target.model:SetAttribute("Invulnerable", false)
+				end
+			end)
+		end
+	end
 end
 
 function CombatService:DespawnTarget(targetId: string)
