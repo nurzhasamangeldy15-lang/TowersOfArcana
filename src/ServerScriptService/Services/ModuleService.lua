@@ -15,6 +15,7 @@ local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
+local SlotAccess = require(ReplicatedStorage.Shared.SlotAccess)
 
 type ActionResult = Types.ActionResult
 type ErrorCode = Types.ErrorCode
@@ -270,8 +271,7 @@ function ModuleService.ValidateAndBuildSequenceRecipe(
 		return nil, "bad_slot"
 	end
 
-	local requiredLevel = getRequiredSlotLevel(SPELL_SLOT_TO_LEVEL_SLOT[spellSlot])
-	if not requiredLevel or (not ModuleRegistry.IsDevUnlockAll() and profile.level < requiredLevel) then
+	if not SlotAccess.IsUnlocked(profile.flags, spellSlot, ModuleRegistry.IsDevUnlockAll()) then
 		return nil, "bad_slot"
 	end
 
@@ -333,8 +333,7 @@ function ModuleService:SetSpellSequence(player: Player, spellSlot: string, seque
 		return { ok = false, error = "bad_slot" }
 	end
 
-	local requiredLevel = getRequiredSlotLevel(SPELL_SLOT_TO_LEVEL_SLOT[spellSlot])
-	if not requiredLevel or (not ModuleRegistry.IsDevUnlockAll() and profile.level < requiredLevel) then
+	if not SlotAccess.IsUnlocked(profile.flags, spellSlot, ModuleRegistry.IsDevUnlockAll()) then
 		return { ok = false, error = "bad_slot" }
 	end
 	-- During a quest encounter the slot holds a trial spell: the real spell must not be changed meanwhile.
@@ -381,8 +380,7 @@ function ModuleService:SetSpellRecipe(player: Player, spellSlot: string, recipe:
 		return { ok = false, error = "bad_slot" }
 	end
 
-	local requiredLevel = getRequiredSlotLevel(SPELL_SLOT_TO_LEVEL_SLOT[spellSlot])
-	if not requiredLevel or (not ModuleRegistry.IsDevUnlockAll() and profile.level < requiredLevel) then
+	if not SlotAccess.IsUnlocked(profile.flags, spellSlot, ModuleRegistry.IsDevUnlockAll()) then
 		return { ok = false, error = "bad_slot" }
 	end
 

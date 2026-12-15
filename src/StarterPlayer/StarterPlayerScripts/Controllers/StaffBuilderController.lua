@@ -16,7 +16,7 @@ local SpellTreeDescribe = require(sharedFolder:WaitForChild("SpellTreeDescribe")
 local CastLimits = require(configFolder:WaitForChild("CastLimits") :: ModuleScript)
 local StaffData = require(sharedFolder:WaitForChild("StaffData") :: ModuleScript)
 local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
-local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
+local SlotAccess = require(sharedFolder:WaitForChild("SlotAccess") :: ModuleScript)
 
 type ActionResult = Types.ActionResult
 type ModuleDefEntry = ModuleRegistry.ModuleDefEntry
@@ -75,17 +75,6 @@ local function addStroke(inst: GuiObject, color: Color3, thickness: number, tran
 	stroke.Transparency = transparency or 0
 	stroke.Parent = inst
 	return stroke
-end
-
-local function getDefenseRequiredLevel(): number
-	if typeof(Levels.slots) == "table" then
-		for _, entry in Levels.slots do
-			if entry.slot == "defense" and typeof(entry.level) == "number" then
-				return entry.level
-			end
-		end
-	end
-	return 5
 end
 
 local function getRoleLabelAndColor(kind: string): (string, Color3)
@@ -709,8 +698,7 @@ function StaffBuilderController.Start(remotes: Folder)
 		if not profile then
 			return false
 		end
-		local level = if typeof(profile.level) == "number" then profile.level else 1
-		return level >= getDefenseRequiredLevel()
+		return SlotAccess.IsUnlocked(profile.flags, "defense", false)
 	end
 
 	local function styleTab(btn: TextButton, stroke: UIStroke, text: string, active: boolean, locked: boolean)
@@ -723,7 +711,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	local function refreshSlotButtons()
 		local defenseOpen = isDefenseUnlocked(latestProfile)
 		styleTab(primarySlotBtn, primaryStroke, "Слот Q", selectedSlot == "primary", false)
-		local defenseText = if defenseOpen then "Слот E" else string.format("Слот E · ур. %d", getDefenseRequiredLevel())
+		local defenseText = if defenseOpen then "Слот E" else "Слот E · закрыт"
 		styleTab(defenseSlotBtn, defenseStroke, defenseText, selectedSlot == "defense", not defenseOpen)
 	end
 
@@ -1159,7 +1147,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	defenseSlotBtn.MouseButton1Click:Connect(function()
 		if not isDefenseUnlocked(latestProfile) then
-			setStatus(string.format("Слот E открывается на %d уровне.", getDefenseRequiredLevel()), COLORS.warnYellowText)
+			setStatus("Слот E открывается за квест: " .. SlotAccess.QuestHint .. ".", COLORS.warnYellowText)
 			return
 		end
 		loadSlotSequence("defense")
