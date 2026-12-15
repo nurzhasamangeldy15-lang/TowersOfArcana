@@ -179,12 +179,6 @@ end
 
 local C = UiTheme.C
 
-local BUCKET_TITLES = {
-	deliveries = "НОСИТЕЛИ\nкак летит",
-	elements = "СТИХИИ\nчем бьёт",
-	augments = "УСИЛЕНИЯ\nчто делает потом",
-} :: { [string]: string }
-
 local ELEMENT_OF_MODULE = {
 	elem_ember = "ember",
 	elem_stone = "stone",
@@ -340,7 +334,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	modal.Name = "StaffModal"
 	modal.AnchorPoint = Vector2.new(0.5, 0.5)
 	modal.Position = UDim2.fromScale(0.5, 0.5)
-	modal.Size = UDim2.fromScale(0.96, 0.94)
+	modal.Size = UDim2.fromScale(0.97, 0.96)
 	modal.BackgroundColor3 = COLORS.modalBg
 	modal.BorderSizePixel = 0
 	modal.Parent = backdrop
@@ -355,32 +349,20 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	-- Header
 	local titleLabel = Instance.new("TextLabel")
-	titleLabel.Size = UDim2.new(1, -80, 0, 26)
+	titleLabel.Size = UDim2.new(1, -80, 0, 24)
 	titleLabel.Position = UDim2.fromOffset(16, 8)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBlack
-	titleLabel.TextSize = 20
+	titleLabel.TextSize = 18
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Text = "РЕДАКТОР ПОСОХА"
 	titleLabel.Parent = modal
 	UiTheme.goldText(titleLabel)
 
-	local subtitleLabel = Instance.new("TextLabel")
-	subtitleLabel.Size = UDim2.new(1, -80, 0, 18)
-	subtitleLabel.Position = UDim2.fromOffset(16, 34)
-	subtitleLabel.BackgroundTransparency = 1
-	subtitleLabel.Font = Enum.Font.Gotham
-	subtitleLabel.TextSize = 12
-	subtitleLabel.TextColor3 = C.muted
-	subtitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	subtitleLabel.Text = "Заклинание собирается слева направо: нажми на значок внизу, чтобы добавить его в цепочку."
-	subtitleLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	subtitleLabel.Parent = modal
-
 	local closeBtn = Instance.new("TextButton")
-	closeBtn.Size = UDim2.fromOffset(40, 40)
-	closeBtn.Position = UDim2.new(1, -50, 0, 8)
+	closeBtn.Size = UDim2.fromOffset(32, 32)
+	closeBtn.Position = UDim2.new(1, -42, 0, 6)
 	closeBtn.BackgroundColor3 = COLORS.clearBg
 	closeBtn.Font = Enum.Font.GothamBold
 	closeBtn.TextSize = 16
@@ -392,84 +374,87 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local content = Instance.new("Frame")
 	content.BackgroundTransparency = 1
-	content.Position = UDim2.fromOffset(12, 60)
-	content.Size = UDim2.new(1, -24, 1, -72)
+	content.Position = UDim2.fromOffset(10, 44)
+	content.Size = UDim2.new(1, -20, 1, -54)
 	content.Parent = modal
 
-	-- Staff tabs
-	local function makeTab(xScale: number, xOffset: number): TextButton
-		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(0.5, -4, 0, 36)
-		btn.Position = UDim2.new(xScale, xOffset, 0, 0)
-		btn.BackgroundColor3 = COLORS.cardBg
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 14
-		btn.TextColor3 = COLORS.textSecondary
-		btn.AutoButtonColor = false
-		btn.Parent = content
-		addCorner(btn, 8)
-		return btn
+	local function padded(label: TextLabel, v: number, h: number)
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, v)
+		pad.PaddingBottom = UDim.new(0, v)
+		pad.PaddingLeft = UDim.new(0, h)
+		pad.PaddingRight = UDim.new(0, h)
+		pad.Parent = label
 	end
-	local primarySlotBtn = makeTab(0, 0)
-	local defenseSlotBtn = makeTab(0.5, 4)
-	local primaryStroke = addStroke(primarySlotBtn, COLORS.cardStroke, 1.5, 0.3)
-	local defenseStroke = addStroke(defenseSlotBtn, COLORS.cardStroke, 1.5, 0.3)
 
-	-- Cast chain card
+	local leftCol = Instance.new("Frame")
+	leftCol.BackgroundTransparency = 1
+	leftCol.Size = UDim2.new(0.63, -5, 1, 0)
+	leftCol.Parent = content
+
+	local rightCol = Instance.new("Frame")
+	rightCol.Size = UDim2.new(0.37, -5, 1, 0)
+	rightCol.Position = UDim2.new(0.63, 5, 0, 0)
+	rightCol.BackgroundColor3 = COLORS.sectionBg
+	rightCol.BorderSizePixel = 0
+	rightCol.Parent = content
+	addCorner(rightCol, 10)
+	addStroke(rightCol, COLORS.cardStroke, 1, 0.3)
+
+	-- Cast chain (left, top)
 	local stripCard = Instance.new("Frame")
-	stripCard.Position = UDim2.fromOffset(0, 44)
-	stripCard.Size = UDim2.new(1, 0, 0, 140)
+	stripCard.Size = UDim2.new(1, 0, 0, 128)
 	stripCard.BackgroundColor3 = COLORS.sectionBg
 	stripCard.BorderSizePixel = 0
-	stripCard.Parent = content
+	stripCard.Parent = leftCol
 	addCorner(stripCard, 10)
 	addStroke(stripCard, COLORS.cardStroke, 1, 0.3)
 
 	local stripTitle = Instance.new("TextLabel")
-	stripTitle.Position = UDim2.fromOffset(12, 6)
-	stripTitle.Size = UDim2.new(0.6, 0, 0, 20)
+	stripTitle.Position = UDim2.fromOffset(12, 4)
+	stripTitle.Size = UDim2.new(0.7, 0, 0, 18)
 	stripTitle.BackgroundTransparency = 1
 	stripTitle.Font = Enum.Font.GothamBold
-	stripTitle.TextSize = 12
+	stripTitle.TextSize = 11
 	stripTitle.TextColor3 = C.gold
 	stripTitle.TextXAlignment = Enum.TextXAlignment.Left
-	stripTitle.Text = "ЦЕПОЧКА КАСТА"
+	stripTitle.Text = "ЦЕПОЧКА КАСТА (слева направо)"
 	stripTitle.Parent = stripCard
 
 	local capacityLabel = Instance.new("TextLabel")
 	capacityLabel.AnchorPoint = Vector2.new(1, 0)
-	capacityLabel.Position = UDim2.new(1, -12, 0, 6)
-	capacityLabel.Size = UDim2.new(0.4, 0, 0, 20)
+	capacityLabel.Position = UDim2.new(1, -12, 0, 4)
+	capacityLabel.Size = UDim2.new(0.3, 0, 0, 18)
 	capacityLabel.BackgroundTransparency = 1
 	capacityLabel.Font = Enum.Font.GothamBold
-	capacityLabel.TextSize = 12
+	capacityLabel.TextSize = 11
 	capacityLabel.TextColor3 = COLORS.textSecondary
 	capacityLabel.TextXAlignment = Enum.TextXAlignment.Right
 	capacityLabel.Parent = stripCard
 
 	local slotsScroll = Instance.new("ScrollingFrame")
-	slotsScroll.Position = UDim2.fromOffset(10, 30)
-	slotsScroll.Size = UDim2.new(1, -20, 0, 76)
+	slotsScroll.Position = UDim2.fromOffset(8, 22)
+	slotsScroll.Size = UDim2.new(1, -16, 0, 72)
 	slotsScroll.BackgroundTransparency = 1
 	slotsScroll.BorderSizePixel = 0
 	slotsScroll.ScrollingDirection = Enum.ScrollingDirection.X
 	slotsScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
 	slotsScroll.CanvasSize = UDim2.fromScale(0, 0)
-	slotsScroll.ScrollBarThickness = 4
+	slotsScroll.ScrollBarThickness = 3
 	slotsScroll.Parent = stripCard
 	local slotsLayout = Instance.new("UIListLayout")
 	slotsLayout.FillDirection = Enum.FillDirection.Horizontal
 	slotsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	slotsLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	slotsLayout.Padding = UDim.new(0, 4)
+	slotsLayout.Padding = UDim.new(0, 3)
 	slotsLayout.Parent = slotsScroll
 	local slotsPad = Instance.new("UIPadding")
-	slotsPad.PaddingLeft = UDim.new(0, 2)
+	slotsPad.PaddingLeft = UDim.new(0, 4)
 	slotsPad.Parent = slotsScroll
 
 	local toolbar = Instance.new("Frame")
-	toolbar.Position = UDim2.new(0, 10, 1, -38)
-	toolbar.Size = UDim2.new(1, -20, 0, 32)
+	toolbar.Position = UDim2.new(0, 10, 1, -32)
+	toolbar.Size = UDim2.new(1, -20, 0, 28)
 	toolbar.BackgroundTransparency = 1
 	toolbar.Parent = stripCard
 	local toolbarLayout = Instance.new("UIListLayout")
@@ -480,7 +465,7 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local function makeToolButton(text: string, order: number, width: number): TextButton
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.fromOffset(width, 32)
+		btn.Size = UDim2.fromOffset(width, 28)
 		btn.LayoutOrder = order
 		btn.BackgroundColor3 = COLORS.cardAltBg
 		btn.Font = Enum.Font.GothamBold
@@ -492,62 +477,74 @@ function StaffBuilderController.Start(remotes: Folder)
 		addCorner(btn, 7)
 		return btn
 	end
-	local leftBtn = makeToolButton("< Левее", 1, 84)
-	local rightBtn = makeToolButton("Правее >", 2, 84)
-	local removeBtn = makeToolButton("Убрать", 3, 84)
-	local clearBtn = makeToolButton("Очистить всё", 4, 112)
+	local leftBtn = makeToolButton("< Левее", 1, 80)
+	local rightBtn = makeToolButton("Правее >", 2, 80)
+	local removeBtn = makeToolButton("Убрать", 3, 70)
+	local clearBtn = makeToolButton("Очистить всё", 4, 104)
 
-	-- Body: palette (left) and spell description (right)
-	local body = Instance.new("Frame")
-	body.Position = UDim2.fromOffset(0, 192)
-	body.Size = UDim2.new(1, 0, 1, -192)
-	body.BackgroundTransparency = 1
-	body.Parent = content
-
+	-- Module palette: ALL modules in one grid (left, below the chain)
 	local paletteCard = Instance.new("Frame")
-	paletteCard.Size = UDim2.new(0.62, -6, 1, 0)
+	paletteCard.Position = UDim2.fromOffset(0, 136)
+	paletteCard.Size = UDim2.new(1, 0, 1, -136)
 	paletteCard.BackgroundColor3 = COLORS.sectionBg
 	paletteCard.BorderSizePixel = 0
-	paletteCard.Parent = body
+	paletteCard.Parent = leftCol
 	addCorner(paletteCard, 10)
 	addStroke(paletteCard, COLORS.cardStroke, 1, 0.3)
 
+	local palTitle = Instance.new("TextLabel")
+	palTitle.Position = UDim2.fromOffset(12, 4)
+	palTitle.Size = UDim2.new(1, -24, 0, 18)
+	palTitle.BackgroundTransparency = 1
+	palTitle.Font = Enum.Font.GothamBold
+	palTitle.TextSize = 11
+	palTitle.TextColor3 = C.gold
+	palTitle.TextXAlignment = Enum.TextXAlignment.Left
+	palTitle.Text = "МОДУЛИ (нажми, чтобы добавить)    оранжевый: носитель   красный: стихия   голубой: усиление"
+	palTitle.TextTruncate = Enum.TextTruncate.AtEnd
+	palTitle.Parent = paletteCard
+
 	local palScroll = Instance.new("ScrollingFrame")
-	palScroll.Position = UDim2.fromOffset(8, 8)
-	palScroll.Size = UDim2.new(1, -16, 1, -72)
+	palScroll.Position = UDim2.fromOffset(8, 24)
+	palScroll.Size = UDim2.new(1, -16, 1, -80)
 	palScroll.BackgroundTransparency = 1
 	palScroll.BorderSizePixel = 0
-	palScroll.ScrollBarThickness = 5
+	palScroll.ScrollBarThickness = 4
 	palScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	palScroll.CanvasSize = UDim2.fromScale(0, 0)
 	palScroll.ScrollingDirection = Enum.ScrollingDirection.Y
 	palScroll.Parent = paletteCard
-	local palLayout = Instance.new("UIListLayout")
-	palLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	palLayout.Padding = UDim.new(0, 6)
-	palLayout.Parent = palScroll
+	local palGrid = Instance.new("UIGridLayout")
+	palGrid.CellSize = UDim2.fromOffset(66, 72)
+	palGrid.CellPadding = UDim2.fromOffset(7, 7)
+	palGrid.SortOrder = Enum.SortOrder.LayoutOrder
+	palGrid.Parent = palScroll
+	local palPad = Instance.new("UIPadding")
+	palPad.PaddingTop = UDim.new(0, 3)
+	palPad.PaddingLeft = UDim.new(0, 3)
+	palPad.Parent = palScroll
 
 	local infoBar = Instance.new("Frame")
 	infoBar.AnchorPoint = Vector2.new(0, 1)
-	infoBar.Position = UDim2.new(0, 8, 1, -8)
-	infoBar.Size = UDim2.new(1, -16, 0, 56)
+	infoBar.Position = UDim2.new(0, 8, 1, -6)
+	infoBar.Size = UDim2.new(1, -16, 0, 46)
 	infoBar.BackgroundColor3 = COLORS.cardBg
 	infoBar.BorderSizePixel = 0
 	infoBar.Parent = paletteCard
 	addCorner(infoBar, 8)
 	local infoTitle = Instance.new("TextLabel")
-	infoTitle.Position = UDim2.fromOffset(10, 4)
-	infoTitle.Size = UDim2.new(1, -20, 0, 18)
+	infoTitle.Position = UDim2.fromOffset(10, 3)
+	infoTitle.Size = UDim2.new(1, -20, 0, 16)
 	infoTitle.BackgroundTransparency = 1
 	infoTitle.Font = Enum.Font.GothamBold
-	infoTitle.TextSize = 13
+	infoTitle.TextSize = 12
 	infoTitle.TextColor3 = C.goldBright
 	infoTitle.TextXAlignment = Enum.TextXAlignment.Left
-	infoTitle.Text = "Наведи на значок или нажми на него"
+	infoTitle.Text = "Наведи на значок: покажу, что он делает"
 	infoTitle.Parent = infoBar
 	local infoText = Instance.new("TextLabel")
-	infoText.Position = UDim2.fromOffset(10, 22)
-	infoText.Size = UDim2.new(1, -20, 0, 30)
+	infoText.Position = UDim2.fromOffset(10, 19)
+	infoText.Size = UDim2.new(1, -20, 0, 24)
 	infoText.BackgroundTransparency = 1
 	infoText.Font = Enum.Font.Gotham
 	infoText.TextSize = 11
@@ -558,55 +555,45 @@ function StaffBuilderController.Start(remotes: Folder)
 	infoText.Text = ""
 	infoText.Parent = infoBar
 
-	local rightCol = Instance.new("Frame")
-	rightCol.Size = UDim2.new(0.38, -6, 1, 0)
-	rightCol.Position = UDim2.new(0.62, 6, 0, 0)
-	rightCol.BackgroundColor3 = COLORS.sectionBg
-	rightCol.BorderSizePixel = 0
-	rightCol.Parent = body
-	addCorner(rightCol, 10)
-	addStroke(rightCol, COLORS.cardStroke, 1, 0.3)
-
-	local previewTitle = Instance.new("TextLabel")
-	previewTitle.Position = UDim2.fromOffset(12, 6)
-	previewTitle.Size = UDim2.new(1, -24, 0, 20)
-	previewTitle.BackgroundTransparency = 1
-	previewTitle.Font = Enum.Font.GothamBold
-	previewTitle.TextSize = 12
-	previewTitle.TextColor3 = C.gold
-	previewTitle.TextXAlignment = Enum.TextXAlignment.Left
-	previewTitle.Text = "ЧТО ДЕЛАЕТ ЗАКЛИНАНИЕ"
-	previewTitle.Parent = rightCol
+	-- Right column: staff tabs, spell description, save
+	local function makeTab(xScale: number, xOffset: number): TextButton
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(0.5, -12, 0, 32)
+		btn.Position = UDim2.new(xScale, xOffset, 0, 8)
+		btn.BackgroundColor3 = COLORS.cardBg
+		btn.Font = Enum.Font.GothamBold
+		btn.TextSize = 12
+		btn.TextColor3 = COLORS.textSecondary
+		btn.AutoButtonColor = false
+		btn.Parent = rightCol
+		addCorner(btn, 8)
+		return btn
+	end
+	local primarySlotBtn = makeTab(0, 8)
+	local defenseSlotBtn = makeTab(0.5, 4)
+	local primaryStroke = addStroke(primarySlotBtn, COLORS.cardStroke, 1.5, 0.3)
+	local defenseStroke = addStroke(defenseSlotBtn, COLORS.cardStroke, 1.5, 0.3)
 
 	local previewScroll = Instance.new("ScrollingFrame")
-	previewScroll.Position = UDim2.fromOffset(8, 30)
-	previewScroll.Size = UDim2.new(1, -16, 1, -110)
+	previewScroll.Position = UDim2.fromOffset(8, 48)
+	previewScroll.Size = UDim2.new(1, -16, 1, -120)
 	previewScroll.BackgroundTransparency = 1
 	previewScroll.BorderSizePixel = 0
-	previewScroll.ScrollBarThickness = 4
+	previewScroll.ScrollBarThickness = 3
 	previewScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	previewScroll.CanvasSize = UDim2.fromScale(0, 0)
 	previewScroll.Parent = rightCol
 	local previewLayout = Instance.new("UIListLayout")
 	previewLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	previewLayout.Padding = UDim.new(0, 8)
+	previewLayout.Padding = UDim.new(0, 6)
 	previewLayout.Parent = previewScroll
-
-	local function padded(label: TextLabel, v: number, h: number)
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0, v)
-		pad.PaddingBottom = UDim.new(0, v)
-		pad.PaddingLeft = UDim.new(0, h)
-		pad.PaddingRight = UDim.new(0, h)
-		pad.Parent = label
-	end
 
 	local treeDescLabel = Instance.new("TextLabel")
 	treeDescLabel.Size = UDim2.new(1, 0, 0, 0)
 	treeDescLabel.AutomaticSize = Enum.AutomaticSize.Y
 	treeDescLabel.BackgroundColor3 = COLORS.cardBg
 	treeDescLabel.Font = Enum.Font.GothamMedium
-	treeDescLabel.TextSize = 16
+	treeDescLabel.TextSize = 14
 	treeDescLabel.TextColor3 = COLORS.textPrimary
 	treeDescLabel.TextWrapped = true
 	treeDescLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -614,10 +601,10 @@ function StaffBuilderController.Start(remotes: Folder)
 	treeDescLabel.LayoutOrder = 1
 	treeDescLabel.Parent = previewScroll
 	addCorner(treeDescLabel, 8)
-	padded(treeDescLabel, 10, 10)
+	padded(treeDescLabel, 8, 10)
 
 	local chipsRow = Instance.new("Frame")
-	chipsRow.Size = UDim2.new(1, 0, 0, 30)
+	chipsRow.Size = UDim2.new(1, 0, 0, 28)
 	chipsRow.BackgroundTransparency = 1
 	chipsRow.LayoutOrder = 2
 	chipsRow.Parent = previewScroll
@@ -627,16 +614,16 @@ function StaffBuilderController.Start(remotes: Folder)
 	chipsLayout.Parent = chipsRow
 	local function makeChip(color: Color3): TextLabel
 		local chip = Instance.new("TextLabel")
-		chip.Size = UDim2.fromOffset(0, 28)
+		chip.Size = UDim2.fromOffset(0, 26)
 		chip.AutomaticSize = Enum.AutomaticSize.X
 		chip.BackgroundColor3 = shade(color, 0.7)
 		chip.Font = Enum.Font.GothamBold
-		chip.TextSize = 13
+		chip.TextSize = 12
 		chip.TextColor3 = tint(color, 0.3)
 		chip.Parent = chipsRow
-		addCorner(chip, 14)
+		addCorner(chip, 13)
 		addStroke(chip, color, 1, 0.45)
-		padded(chip, 0, 12)
+		padded(chip, 0, 10)
 		return chip
 	end
 	local focusChip = makeChip(C.focus)
@@ -656,7 +643,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	payloadNotice.LayoutOrder = 3
 	payloadNotice.Parent = previewScroll
 	addCorner(payloadNotice, 6)
-	padded(payloadNotice, 6, 8)
+	padded(payloadNotice, 5, 8)
 
 	local warningsContainer = Instance.new("Frame")
 	warningsContainer.Size = UDim2.new(1, 0, 0, 0)
@@ -670,11 +657,11 @@ function StaffBuilderController.Start(remotes: Folder)
 	warningsLayout.Parent = warningsContainer
 
 	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Size = UDim2.new(1, -16, 0, 20)
-	statusLabel.Position = UDim2.new(0, 8, 1, -72)
+	statusLabel.Size = UDim2.new(1, -16, 0, 18)
+	statusLabel.Position = UDim2.new(0, 8, 1, -66)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Font = Enum.Font.GothamMedium
-	statusLabel.TextSize = 12
+	statusLabel.TextSize = 11
 	statusLabel.TextColor3 = COLORS.textSecondary
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 	statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -683,11 +670,11 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local saveBtn = Instance.new("TextButton")
 	saveBtn.AnchorPoint = Vector2.new(0, 1)
-	saveBtn.Size = UDim2.new(1, -16, 0, 44)
+	saveBtn.Size = UDim2.new(1, -16, 0, 40)
 	saveBtn.Position = UDim2.new(0, 8, 1, -8)
 	saveBtn.BackgroundColor3 = COLORS.saveBg
 	saveBtn.Font = Enum.Font.GothamBold
-	saveBtn.TextSize = 16
+	saveBtn.TextSize = 15
 	saveBtn.TextColor3 = COLORS.textPrimary
 	saveBtn.Text = "Сохранить заклинание"
 	saveBtn.AutoButtonColor = false
@@ -733,8 +720,8 @@ function StaffBuilderController.Start(remotes: Folder)
 
 	local function refreshSlotButtons()
 		local defenseOpen = isDefenseUnlocked(latestProfile)
-		styleTab(primarySlotBtn, primaryStroke, "Посох 1  ·  клавиша Q", selectedSlot == "primary", false)
-		local defenseText = if defenseOpen then "Посох 2  ·  клавиша E" else string.format("Посох 2  ·  с %d уровня", getDefenseRequiredLevel())
+		styleTab(primarySlotBtn, primaryStroke, "Посох 1 · Q", selectedSlot == "primary", false)
+		local defenseText = if defenseOpen then "Посох 2 · E" else string.format("Посох 2 · ур. %d", getDefenseRequiredLevel())
 		styleTab(defenseSlotBtn, defenseStroke, defenseText, selectedSlot == "defense", not defenseOpen)
 	end
 
@@ -834,7 +821,7 @@ function StaffBuilderController.Start(remotes: Folder)
 		local isSelected = selectedIndex == index and moduleId ~= nil
 
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.fromOffset(64, 72)
+		btn.Size = UDim2.fromOffset(58, 68)
 		btn.LayoutOrder = index * 2 - 1
 		btn.AutoButtonColor = false
 		btn.Text = ""
@@ -863,8 +850,8 @@ function StaffBuilderController.Start(remotes: Folder)
 			local iconBox = Instance.new("Frame")
 			iconBox.BackgroundTransparency = 1
 			iconBox.AnchorPoint = Vector2.new(0.5, 0)
-			iconBox.Position = UDim2.new(0.5, 0, 0, 8)
-			iconBox.Size = UDim2.fromOffset(36, 36)
+			iconBox.Position = UDim2.new(0.5, 0, 0, 6)
+			iconBox.Size = UDim2.fromOffset(34, 34)
 			iconBox.Parent = btn
 			drawModuleIcon(iconBox, def)
 
@@ -934,7 +921,7 @@ function StaffBuilderController.Start(remotes: Folder)
 			if index < total then
 				local link = Instance.new("Frame")
 				link.LayoutOrder = index * 2
-				link.Size = UDim2.fromOffset(14, 3)
+				link.Size = UDim2.fromOffset(10, 3)
 				link.BackgroundColor3 = C.goldDim
 				link.BackgroundTransparency = if workingSequence[index + 1] ~= nil then 0.1 else 0.7
 				link.BorderSizePixel = 0
@@ -954,79 +941,36 @@ function StaffBuilderController.Start(remotes: Folder)
 
 		local order = 0
 		for _, bucket in ModuleRegistry.BucketOrder do
-			local defs: { ModuleDefEntry } = {}
 			for _, def in ModuleRegistry.GetAll() do
 				if (def :: any).bucket == bucket and ModuleRegistry.IsUsableInProfile(latestProfile, def.id) then
-					table.insert(defs, def)
-				end
-			end
-			if #defs > 0 then
-				order += 1
-				-- One band per group: a narrow label on the left, tiles wrap to the right (everything visible at once).
-				local band = Instance.new("Frame")
-				band.Size = UDim2.new(1, 0, 0, 0)
-				band.AutomaticSize = Enum.AutomaticSize.Y
-				band.BackgroundColor3 = COLORS.cardBg
-				band.BackgroundTransparency = 0.45
-				band.BorderSizePixel = 0
-				band.LayoutOrder = order
-				band.Parent = palScroll
-				addCorner(band, 8)
-
-				local header = Instance.new("TextLabel")
-				header.Size = UDim2.new(0, 70, 1, 0)
-				header.BackgroundTransparency = 1
-				header.Font = Enum.Font.GothamBold
-				header.TextSize = 10
-				header.TextColor3 = C.gold
-				header.TextWrapped = true
-				header.Text = BUCKET_TITLES[bucket] or string.upper(bucket)
-				header.Parent = band
-
-				local grid = Instance.new("Frame")
-				grid.Position = UDim2.fromOffset(72, 0)
-				grid.Size = UDim2.new(1, -76, 0, 0)
-				grid.AutomaticSize = Enum.AutomaticSize.Y
-				grid.BackgroundTransparency = 1
-				grid.Parent = band
-				local gridLayout = Instance.new("UIGridLayout")
-				gridLayout.CellSize = UDim2.fromOffset(64, 70)
-				gridLayout.CellPadding = UDim2.fromOffset(6, 6)
-				gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
-				gridLayout.Parent = grid
-				local gridPad = Instance.new("UIPadding")
-				gridPad.PaddingTop = UDim.new(0, 5)
-				gridPad.PaddingBottom = UDim.new(0, 5)
-				gridPad.Parent = grid
-
-				for i, def in defs do
+					order += 1
 					local _, roleColor = getRoleLabelAndColor(def.kind)
 					local tile = Instance.new("TextButton")
-					tile.LayoutOrder = i
+					tile.LayoutOrder = order
 					tile.AutoButtonColor = false
 					tile.Text = ""
 					tile.BackgroundColor3 = COLORS.cardBg
 					tile.BorderSizePixel = 0
-					tile.Parent = grid
+					tile.Parent = palScroll
 					addCorner(tile, 9)
-					addStroke(tile, roleColor, 1.5, 0.45)
+					addStroke(tile, roleColor, 1.5, 0.35)
 					UiTheme.hover(tile, COLORS.cardBg, COLORS.cardAltBg)
 
 					local iconBox = Instance.new("Frame")
 					iconBox.BackgroundTransparency = 1
 					iconBox.AnchorPoint = Vector2.new(0.5, 0)
-					iconBox.Position = UDim2.new(0.5, 0, 0, 5)
-					iconBox.Size = UDim2.fromOffset(34, 34)
+					iconBox.Position = UDim2.new(0.5, 0, 0, 6)
+					iconBox.Size = UDim2.fromOffset(36, 36)
 					iconBox.Parent = tile
 					drawModuleIcon(iconBox, def)
 
 					local nameLabel = Instance.new("TextLabel")
 					nameLabel.AnchorPoint = Vector2.new(0, 1)
-					nameLabel.Position = UDim2.new(0, 1, 1, -2)
-					nameLabel.Size = UDim2.new(1, -2, 0, 24)
+					nameLabel.Position = UDim2.new(0, 1, 1, -3)
+					nameLabel.Size = UDim2.new(1, -2, 0, 22)
 					nameLabel.BackgroundTransparency = 1
 					nameLabel.Font = Enum.Font.GothamBold
-					nameLabel.TextSize = 10
+					nameLabel.TextSize = 11
 					nameLabel.TextColor3 = COLORS.textPrimary
 					nameLabel.TextWrapped = true
 					nameLabel.Text = def.name
