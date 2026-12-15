@@ -78,6 +78,11 @@ Refuge.npcs = {
 	archivist = { position = Vector3.new(75, 0, -60), lookAt = Vector3.new(75, 0, -75) },
 	-- Miro waits outside the ruined tower, at the entrance (he is a story NPC, not a companion yet).
 	miro = { position = Vector3.new(7, 0, -300), lookAt = Vector3.new(0, 0, -268) },
+	-- Envoys of the three first-release Orders (quest 8). They stand on the central plaza between the props:
+	-- east, west and north of the crystal, clear of the roads (the north-south road is |x| < 9) and the benches.
+	kai_ember = { position = Vector3.new(28, 0, -4), lookAt = Vector3.new(0, 0, 0) },
+	laris_veil = { position = Vector3.new(-28, 0, 4), lookAt = Vector3.new(0, 0, 0) },
+	orm_dolmen = { position = Vector3.new(14, 0, -30), lookAt = Vector3.new(0, 0, 0) },
 } :: { [string]: { position: Vector3, lookAt: Vector3 } }
 
 -- New players appear (and respawn) here: inside the Awakening House.

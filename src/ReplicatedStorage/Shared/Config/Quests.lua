@@ -10,7 +10,7 @@
 	- Basic Global modules are given for free by story quests, one problem at a time.
 	- Names, numbers and giver ids are placeholders until NPCs exist (CHAPTER1_SCRIPT.md).
 
-	Quests 0-6 exist. The rest of the chapter is added stage by stage.
+	Quests 0-8 exist. The rest of the chapter is added stage by stage.
 ]]
 
 local Types = require(script.Parent.Parent.Types)
@@ -146,6 +146,46 @@ local Quests: { [string]: QuestDef } = {
 			{ kind = "module", id = "mod_chain" },
 			{ kind = "xp", amount = 100 },
 			{ kind = "flag", id = "tower_traces_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 7. Irven sets a puzzle: one spell in which several modules work together.
+	-- Objectives are hits on training dummies per module (a hit counts for every module of the cast spell), so the
+	-- natural way to finish all three is one combined spell: Projectile (to carry it) + Split + Chain + Explosion.
+	-- The engine does not force them into the same spell; the dialogue asks for it. No permanent module reward.
+	combinations = {
+		name = "Trial of Combinations",
+		giver = "archivist",
+		kind = "main",
+		requires = { level = 8, quests = { "tower_traces" } },
+		objectives = {
+			{ id = "hit_split", label = "Попасть по манекенам заклинанием с Split", kind = "hitDummy", targetId = "mod_split", count = 3 },
+			{ id = "hit_chain", label = "Попасть по манекенам заклинанием с Chain", kind = "hitDummy", targetId = "mod_chain", count = 3 },
+			{ id = "hit_explosion", label = "Попасть по манекенам заклинанием с Explosion", kind = "hitDummy", targetId = "mod_explosion", count = 3 },
+		},
+		rewards = {
+			{ kind = "xp", amount = 150 },
+			{ kind = "arcana", amount = 50 },
+			{ kind = "flag", id = "combinations_done" },
+		},
+	},
+
+	-- CHAPTER1_SCRIPT quest 8. Envoys of the three first-release Orders (Red, White, Brown) stand on the plaza.
+	-- The player talks to each. Nothing permanent is given (the script): only a little XP and a story flag.
+	-- No Order is chosen here (that is quest 11) and no element or Order module appears: neutral magic rule.
+	paths_of_magic = {
+		name = "Paths of Magic",
+		giver = "talia",
+		kind = "main",
+		requires = { quests = { "combinations" } },
+		objectives = {
+			{ id = "talk_kai", label = "Поговорить с Каем Эмбером (Красный Орден, восток площади)", kind = "talk", targetId = "kai_ember", count = 1 },
+			{ id = "talk_laris", label = "Поговорить с Ларис Вейл (Белый Орден, запад площади)", kind = "talk", targetId = "laris_veil", count = 1 },
+			{ id = "talk_orm", label = "Поговорить с Ормом Дольменом (Коричневый Орден, север площади)", kind = "talk", targetId = "orm_dolmen", count = 1 },
+		},
+		rewards = {
+			{ kind = "xp", amount = 80 },
+			{ kind = "flag", id = "paths_of_magic_done" },
 		},
 	},
 

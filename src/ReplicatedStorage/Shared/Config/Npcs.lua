@@ -55,6 +55,38 @@ Npcs.defs = {
 		robeColor = Color3.fromRGB(88, 104, 84),
 		accentColor = Color3.fromRGB(214, 198, 122),
 	},
+	-- Envoys of the Orders (quest 8 "Paths of Magic", CHAPTER1_SCRIPT). They always stand on the plaza;
+	-- idle lines cover the time when no quest sends the player to them.
+	kai_ember = {
+		id = "kai_ember",
+		name = "Кай Эмбер",
+		title = "Представитель Красного Ордена",
+		position = Refuge.NpcPosition("kai_ember"),
+		lookAt = Refuge.NpcLookAt("kai_ember"),
+		anchor = nil,
+		robeColor = Color3.fromRGB(150, 52, 40),
+		accentColor = Color3.fromRGB(240, 150, 90),
+	},
+	laris_veil = {
+		id = "laris_veil",
+		name = "Ларис Вейл",
+		title = "Представительница Белого Ордена",
+		position = Refuge.NpcPosition("laris_veil"),
+		lookAt = Refuge.NpcLookAt("laris_veil"),
+		anchor = nil,
+		robeColor = Color3.fromRGB(222, 226, 232),
+		accentColor = Color3.fromRGB(170, 206, 236),
+	},
+	orm_dolmen = {
+		id = "orm_dolmen",
+		name = "Орм Дольмен",
+		title = "Представитель Коричневого Ордена",
+		position = Refuge.NpcPosition("orm_dolmen"),
+		lookAt = Refuge.NpcLookAt("orm_dolmen"),
+		anchor = nil,
+		robeColor = Color3.fromRGB(96, 72, 52),
+		accentColor = Color3.fromRGB(170, 150, 120),
+	},
 } :: { [string]: NpcDef }
 
 return Npcs
