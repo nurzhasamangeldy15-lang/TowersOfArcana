@@ -20,8 +20,8 @@ local StaffData = require(sharedFolder:WaitForChild("StaffData") :: ModuleScript
 local WardPayload = require(sharedFolder:WaitForChild("WardPayload") :: ModuleScript)
 local Modules = require(configFolder:WaitForChild("Modules") :: ModuleScript)
 local Levels = require(configFolder:WaitForChild("Levels") :: ModuleScript)
+local SlotAccess = require(sharedFolder:WaitForChild("SlotAccess") :: ModuleScript)
 local TrainingYard = require(configFolder:WaitForChild("TrainingYard") :: ModuleScript)
-local SpellBuilderController = require(script.Parent:WaitForChild("SpellBuilderController"))
 local StaffBuilderController = require(script.Parent:WaitForChild("StaffBuilderController"))
 local SpellbookController = require(script.Parent:WaitForChild("SpellbookController"))
 local MasteryController = require(script.Parent:WaitForChild("MasteryController"))
@@ -617,11 +617,9 @@ function LoadoutController.Start(remotes: Folder)
 	topNavRow.BackgroundTransparency = 1
 	topNavRow.Parent = navColumn
 
-	local spellBuilderButton =
-		makeButton(topNavRow, "Spell Builder", UDim2.new(0.5, -2, 1, 0), 1, COLORS.equipBtn)
 	local staffEditorBtnColor = Color3.fromRGB(110, 74, 42)
 	local staffEditorButton =
-		makeButton(topNavRow, "Staff Editor", UDim2.new(0.5, -2, 1, 0), 2, staffEditorBtnColor)
+		makeButton(topNavRow, "Constructor", UDim2.new(0.5, -2, 1, 0), 2, staffEditorBtnColor)
 	staffEditorButton.Position = UDim2.new(0.5, 2, 0, 0)
 
 	local subNavRow = Instance.new("Frame")
@@ -776,8 +774,8 @@ function LoadoutController.Start(remotes: Folder)
 				else nil
 
 			local devUnlockAll = ModuleRegistry.IsDevUnlockAll()
-			if slot == "defense" and profile and not devUnlockAll and profile.level < 5 then
-				button.Text = "Staff 2 (Unlocks Lv 5)"
+			if slot == "defense" and profile and not SlotAccess.IsUnlocked(profile.flags, "defense", devUnlockAll) then
+				button.Text = "Slot E (quest)"
 				button.BackgroundColor3 = COLORS.equippedBtn
 				button.TextColor3 = COLORS.textMuted
 				button.Active = false
@@ -786,7 +784,7 @@ function LoadoutController.Start(remotes: Folder)
 			end
 
 			if not recipe then
-				button.Text = (if slot == "defense" then "Staff 2" else "Staff 1") .. ": Craft in Spell Builder"
+				button.Text = (if slot == "defense" then "Staff 2" else "Staff 1") .. ": Craft in the Constructor (M)"
 				button.BackgroundColor3 = COLORS.equippedBtn
 				button.TextColor3 = COLORS.textMuted
 				button.Active = false
@@ -934,29 +932,10 @@ function LoadoutController.Start(remotes: Folder)
 		end)
 	end
 
-	local function updateSpellBuilderButton(open: boolean)
-		spellBuilderButton.Text = if open then "Close Builder" else "Spell Builder"
-		spellBuilderButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.equipBtn
-		if open then
-			if StaffBuilderController.IsOpen() then
-				StaffBuilderController.SetOpen(false)
-			end
-			if SpellbookController.IsOpen() then
-				SpellbookController.SetOpen(false)
-			end
-			if MasteryController.IsOpen() then
-				MasteryController.SetOpen(false)
-			end
-		end
-	end
-
 	local function updateStaffEditorButton(open: boolean)
-		staffEditorButton.Text = if open then "Close Staff" else "Staff Editor"
+		staffEditorButton.Text = if open then "Close Constructor" else "Constructor"
 		staffEditorButton.BackgroundColor3 = if open then COLORS.unequipBtn else staffEditorBtnColor
 		if open then
-			if SpellBuilderController.IsOpen() then
-				SpellBuilderController.SetOpen(false)
-			end
 			if SpellbookController.IsOpen() then
 				SpellbookController.SetOpen(false)
 			end
@@ -970,9 +949,6 @@ function LoadoutController.Start(remotes: Folder)
 		spellbookButton.Text = if open then "Close Spellbook" else "Spellbook"
 		spellbookButton.BackgroundColor3 = if open then COLORS.unequipBtn else spellbookBtnColor
 		if open then
-			if SpellBuilderController.IsOpen() then
-				SpellBuilderController.SetOpen(false)
-			end
 			if StaffBuilderController.IsOpen() then
 				StaffBuilderController.SetOpen(false)
 			end
@@ -986,9 +962,6 @@ function LoadoutController.Start(remotes: Folder)
 		masteryButton.Text = if open then "Close Mastery" else "Mastery"
 		masteryButton.BackgroundColor3 = if open then COLORS.unequipBtn else COLORS.debugBtn
 		if open then
-			if SpellBuilderController.IsOpen() then
-				SpellBuilderController.SetOpen(false)
-			end
 			if StaffBuilderController.IsOpen() then
 				StaffBuilderController.SetOpen(false)
 			end
@@ -998,9 +971,6 @@ function LoadoutController.Start(remotes: Folder)
 		end
 	end
 
-	spellBuilderButton.MouseButton1Click:Connect(function()
-		SpellBuilderController.Toggle()
-	end)
 	staffEditorButton.MouseButton1Click:Connect(function()
 		StaffBuilderController.Toggle()
 	end)
@@ -1010,11 +980,9 @@ function LoadoutController.Start(remotes: Folder)
 	masteryButton.MouseButton1Click:Connect(function()
 		MasteryController.Toggle()
 	end)
-	SpellBuilderController.OnVisibilityChanged(updateSpellBuilderButton)
 	StaffBuilderController.OnVisibilityChanged(updateStaffEditorButton)
 	SpellbookController.OnVisibilityChanged(updateSpellbookButton)
 	MasteryController.OnVisibilityChanged(updateMasteryButton)
-	updateSpellBuilderButton(SpellBuilderController.IsOpen())
 	updateStaffEditorButton(StaffBuilderController.IsOpen())
 	updateSpellbookButton(SpellbookController.IsOpen())
 	updateMasteryButton(MasteryController.IsOpen())
@@ -1116,8 +1084,8 @@ function LoadoutController.Start(remotes: Folder)
 				then (if slot == "defense" then spells.defense else spells.primary)
 				else nil
 
-			if slot == "defense" and not ModuleRegistry.IsDevUnlockAll() and profile.level < 5 then
-				summaryLabel.Text = "  " .. titlePrefix .. "Locked (Lv 5)"
+			if slot == "defense" and not SlotAccess.IsUnlocked(profile.flags, "defense", ModuleRegistry.IsDevUnlockAll()) then
+				summaryLabel.Text = "  " .. titlePrefix .. "Locked (quest)"
 				summaryLabel.TextColor3 = COLORS.textMuted
 			elseif recipe then
 				local summaryText: string? = nil
@@ -1138,7 +1106,7 @@ function LoadoutController.Start(remotes: Folder)
 				summaryLabel.Text = "  " .. titlePrefix .. (summaryText or formatRecipeParts(recipe))
 				summaryLabel.TextColor3 = COLORS.titleText
 			else
-				summaryLabel.Text = "  " .. titlePrefix .. "Craft in Spell Builder"
+				summaryLabel.Text = "  " .. titlePrefix .. "Craft in the Constructor (M)"
 				summaryLabel.TextColor3 = COLORS.textMuted
 			end
 		end

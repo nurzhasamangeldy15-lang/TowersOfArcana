@@ -3342,17 +3342,42 @@ do
 	local HotbarCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Hotbar)
 	local slots = HotbarCfg.slots
 	check("hotbar_two_spell_slots_in_order", #slots == 2 and slots[1].index == 1 and slots[2].index == 2)
-	check("hotbar_slot1_open_at_level1", HotbarCfg.LockedText(slots[1], 1, false) == nil)
-	check("hotbar_slot2_locked_below_5", HotbarCfg.LockedText(slots[2], 4, false) ~= nil)
-	check("hotbar_slot2_open_at_5", HotbarCfg.LockedText(slots[2], 5, false) == nil)
-	check("hotbar_dev_unlocks_slot2", HotbarCfg.LockedText(slots[2], 1, true) == nil)
-	check("hotbar_reserved_slot_always_locked", HotbarCfg.LockedText({ index = 9, spellSlot = nil, key = nil, keyText = "", unlockLevel = nil, lockedText = "Скоро" }, 30, true) == "Скоро")
+	local questDone = { fire_guardian_done = true }
+	check("hotbar_slot1_always_open", HotbarCfg.LockedText(slots[1], {}, false, false) == nil)
+	check("hotbar_slot2_locked_without_quest", HotbarCfg.LockedText(slots[2], {}, false, false) ~= nil)
+	check("hotbar_slot2_locked_without_flags", HotbarCfg.LockedText(slots[2], nil, false, false) ~= nil)
+	check("hotbar_slot2_open_after_quest5", HotbarCfg.LockedText(slots[2], questDone, false, false) == nil)
+	check("hotbar_slot2_open_with_trial_spell", HotbarCfg.LockedText(slots[2], {}, false, true) == nil)
+	check("hotbar_dev_unlocks_slot2", HotbarCfg.LockedText(slots[2], {}, true, false) == nil)
+	check("hotbar_reserved_slot_always_locked", HotbarCfg.LockedText({ index = 9, spellSlot = nil, key = nil, keyText = "", lockedText = "Скоро" }, questDone, true, true) == "Скоро")
 	check("hotbar_spell_keys_q_e", (HotbarCfg.SlotForKey(Enum.KeyCode.Q) :: any).index == 1 and (HotbarCfg.SlotForKey(Enum.KeyCode.E) :: any).index == 2 and HotbarCfg.SlotForKey(Enum.KeyCode.One) == nil)
 	check("hotbar_staff_keys_one_and_z", HotbarCfg.IsStaffKey(Enum.KeyCode.One) and HotbarCfg.IsStaffKey(Enum.KeyCode.Z) and not HotbarCfg.IsStaffKey(Enum.KeyCode.Q))
 	check("hotbar_cooldown_ratio", HotbarCfg.CooldownRatio(5, 10) == 0.5 and HotbarCfg.CooldownRatio(0, 10) == 0 and HotbarCfg.CooldownRatio(12, 10) == 1 and HotbarCfg.CooldownRatio(3, 0) == 0)
 	check("hotbar_spell_slots_exist_in_loadout", slots[1].spellSlot == "primary" and slots[2].spellSlot == "defense")
 	check("hotbar_stowed_error_text", HotbarCfg.errorTexts.staff_stowed ~= nil)
 	check("hotbar_known_error_texts", HotbarCfg.errorTexts.no_staff ~= nil and HotbarCfg.errorTexts.on_cooldown ~= nil)
+end
+
+do
+	local SlotAccess = require(game:GetService("ReplicatedStorage").Shared.SlotAccess)
+	local QuestsCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Quests)
+	check("slotaccess_primary_always_open", SlotAccess.IsUnlocked({}, "primary", false) and SlotAccess.IsUnlocked(nil, "primary", false))
+	check("slotaccess_defense_closed_by_default", not SlotAccess.IsUnlocked({}, "defense", false) and not SlotAccess.IsUnlocked(nil, "defense", false))
+	check("slotaccess_defense_ignores_other_flags", not SlotAccess.IsUnlocked({ awakened_done = true }, "defense", false))
+	check("slotaccess_defense_open_after_quest5", SlotAccess.IsUnlocked({ fire_guardian_done = true }, "defense", false))
+	check("slotaccess_dev_unlocks_known_slots", SlotAccess.IsUnlocked({}, "defense", true))
+	check("slotaccess_unknown_slot_closed", not SlotAccess.IsUnlocked({}, "utility", true) and not SlotAccess.IsUnlocked({}, "bogus", false))
+	-- The flag must really be set by quest 5's reward, otherwise nobody could ever open slot E.
+	local grantsFlag = false
+	local fireGuardian = (QuestsCfg :: any).fire_guardian or ((QuestsCfg :: any).defs and (QuestsCfg :: any).defs.fire_guardian)
+	if fireGuardian then
+		for _, reward in fireGuardian.rewards do
+			if reward.kind == "flag" and reward.id == SlotAccess.UnlockFlags.defense then
+				grantsFlag = true
+			end
+		end
+	end
+	check("slotaccess_quest5_reward_sets_flag", grantsFlag)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

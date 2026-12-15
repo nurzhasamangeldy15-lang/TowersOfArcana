@@ -167,7 +167,13 @@ local function recompute()
 		return
 	end
 	for _, view in views do
-		view.locked = Hotbar.LockedText(view.def, profile.level, devUnlockAll())
+		local slotKey = view.def.spellSlot
+		local spellBook = CharacterData.GetSpells(profile)
+		local holdsSpell = false
+		if slotKey ~= nil and spellBook ~= nil then
+			holdsSpell = (if slotKey == "defense" then spellBook.defense else spellBook.primary) ~= nil
+		end
+		view.locked = Hotbar.LockedText(view.def, profile.flags, devUnlockAll(), holdsSpell)
 		view.hasSpell = false
 		view.name = ""
 		view.cost = 0

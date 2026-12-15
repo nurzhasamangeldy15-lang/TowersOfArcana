@@ -3,16 +3,16 @@
 --[[
 	Bottom hotbar layout (UI redesign, stage 3). Display only: the server still decides what can be cast.
 	One staff slot; drawing the staff reveals the spell slots above it (Q, E) mapped to the existing loadout
-	slots (primary, defense). When a "slot granted by quest" entity exists (plan S2) the lock rules move there;
-	today the level numbers mirror what the server already enforces.
+	slots (primary, defense). Which slots are open is decided by Shared/SlotAccess (slot E: quest 5 reward).
 ]]
+
+local SlotAccess = require(script.Parent.Parent.SlotAccess)
 
 export type SlotDef = {
 	index: number,
 	spellSlot: string?, -- existing loadout slot ("primary" | "defense"); nil = reserved, not castable yet
 	key: Enum.KeyCode?,
 	keyText: string,
-	unlockLevel: number?, -- locked below this level (nil = always open)
 	lockedText: string, -- short text on the locked slot
 }
 
@@ -24,22 +24,20 @@ Hotbar.staffKeys = { Enum.KeyCode.One, Enum.KeyCode.Z }
 -- Spell slots: shown above the staff slot, only while the staff is drawn. Q and E cast.
 -- Later slots (Order spell at level 10, paid slots) are added here, e.g. R and F.
 Hotbar.slots = {
-	{ index = 1, spellSlot = "primary", key = Enum.KeyCode.Q, keyText = "Q", unlockLevel = nil, lockedText = "" },
-	{ index = 2, spellSlot = "defense", key = Enum.KeyCode.E, keyText = "E", unlockLevel = 5, lockedText = "Ур. 5" },
+	{ index = 1, spellSlot = "primary", key = Enum.KeyCode.Q, keyText = "Q", lockedText = "" },
+	{ index = 2, spellSlot = "defense", key = Enum.KeyCode.E, keyText = "E", lockedText = "Квест" },
 } :: { SlotDef }
 
 -- Locked text if the slot cannot be used, nil if it is open. Slots without a spell slot are always locked.
-function Hotbar.LockedText(def: SlotDef, level: number, devUnlockAll: boolean): string?
+function Hotbar.LockedText(def: SlotDef, flags: { [string]: boolean }?, devUnlockAll: boolean, holdsSpell: boolean): string?
 	if def.spellSlot == nil then
 		return def.lockedText
 	end
-	if devUnlockAll then
+	-- A slot that already holds a spell is usable: quest trial spells and older saves.
+	if holdsSpell or SlotAccess.IsUnlocked(flags, def.spellSlot, devUnlockAll) then
 		return nil
 	end
-	if def.unlockLevel ~= nil and level < def.unlockLevel then
-		return def.lockedText
-	end
-	return nil
+	return def.lockedText
 end
 
 -- The spell slot a key press belongs to, or nil.
