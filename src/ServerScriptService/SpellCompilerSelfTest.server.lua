@@ -3674,4 +3674,29 @@ do
 	check("order_envoy_unknown_is_nil", Orders.GetByEnvoyId("talia") == nil)
 end
 
+-- Chapter 1 Finale: Minimal Cutscene Engine
+do
+	local Cutscenes = require(ReplicatedStorage.Shared.Config.Cutscenes)
+	local Net = require(ReplicatedStorage.Shared.Net)
+
+	check("cutscene_net_play_defined", Net.Get("CutscenePlay") ~= nil and Net.Get("CutscenePlay").direction == "ServerToClient")
+	check("cutscene_net_done_defined", Net.Get("CutsceneDone") ~= nil and Net.Get("CutsceneDone").direction == "ClientToServer")
+
+	local requiredIds = { "awakening_fall", "refuge_assault_intro", "order_envoys_approach" }
+	for _, id in requiredIds do
+		local def = Cutscenes.Get(id)
+		check("cutscene_" .. id .. "_exists", def ~= nil)
+		if def then
+			local validShots = #def.shots > 0
+			for _, shot in def.shots do
+				if shot.duration <= 0 then
+					validShots = false
+				end
+			end
+			check("cutscene_" .. id .. "_valid_shots", validShots and Cutscenes.TotalDuration(id) > 0)
+		end
+	end
+	check("cutscene_flag_for", Cutscenes.FlagFor("refuge_assault_intro") == "cutscene_refuge_assault_intro_seen")
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

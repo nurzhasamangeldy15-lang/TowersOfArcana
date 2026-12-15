@@ -523,3 +523,23 @@ Spellbook показывает три состояния (usable, owned but pend
 **Сделано мной от себя:** сверка имени и связи с выжившими с `PROLOGUE_STORY` (совместимо, фраза «в ту ночь» должна быть общей: у каждого игрока свой город); список «что ещё не решено» (контракт, какой журнал, базовые модули Орденов, проверка `TowerService`).
 **Дальше (по плану в `CHAPTER1_FINALE.md`, раздел 8):** пункт 0, черновик контракта клиент-сервер для выбора Ордена и кнопок диалогов, затем профиль v8 и серверный выбор. До согласования контракта диалоговые и профильные файлы никто не правит.
 
+## 2026-12-15 (аудит TowerService/CombatService + минимальный движок кат-сцен)
+Ветка `feat/cutscene-engine` (от `feat/order-envoy-dialogue`).
+
+**Сделано:**
+- **Аудит изоляции `TowerService` и `CombatService` (пункт 2 из раздела 9 `CHAPTER1_FINALE.md`):**
+  - Подтверждено: `TowerService` изолирует `RunState` на игрока, строит арену со смещением и отслеживает `targetToRun[targetId]`.
+  - Выявлено: в `CombatService` цели лежат в общей таблице `targets` и выбираются только по дистанции (без `ownerUserId` / `instanceId`). Для личной копии площади Убежища потребуется добавить в `CombatService` фильтр по `ownerUserId`/`instanceId` в `resolveTarget`, AoE/Chain и `stepEnemyAttacks`. Результаты записаны в `docs/CHAPTER1_FINALE.md`.
+- **Минимальный движок кат-сцен (пункт 3 плана `CHAPTER1_FINALE.md`):**
+  - `Config/Cutscenes.lua`: декларативные шоты (смещения камеры относительно якоря, плавная интерполяция, FOV, тряска камеры, субтитры, флаг пропуска) и 3 кат-сцены: `awakening_fall`, `refuge_assault_intro`, `order_envoys_approach`.
+  - `Net.lua`: добавлены `CutscenePlay` (`ServerToClient`) и `CutsceneDone` (`ClientToServer`).
+  - `CutsceneService.lua` (+ `Services/Registry.lua`): серверный запуск с проверкой флага `cutscene_<id>_seen`, защитным таймаутом, сохранением просмотра в профиль через `Transact` и сигналом `CutsceneCompleted`.
+  - `CutsceneController.lua` (+ `Controllers/Registry.lua`): блокировка движения через `ContextActionService`, затемнение, леттербокс-полосы, субтитры в стиле `UiTheme`, кнопка «Пропустить», плавное движение и тряска камеры.
+  - `SpellCompilerSelfTest.server.lua`: добавлены 9 проверок для `Cutscenes` и `Net`.
+
+**Где мы остановились и что делать дальше (по порядку):**
+1. **Слить в `main`:** сначала PR ветки `feat/order-envoy-dialogue` (обновить страницу PR после последнего коммита с мёржем `main`), затем PR ветки `feat/cutscene-engine`. Проверить в Studio (`Play` → `Failed 0`, без красных ошибок).
+2. **Следующий шаг кода (пункт 4 плана):** добавить серверную изоляцию `ownerUserId` в `CombatService` и реализовать **личную копию площади Убежища + Фазу 1 осады** (`RefugeSiegeService`, волны демонов, союзные NPC-маги для атмосферы, контрольная точка `siege_phase1_done`, сохранение сдачи квеста 9 до запуска сцены).
+3. **Далее (пункты 5–8 плана):** босс **Мал'Казар, Вестник Разорения** (3 телеграфируемые атаки, фазы 66%/33%, контрольная точка `siege_commander_done`), связка с кат-сценами `refuge_assault_intro` и `order_envoys_approach`, тревожные реплики на 9 уровне по флагу `paths_of_magic_done`, упоминание «Осколка Памяти» в журнале и слот 3 за Robux.
+
+
