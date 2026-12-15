@@ -356,7 +356,7 @@ function StaffBuilderController.Start(remotes: Folder)
 	titleLabel.TextSize = 18
 	titleLabel.TextColor3 = COLORS.titleText
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.Text = "СЛОТЫ ЗАКЛИНАНИЙ"
+	titleLabel.Text = "КОНСТРУКТОР ЗАКЛИНАНИЙ"
 	titleLabel.Parent = modal
 	UiTheme.goldText(titleLabel)
 

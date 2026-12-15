@@ -286,7 +286,7 @@ local function castSlot(view: SlotView)
 		return
 	end
 	if not view.hasSpell or view.def.spellSlot == nil then
-		toast("Собери заклинание в Spell Builder")
+		toast("Собери заклинание в конструкторе (меню M)")
 		return
 	end
 	if casting then
