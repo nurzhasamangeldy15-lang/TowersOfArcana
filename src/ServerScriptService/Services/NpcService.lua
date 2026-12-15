@@ -165,7 +165,7 @@ local function selectionFor(player: Player, npcId: string): DialogueRules.Select
 			return "locked"
 		end
 		return QuestEngine.Status(profile, questId, def, Quests)
-	end, Quests, Dialogues.quests, Dialogues.idle, tokens)
+	end, Quests, Dialogues.quests, Dialogues.idle, tokens, profile.flags, Dialogues.idleByFlag)
 end
 
 local function payloadFor(npcId: string, selection: DialogueRules.Selection): any

@@ -11,6 +11,12 @@ local Types = require(script.Parent.Types)
 type QuestDef = Types.QuestDef
 export type Line = { s: string, t: string }
 
+export type FlaggedIdleEntry = {
+	flag: string,
+	excludedFlag: string?,
+	lines: { Line },
+}
+
 export type Selection = {
 	kind: "ready" | "offer" | "active" | "idle",
 	questId: string?,
@@ -70,7 +76,9 @@ function DialogueRules.Select(
 	quests: { [string]: QuestDef },
 	questDialogues: { [string]: any },
 	idle: { [string]: { lines: { Line } } },
-	tokens: { [string]: string }
+	tokens: { [string]: string },
+	flags: { [string]: boolean }?,
+	idleByFlag: { [string]: { FlaggedIdleEntry } }?
 ): Selection
 	local ids = questsOf(npcId, quests)
 
@@ -113,6 +121,20 @@ function DialogueRules.Select(
 					kind = "active",
 					questId = questId,
 					lines = DialogueRules.Format(lines, tokens),
+					buttonLabel = nil,
+					action = nil,
+				}
+			end
+		end
+	end
+
+	if flags and idleByFlag and idleByFlag[npcId] then
+		for _, entry in idleByFlag[npcId] do
+			if flags[entry.flag] == true and (not entry.excludedFlag or flags[entry.excludedFlag] ~= true) then
+				return {
+					kind = "idle",
+					questId = nil,
+					lines = DialogueRules.Format(entry.lines, tokens),
 					buttonLabel = nil,
 					action = nil,
 				}

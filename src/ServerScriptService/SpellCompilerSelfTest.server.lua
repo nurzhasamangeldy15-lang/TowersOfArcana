@@ -3729,4 +3729,28 @@ do
 	check("combat_set_target_invuln_exists", typeof(CombatService.SetTargetInvulnerable) == "function")
 end
 
+-- Chapter 1 Finale: Level 9 warning-sign dialogues (idleByFlag)
+do
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local QuestsCfg = require(ReplicatedStorage.Shared.Config.Quests)
+
+	local function noQuests(_questId: string): string
+		return "locked"
+	end
+
+	local baseMiro = DialogueRules.Select("miro", noQuests, QuestsCfg, Dialogues.quests, Dialogues.idle, {}, {}, Dialogues.idleByFlag)
+	check("lv9_warning_off_before_flag", baseMiro.kind == "idle" and baseMiro.lines[1].t == Dialogues.idle.miro.lines[1].t)
+
+	local warnFlags = { paths_of_magic_done = true }
+	for _, npcId in { "talia", "archivist", "miro", "kai_ember", "laris_veil", "orm_dolmen" } do
+		local sel = DialogueRules.Select(npcId, noQuests, QuestsCfg, Dialogues.quests, Dialogues.idle, {}, warnFlags, Dialogues.idleByFlag)
+		check("lv9_warning_on_" .. npcId, sel.kind == "idle" and sel.lines[1].t ~= Dialogues.idle[npcId].lines[1].t)
+	end
+
+	local afterSiegeFlags = { paths_of_magic_done = true, rift_commander_done = true }
+	local postMiro = DialogueRules.Select("miro", noQuests, QuestsCfg, Dialogues.quests, Dialogues.idle, {}, afterSiegeFlags, Dialogues.idleByFlag)
+	check("lv9_warning_off_after_siege", postMiro.kind == "idle" and postMiro.lines[1].t == Dialogues.idle.miro.lines[1].t)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))
