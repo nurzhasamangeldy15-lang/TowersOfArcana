@@ -57,3 +57,6 @@ Full open world (a small open area around the Shelter for levels 5-10 is in scop
 2. If a player-facing rule changes, update PROJECT_CONTEXT in the same change.
 3. If the idea contradicts PROJECT_CONTEXT, ask the author first.
 4. Done means: server rules enforced, failed requests change nothing, docs updated.
+
+## Проверка синтаксиса до запуска Studio
+Команда `tools/check-syntax.sh` (из папки проекта) проверяет синтаксис всех Lua-файлов в `src/` и за пару секунд находит опечатки. При первом запуске скачивает компилятор Luau в `.tools/` (в git не попадает). Ассистентам: запускать перед каждым PR.
