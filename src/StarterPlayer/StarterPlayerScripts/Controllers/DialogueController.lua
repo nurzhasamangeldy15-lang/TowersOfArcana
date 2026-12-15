@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 type Line = { s: string, t: string }
 
@@ -25,9 +26,12 @@ type Dialog = {
 
 local CLOSE_DISTANCE = 20 -- the window closes by itself when the player walks away
 
+local UiTheme = require(script.Parent.UiTheme)
+
 local DialogueController = {}
 
 local remoteAction: RemoteFunction? = nil
+local typeTween: Tween? = nil
 local screenGui: ScreenGui? = nil
 local panel: Frame? = nil
 local speakerLabel: TextLabel? = nil
@@ -86,6 +90,17 @@ local function render()
 	speakerLabel.Text = if isNpc then dialog.name else "Ты"
 	speakerLabel.TextColor3 = if isNpc then NPC_COLOR else PLAYER_COLOR
 	textLabel.Text = line.t
+	-- The line is written out letter by letter (an engine tween on the visible character count).
+	if typeTween then
+		typeTween:Cancel()
+	end
+	textLabel.MaxVisibleGraphemes = 0
+	typeTween = TweenService:Create(
+		textLabel,
+		TweenInfo.new(math.clamp(#line.t * 0.012, 0.25, 1.6), Enum.EasingStyle.Linear),
+		{ MaxVisibleGraphemes = utf8.len(line.t) or #line.t }
+	)
+	typeTween:Play()
 	pageLabel.Text = string.format("%d / %d", pageIndex, #dialog.lines)
 
 	local lastPage = pageIndex >= #dialog.lines
@@ -100,6 +115,7 @@ local function render()
 		closeButton.Text = if lastPage then "Закрыть" else "Пропустить"
 	end
 	panel.Visible = true
+	UiTheme.pop(panel)
 end
 
 local function show(dialog: Dialog)
@@ -186,6 +202,8 @@ local function build()
 	stroke.Color = Color3.fromRGB(110, 88, 56)
 	stroke.Thickness = 2
 	stroke.Parent = frame
+	UiTheme.skin(frame, 14, 0.12)
+	UiTheme.cornerDiamonds(frame, 9, UiTheme.C.gold)
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0, 16)
 	padding.PaddingRight = UDim.new(0, 16)
@@ -196,8 +214,8 @@ local function build()
 	local speaker = Instance.new("TextLabel")
 	speaker.Size = UDim2.new(1, -70, 0, 26)
 	speaker.BackgroundTransparency = 1
-	speaker.Font = Enum.Font.GothamBold
-	speaker.TextSize = 20
+	speaker.Font = UiTheme.TITLE_FONT
+	speaker.TextSize = 25
 	speaker.TextXAlignment = Enum.TextXAlignment.Left
 	speaker.Text = ""
 	speaker.Parent = frame

@@ -18,14 +18,16 @@ type TowerSnapshot = Types.TowerSnapshot
 
 local TOWER_ID = "cinder_ascent"
 
+local UiTheme = require(script.Parent.UiTheme)
+
 local COLORS = {
-	panelBg = Color3.fromRGB(16, 15, 22),
-	panelStroke = Color3.fromRGB(84, 76, 114),
-	headerBg = Color3.fromRGB(36, 24, 28),
-	rowBg = Color3.fromRGB(26, 25, 36),
-	titleText = Color3.fromRGB(246, 186, 128),
+	panelBg = Color3.fromRGB(22, 18, 32),
+	panelStroke = Color3.fromRGB(204, 164, 92),
+	headerBg = Color3.fromRGB(48, 37, 62),
+	rowBg = Color3.fromRGB(36, 30, 50),
+	titleText = Color3.fromRGB(252, 228, 160),
 	textPrimary = Color3.fromRGB(235, 234, 242),
-	textMuted = Color3.fromRGB(142, 140, 158),
+	textMuted = Color3.fromRGB(152, 144, 168),
 	rewardText = Color3.fromRGB(145, 232, 155),
 	bannerGold = Color3.fromRGB(255, 214, 92),
 	bossText = Color3.fromRGB(255, 130, 96),
@@ -139,6 +141,7 @@ function TowerController.Start(remotes: Folder)
 	end
 	addCorner(panel, 8)
 	addStroke(panel, COLORS.panelStroke, 1, 0.2)
+	UiTheme.skin(panel, 12, 0.2)
 
 	local padding = Instance.new("UIPadding")
 	padding.PaddingTop = UDim.new(0, 8)
@@ -157,7 +160,7 @@ function TowerController.Start(remotes: Folder)
 
 	local titleLabel =
 		makeLabel(panel, if towerDef then towerDef.name else "The Cinder Ascent", 22, 1, COLORS.headerBg, COLORS.titleText)
-	titleLabel.Font = Enum.Font.GothamBold
+	titleLabel.Font = UiTheme.TITLE_FONT
 
 	local currencyLabel = makeLabel(panel, "Arcana: -- | Shards: --", 20, 2, COLORS.rowBg, COLORS.textPrimary)
 	local bestFloorLabel = makeLabel(panel, "Unlocked: Floor 1 / " .. tostring(totalFloors), 20, 3, COLORS.rowBg, COLORS.textMuted)

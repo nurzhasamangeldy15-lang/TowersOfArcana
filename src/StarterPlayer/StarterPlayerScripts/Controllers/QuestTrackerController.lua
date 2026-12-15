@@ -28,6 +28,8 @@ local KIND_TITLE = {
 	trial = "Испытание",
 	side = "Побочное",
 }
+local UiTheme = require(script.Parent.UiTheme)
+
 local KIND_COLOR = {
 	main = Color3.fromRGB(232, 194, 124),
 	trial = Color3.fromRGB(255, 150, 120),
@@ -186,6 +188,7 @@ local function build()
 	toggleStroke.Color = Color3.fromRGB(196, 150, 70)
 	toggleStroke.Transparency = 0.6
 	toggleStroke.Parent = toggle
+	UiTheme.skin(toggle, 9, 0.35)
 	-- Phones: smaller tracker.
 	local trackerScale = Instance.new("UIScale")
 	trackerScale.Parent = root
@@ -222,6 +225,7 @@ local function build()
 	frameStroke.Color = Color3.fromRGB(196, 150, 70)
 	frameStroke.Transparency = 0.7
 	frameStroke.Parent = frame
+	UiTheme.skin(frame, 12, 0.4)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 10)
 	pad.PaddingRight = UDim.new(0, 10)
