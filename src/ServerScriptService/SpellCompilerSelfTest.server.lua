@@ -3268,6 +3268,109 @@ do
 	end
 end
 
+-- Quest 9 (CHAPTER1_SCRIPT): preparation before the trial, Talia
+do
+	local LevelsCfg = require(ReplicatedStorage.Shared.Config.Levels)
+	local Dialogues = require(ReplicatedStorage.Shared.Config.Dialogues)
+	local DialogueRules = require(ReplicatedStorage.Shared.DialogueRules)
+	local QuestValidator = require(ReplicatedStorage.Shared.QuestValidator)
+
+	local function newProfile(level: number): Types.Profile
+		local profile = PlayerDataService.CreateDefaultProfile()
+		profile.level = level
+		return profile
+	end
+	local function turnedIn(profile: Types.Profile, questId: string)
+		local record = QuestEngine.NewRecord(Quests[questId], 1)
+		record.state = "turnedIn"
+		record.rewardClaimed = true
+		profile.quests[questId] = record
+		profile.questLedger[questId] = 1
+	end
+	local function ready(level: number): Types.Profile
+		local profile = newProfile(level)
+		turnedIn(profile, "paths_of_magic")
+		return profile
+	end
+	local function kills(profile: Types.Profile, enemyId: string, count: number)
+		for i = 1, count do
+			QuestEngine.RecordEvent(profile, Quests, "kill", enemyId, 1, 100 + i)
+		end
+	end
+
+	local quest = Quests.novice_trial
+	check("quest9_data_valid", quest ~= nil and #QuestValidator.Validate(Quests) == 0)
+	check("quest9_is_talia_main_quest", quest.giver == "talia" and quest.kind == "main")
+	check("quest9_requires_level9_and_quest8", quest.requires ~= nil and quest.requires.level == 9 and quest.requires.quests[1] == "paths_of_magic")
+
+	-- Access
+	check("quest9_not_offered_below_level_9", QuestEngine.Accept(ready(8), "novice_trial", quest, Quests, 90).ok == false)
+	local noPrev = newProfile(9)
+	check("quest9_not_offered_without_quest8", QuestEngine.Accept(noPrev, "novice_trial", quest, Quests, 90).ok == false)
+
+	-- Reaching the level alone is not enough; the current level counts right after accepting
+	local early = ready(9)
+	check("quest9_accepts_at_level_9_after_quest_8", QuestEngine.Accept(early, "novice_trial", quest, Quests, 91).ok == true)
+	QuestEngine.RecordLevelForQuest(early, "novice_trial", quest, 9, 91)
+	check("quest9_level_progress_starts_at_current_level", early.quests.novice_trial.objectives.reach_level_10 == 9)
+	QuestEngine.RecordLevel(early, Quests, 10, 92)
+	check("quest9_level_10_alone_does_not_complete", early.quests.novice_trial.state == "active" and early.quests.novice_trial.objectives.reach_level_10 == 10)
+
+	-- Kills alone are not enough either; the wrong enemy counts for nothing
+	local profile = ready(9)
+	QuestEngine.Accept(profile, "novice_trial", quest, Quests, 93)
+	QuestEngine.RecordLevelForQuest(profile, "novice_trial", quest, 9, 93)
+	kills(profile, "training_dummy", 5)
+	kills(profile, "cindermote", 2)
+	check("quest9_wrong_enemies_do_not_count", profile.quests.novice_trial.objectives.kill_shadows == 0 and profile.quests.novice_trial.objectives.kill_defiled == 0)
+	kills(profile, "shadow", 5)
+	kills(profile, "defiled", 3)
+	kills(profile, "breacher", 3)
+	check("quest9_all_kills_without_level_10_stay_active", profile.quests.novice_trial.state == "active" and profile.quests.novice_trial.objectives.kill_breachers == 3)
+	QuestEngine.RecordLevel(profile, Quests, 10, 94)
+	check("quest9_completes_with_kills_and_level_10", profile.quests.novice_trial.state == "completed")
+
+	-- Reward: admission flag and a little XP, nothing permanent
+	local turn = QuestEngine.TurnIn(profile, "novice_trial", quest, 95)
+	local xpOk, moduleGiven = false, false
+	for _, reward in turn.rewards or {} do
+		if reward.kind == "xp" and reward.amount == 50 then
+			xpOk = true
+		end
+		if reward.kind == "module" then
+			moduleGiven = true
+		end
+	end
+	check("quest9_turn_in_gives_admission_flag_and_xp_only", turn.ok == true and xpOk and not moduleGiven and profile.flags.novice_trial_done == true)
+	check("quest9_reward_only_once", QuestEngine.TurnIn(profile, "novice_trial", quest, 96).ok == false)
+
+	-- Balance: the required kills alone give the 100 XP that level 9 -> 10 costs
+	local killXp = 0
+	for _, objective in quest.objectives do
+		if objective.kind == "kill" then
+			killXp += Enemies[objective.targetId].xpReward * objective.count
+		end
+	end
+	check("quest9_kill_xp_covers_one_level", killXp >= LevelsCfg.xpPerLevel)
+	local neutral = true
+	for _, objective in quest.objectives do
+		if string.sub(objective.targetId, 1, 5) == "elem_" or objective.targetId == "cindermote" then
+			neutral = false
+		end
+	end
+	check("quest9_objectives_are_neutral", neutral)
+
+	-- Dialogue
+	local function selectTalia(map: { [string]: string })
+		return DialogueRules.Select("talia", function(questId: string): string
+			return map[questId] or "locked"
+		end, Quests, Dialogues.quests, Dialogues.idle, { capacity = "4" })
+	end
+	check("dialogue_talia_offers_quest_9", selectTalia({ novice_trial = "available" }).questId == "novice_trial" and selectTalia({ novice_trial = "available" }).kind == "offer")
+	check("dialogue_talia_quest_9_active_text", selectTalia({ novice_trial = "active" }).kind == "active" and #selectTalia({ novice_trial = "active" }).lines > 0)
+	check("dialogue_talia_takes_back_quest_9", selectTalia({ novice_trial = "completed" }).action == "turnin")
+end
+
 do
 	local okRegistry, Registry = pcall(function()
 		return require(script.Parent.Services.Registry)
