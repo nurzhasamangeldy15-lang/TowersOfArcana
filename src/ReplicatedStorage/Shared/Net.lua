@@ -42,6 +42,7 @@ local specs: { RemoteSpec } = {
 	{ name = "ChooseOrder", kind = "Function", direction = "ClientToServer" },
 	{ name = "CutscenePlay", kind = "Event", direction = "ServerToClient" },
 	{ name = "CutsceneDone", kind = "Event", direction = "ClientToServer" },
+	{ name = "SiegeState", kind = "Event", direction = "ServerToClient" },
 }
 
 Net.Specs = specs

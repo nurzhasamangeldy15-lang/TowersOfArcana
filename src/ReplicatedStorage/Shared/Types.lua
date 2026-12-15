@@ -395,6 +395,17 @@ export type BossSnapshot = {
 	attackInterval: number,
 }
 
+export type SiegeSnapshot = {
+	active: boolean,
+	phase: number,
+	wave: number,
+	totalWaves: number,
+	enemiesRemaining: number,
+	status: "idle" | "phase1_wave" | "phase1_cleared" | "boss_fight" | "completed" | "failed",
+	title: string?,
+	message: string?,
+}
+
 export type TowerDef = {
 	name: string,
 	element: ElementId,
