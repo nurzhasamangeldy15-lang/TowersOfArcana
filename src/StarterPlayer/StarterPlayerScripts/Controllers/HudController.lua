@@ -19,71 +19,82 @@ local Types = require(ReplicatedStorage.Shared.Types)
 type CombatSnapshot = Types.CombatSnapshot
 type Profile = Types.Profile
 
-local COLORS = {
-	panel = Color3.fromRGB(22, 20, 24),
-	stroke = Color3.fromRGB(196, 150, 70),
-	track = Color3.fromRGB(12, 11, 14),
-	gold = Color3.fromRGB(232, 200, 130),
-	text = Color3.fromRGB(240, 234, 224),
-	hp = Color3.fromRGB(196, 74, 52),
-	hpLow = Color3.fromRGB(232, 56, 40),
-	focus = Color3.fromRGB(70, 190, 224),
-	xp = Color3.fromRGB(226, 176, 70),
-	shield = Color3.fromRGB(134, 226, 255),
-}
+local UiTheme = require(script.Parent:WaitForChild("UiTheme"))
+local COLORS = UiTheme.C
 
 local BAR_TWEEN = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local GHOST_TWEEN = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0.35)
 local FOCUS_STEP = 0.1
+local LOW_HP = 0.3
 
 local HudController = {}
 
 local hpFill: Frame
+local hpGhost: Frame
 local hpText: TextLabel
 local focusFill: Frame
 local focusText: TextLabel
 local xpFill: Frame
 local levelText: TextLabel
 local shieldChip: TextLabel
+local shieldBar: Frame
 
+local hpPulse: Tween? = nil
 local latestCombat: CombatSnapshot? = nil
 local combatReceivedAt = 0
 
 local function corner(inst: GuiObject, radius: number)
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, radius)
-	c.Parent = inst
+	UiTheme.corner(inst, radius)
 end
 
-local function makeBar(parent: Instance, order: number, height: number, color: Color3, withText: boolean): (Frame, TextLabel)
+-- A bar: dark track with a thin gold-dim frame, a glossy fill and an optional centred number.
+local function makeBar(parent: Instance, y: number, height: number, color: Color3, withText: boolean): (Frame, TextLabel, Frame)
 	local track = Instance.new("Frame")
-	track.LayoutOrder = order
-	track.Size = UDim2.new(1, 0, 0, height)
+	track.Position = UDim2.fromOffset(72, y)
+	track.Size = UDim2.fromOffset(186, height)
 	track.BackgroundColor3 = COLORS.track
-	track.BackgroundTransparency = 0.2
+	track.BackgroundTransparency = 0.05
 	track.BorderSizePixel = 0
 	track.ClipsDescendants = true
 	track.Parent = parent
 	corner(track, math.floor(height / 2))
+	local trackStroke = Instance.new("UIStroke")
+	trackStroke.Color = COLORS.goldDim
+	trackStroke.Transparency = 0.55
+	trackStroke.Thickness = 1
+	trackStroke.Parent = track
+
+	local ghost = Instance.new("Frame")
+	ghost.Name = "Ghost"
+	ghost.Size = UDim2.fromScale(1, 1)
+	ghost.BackgroundColor3 = Color3.fromRGB(255, 226, 200)
+	ghost.BackgroundTransparency = 0.45
+	ghost.BorderSizePixel = 0
+	ghost.Visible = false
+	ghost.Parent = track
+	corner(ghost, math.floor(height / 2))
 
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
 	fill.BackgroundColor3 = color
 	fill.BorderSizePixel = 0
+	fill.ZIndex = 2
 	fill.Parent = track
 	corner(fill, math.floor(height / 2))
+	UiTheme.gloss(fill)
 
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.Font = UiTheme.BOLD_FONT
 	label.TextSize = 11
 	label.TextColor3 = COLORS.text
-	label.TextStrokeTransparency = 0.6
-	label.ZIndex = 2
+	label.TextStrokeTransparency = 0.45
+	label.ZIndex = 5
 	label.Visible = withText
 	label.Parent = track
-	return fill, label
+	return fill, label, ghost
 end
 
 local function setFill(fill: Frame, ratio: number)
@@ -98,34 +109,16 @@ local function build()
 	gui.DisplayOrder = 2
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
+	-- Fixed-size panel: the tower panel sits right under it (see TowerController), so the height must not change.
 	local panel = Instance.new("Frame")
 	panel.Name = "Panel"
 	panel.Position = UDim2.fromOffset(12, 8)
-	panel.Size = UDim2.fromOffset(230, 0)
-	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.BackgroundColor3 = COLORS.panel
-	panel.BackgroundTransparency = 0.25
+	panel.Size = UDim2.fromOffset(270, 78)
+	panel.BackgroundTransparency = 0.12
 	panel.BorderSizePixel = 0
 	panel.Parent = gui
-	corner(panel, 10)
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = COLORS.stroke
-	stroke.Transparency = 0.6
-	stroke.Thickness = 1
-	stroke.Parent = panel
-
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, 7)
-	padding.PaddingBottom = UDim.new(0, 7)
-	padding.PaddingLeft = UDim.new(0, 9)
-	padding.PaddingRight = UDim.new(0, 9)
-	padding.Parent = panel
-
-	local layout = Instance.new("UIListLayout")
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 4)
-	layout.Parent = panel
+	UiTheme.skin(panel, 12, 0.2)
+	UiTheme.cornerDiamonds(panel, 7, COLORS.gold)
 
 	-- Phones: smaller HUD.
 	local scale = Instance.new("UIScale")
@@ -142,39 +135,103 @@ local function build()
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	end
 
-	local top = Instance.new("Frame")
-	top.LayoutOrder = 1
-	top.Size = UDim2.new(1, 0, 0, 16)
-	top.BackgroundTransparency = 1
-	top.Parent = panel
+	-- Level crest: a round badge with a gold ring.
+	local crest = Instance.new("Frame")
+	crest.Name = "Crest"
+	crest.Position = UDim2.fromOffset(10, 12)
+	crest.Size = UDim2.fromOffset(52, 52)
+	crest.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	crest.BorderSizePixel = 0
+	crest.Parent = panel
+	corner(crest, 26)
+	UiTheme.skin(crest, 26, 0)
+	local crestFill = crest:FindFirstChild("SkinFill")
+	if crestFill and crestFill:IsA("UIGradient") then
+		crestFill.Color = ColorSequence.new(Color3.fromRGB(70, 52, 96), Color3.fromRGB(22, 17, 32))
+	end
+
+	local crestCaption = Instance.new("TextLabel")
+	crestCaption.BackgroundTransparency = 1
+	crestCaption.Position = UDim2.fromOffset(0, 8)
+	crestCaption.Size = UDim2.new(1, 0, 0, 10)
+	crestCaption.Font = UiTheme.BOLD_FONT
+	crestCaption.TextSize = 9
+	crestCaption.TextColor3 = COLORS.muted
+	crestCaption.Text = "УР"
+	crestCaption.Parent = crest
 
 	levelText = Instance.new("TextLabel")
-	levelText.Size = UDim2.new(0.5, 0, 1, 0)
 	levelText.BackgroundTransparency = 1
-	levelText.Font = Enum.Font.GothamBold
-	levelText.TextSize = 13
-	levelText.TextColor3 = COLORS.gold
-	levelText.TextXAlignment = Enum.TextXAlignment.Left
-	levelText.Text = "Ур. --"
-	levelText.Parent = top
+	levelText.Position = UDim2.fromOffset(0, 16)
+	levelText.Size = UDim2.new(1, 0, 0, 28)
+	levelText.Font = UiTheme.TITLE_FONT
+	levelText.TextSize = 24
+	levelText.Text = "-"
+	levelText.Parent = crest
+	UiTheme.goldText(levelText)
 
+	local hpGhostFrame: Frame
+	hpFill, hpText, hpGhostFrame = makeBar(panel, 13, 20, COLORS.hp, true)
+	hpGhost = hpGhostFrame
+	-- Quarter ticks on the HP bar.
+	local hpTrack = hpFill.Parent :: Frame
+	for _, fraction in { 0.25, 0.5, 0.75 } do
+		local tick = Instance.new("Frame")
+		tick.Position = UDim2.fromScale(fraction, 0.25)
+		tick.Size = UDim2.new(0, 1, 0.5, 0)
+		tick.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		tick.BackgroundTransparency = 0.82
+		tick.BorderSizePixel = 0
+		tick.ZIndex = 4
+		tick.Parent = hpTrack
+	end
+	-- Shield: a thin ice bar along the top edge of the HP bar.
+	shieldBar = Instance.new("Frame")
+	shieldBar.Size = UDim2.new(0, 0, 0, 3)
+	shieldBar.BackgroundColor3 = COLORS.shield
+	shieldBar.BorderSizePixel = 0
+	shieldBar.ZIndex = 6
+	shieldBar.Visible = false
+	shieldBar.Parent = hpTrack
+
+	local focusTrackFill: Frame
+	focusFill, focusText, focusTrackFill = makeBar(panel, 39, 15, COLORS.focus, true)
+	focusTrackFill.Visible = false
+	UiTheme.shimmer(focusFill.Parent :: Frame, 3.2, Color3.fromRGB(220, 250, 255))
+
+	xpFill = (makeBar(panel, 60, 6, COLORS.xp, false))
+	xpFill.Size = UDim2.fromScale(0, 1)
+
+	-- The shield countdown hangs off the lower edge of the panel like a small tab.
 	shieldChip = Instance.new("TextLabel")
 	shieldChip.AnchorPoint = Vector2.new(1, 0)
-	shieldChip.Position = UDim2.fromScale(1, 0)
-	shieldChip.Size = UDim2.new(0.5, 0, 1, 0)
-	shieldChip.BackgroundTransparency = 1
-	shieldChip.Font = Enum.Font.GothamBold
-	shieldChip.TextSize = 12
+	shieldChip.Position = UDim2.new(1, -14, 1, -3)
+	shieldChip.Size = UDim2.fromOffset(104, 17)
+	shieldChip.BackgroundColor3 = Color3.fromRGB(22, 46, 64)
+	shieldChip.BackgroundTransparency = 0.05
+	shieldChip.BorderSizePixel = 0
+	shieldChip.Font = UiTheme.BOLD_FONT
+	shieldChip.TextSize = 11
 	shieldChip.TextColor3 = COLORS.shield
-	shieldChip.TextXAlignment = Enum.TextXAlignment.Right
 	shieldChip.Text = ""
 	shieldChip.Visible = false
-	shieldChip.Parent = top
+	shieldChip.ZIndex = 8
+	shieldChip.Parent = panel
+	corner(shieldChip, 8)
+	local chipStroke = Instance.new("UIStroke")
+	chipStroke.Color = COLORS.shield
+	chipStroke.Transparency = 0.45
+	chipStroke.Parent = shieldChip
+end
 
-	hpFill, hpText = makeBar(panel, 2, 16, COLORS.hp, true)
-	focusFill, focusText = makeBar(panel, 3, 13, COLORS.focus, true)
-	xpFill = makeBar(panel, 4, 5, COLORS.xp, false)
-	xpFill.Size = UDim2.fromScale(0, 1)
+local function setLowHealthPulse(on: boolean)
+	if on and hpPulse == nil then
+		hpPulse = UiTheme.breathe(hpFill, "BackgroundTransparency", 0, 0.4, 0.55)
+	elseif not on and hpPulse ~= nil then
+		hpPulse:Cancel()
+		hpPulse = nil
+		hpFill.BackgroundTransparency = 0
+	end
 end
 
 local function refreshCombat()
@@ -183,8 +240,18 @@ local function refreshCombat()
 		return
 	end
 	local hpRatio = if state.maxHealth > 0 then math.clamp(state.health / state.maxHealth, 0, 1) else 0
+	local previousSize = hpFill.Size.X.Scale
 	setFill(hpFill, hpRatio)
-	hpFill.BackgroundColor3 = if hpRatio <= 0.35 then COLORS.hpLow else COLORS.hp
+	-- The pale "ghost" bar trails behind when health drops, so a hit is easy to read.
+	if hpRatio < previousSize - 0.005 then
+		hpGhost.Visible = true
+		hpGhost.Size = UDim2.fromScale(previousSize, 1)
+		TweenService:Create(hpGhost, GHOST_TWEEN, { Size = UDim2.fromScale(hpRatio, 1) }):Play()
+	elseif hpRatio >= previousSize then
+		hpGhost.Visible = false
+	end
+	hpFill.BackgroundColor3 = if hpRatio <= LOW_HP then COLORS.hpLow else COLORS.hp
+	setLowHealthPulse(hpRatio <= LOW_HP and state.health > 0)
 	hpText.Text = string.format("%d / %d", math.max(0, math.floor(state.health)), state.maxHealth)
 
 	local elapsed = math.max(0, os.clock() - combatReceivedAt)
@@ -196,13 +263,16 @@ local function refreshCombat()
 	if state.shield > 0 and shieldRemaining > 0 then
 		shieldChip.Visible = true
 		shieldChip.Text = string.format("Щит %d · %.0fс", state.shield, shieldRemaining)
+		shieldBar.Visible = true
+		shieldBar.Size = UDim2.new(math.clamp(state.shield / math.max(1, state.maxHealth), 0.05, 1), 0, 0, 3)
 	else
 		shieldChip.Visible = false
+		shieldBar.Visible = false
 	end
 end
 
 local function refreshProfile(profile: Profile)
-	levelText.Text = string.format("Ур. %d", profile.level)
+	levelText.Text = tostring(profile.level)
 	if profile.level >= Levels.cap then
 		setFill(xpFill, 1)
 	else

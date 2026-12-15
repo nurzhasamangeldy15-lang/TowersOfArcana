@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Places = require(game:GetService("ReplicatedStorage").Shared.Config.Places)
+local UiTheme = require(script.Parent.UiTheme)
 
 local CHECK_INTERVAL = 0.25
 local REPEAT_COOLDOWN = 45
@@ -25,6 +26,7 @@ local PlaceBannerController = {}
 local titleLabel: TextLabel
 local subtitleLabel: TextLabel
 local lineFrame: Frame
+local diamondFrame: Frame
 local currentId: string? = nil
 local lastShownAt: { [string]: number } = {}
 local showToken = 0
@@ -35,6 +37,7 @@ local function setTransparency(value: number)
 	subtitleLabel.TextTransparency = value
 	subtitleLabel.TextStrokeTransparency = 0.6 + value * 0.4
 	lineFrame.BackgroundTransparency = 0.3 + value * 0.7
+	diamondFrame.BackgroundTransparency = 0.1 + value * 0.9
 end
 
 local function build()
@@ -48,34 +51,45 @@ local function build()
 	local holder = Instance.new("Frame")
 	holder.AnchorPoint = Vector2.new(0.5, 0)
 	holder.Position = UDim2.new(0.5, 0, 0, 56)
-	holder.Size = UDim2.fromOffset(360, 64)
+	holder.Size = UDim2.fromOffset(420, 72)
 	holder.BackgroundTransparency = 1
 	holder.Parent = gui
 
 	titleLabel = Instance.new("TextLabel")
-	titleLabel.Size = UDim2.new(1, 0, 0, 30)
+	titleLabel.Size = UDim2.new(1, 0, 0, 36)
 	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = Enum.Font.GothamBold
-	titleLabel.TextSize = 24
+	titleLabel.Font = UiTheme.TITLE_FONT
+	titleLabel.TextSize = 30
 	titleLabel.TextColor3 = GOLD
 	titleLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 8)
 	titleLabel.Parent = holder
+	UiTheme.goldText(titleLabel)
 
 	lineFrame = Instance.new("Frame")
 	lineFrame.AnchorPoint = Vector2.new(0.5, 0)
-	lineFrame.Position = UDim2.new(0.5, 0, 0, 33)
-	lineFrame.Size = UDim2.fromOffset(150, 1)
-	lineFrame.BackgroundColor3 = GOLD
+	lineFrame.Position = UDim2.new(0.5, 0, 0, 41)
+	lineFrame.Size = UDim2.fromOffset(260, 1)
+	lineFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	lineFrame.BorderSizePixel = 0
 	lineFrame.Parent = holder
+	-- The rule fades out toward both ends; a diamond sits in the middle.
+	local lineGradient = Instance.new("UIGradient")
+	lineGradient.Color = ColorSequence.new(UiTheme.C.gold, UiTheme.C.goldBright)
+	lineGradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	lineGradient.Parent = lineFrame
+	diamondFrame = UiTheme.diamond(holder, 7, UiTheme.C.gold, Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0, 41))
 
 	subtitleLabel = Instance.new("TextLabel")
-	subtitleLabel.Position = UDim2.fromOffset(0, 37)
+	subtitleLabel.Position = UDim2.fromOffset(0, 47)
 	subtitleLabel.Size = UDim2.new(1, 0, 0, 18)
 	subtitleLabel.BackgroundTransparency = 1
-	subtitleLabel.Font = Enum.Font.Gotham
+	subtitleLabel.Font = UiTheme.BODY_FONT
 	subtitleLabel.TextSize = 14
-	subtitleLabel.TextColor3 = Color3.fromRGB(220, 212, 200)
+	subtitleLabel.TextColor3 = Color3.fromRGB(214, 198, 168)
 	subtitleLabel.TextStrokeColor3 = Color3.fromRGB(10, 8, 8)
 	subtitleLabel.Parent = holder
 
