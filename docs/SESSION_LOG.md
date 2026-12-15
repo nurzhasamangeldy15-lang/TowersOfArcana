@@ -427,3 +427,14 @@ Spellbook показывает три состояния (usable, owned but pend
 - `Config/Dialogues.lua`: добавлены черновые реплики Тальи и Ирвена (намёк из катсцены 2: «Это не набег, это поиск»).
 - `SpellCompilerSelfTest.server.lua`: добавлено 11 проверок для квеста 9 (требования по уровню и квесту 8, последовательность целей, награды, диалоги).
 **Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок.
+
+## 2026-12-15 (Фаза 3: выбор Ордена на 10 уровне)
+Ветка `feat/order-choice` (поверх `feat/quest-9`).
+**Сделано:**
+- `Config/Orders.lua`: 3 Ордена первого релиза (`red` Красный / Огонь, `white` Белый / Ветер, `brown` Коричневый / Земля), роли, описания, ключевые особенности, привязка к `elem_ember` / `elem_wind` / `elem_stone`.
+- `Shared/OrderRules.lua`: чистая проверка `CanChoose` (уровень >= 10, Орден ещё не выбран, id Ордена валиден).
+- `Types.lua`, `CharacterData.lua` (`GetOrderId`), `PlayerDataService.lua`: схема профиля v8 (безопасная миграция с v7, поле `orderId: string?`, метод `SetOrder`), `Net.lua`: `ChooseOrder` (`RemoteFunction`).
+- `Services/OrderService.lua` (+ `Services/Registry.lua`): серверная проверка с лимитом частоты (0.5 с), запись Ордена и выдача базовой стихии Ордена через `ModuleService:Unlock`.
+- `Controllers/OrderController.lua` (+ `Controllers/Registry.lua`, `MenuController.lua`): окно «Выбор Ордена» в стиле `UiTheme` со светящимися сферами стихий, описаниями, двухшаговым подтверждением (защита от случайного клика) и пунктом «Орден» в меню (M).
+- `SpellCompilerSelfTest.server.lua`: 10 проверок (`orders_*`, `order_rules_*`, `reconcile_v7_to_v8_*`, `character_data_get_order_id`).
+**Проверка в Studio:** Play → `Passed N, Failed 0`, без красных ошибок; меню (M) → «Орден».

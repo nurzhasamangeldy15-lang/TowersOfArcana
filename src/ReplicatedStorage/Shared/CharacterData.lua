@@ -47,4 +47,11 @@ function CharacterData.GetSpells(profile: Profile?): SpellBook?
 	return profile.spells
 end
 
+function CharacterData.GetOrderId(profile: Profile?): string?
+	if not profile then
+		return nil
+	end
+	return profile.orderId
+end
+
 return CharacterData

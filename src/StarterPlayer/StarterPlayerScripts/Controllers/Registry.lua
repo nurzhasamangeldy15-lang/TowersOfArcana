@@ -13,6 +13,7 @@ local Controllers: { Controller } = {
 	require(controllersFolder:WaitForChild("LoadoutController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("StaffBuilderController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("SpellbookController") :: ModuleScript) :: Controller,
+	require(controllersFolder:WaitForChild("OrderController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("MasteryController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("HitFeedbackController") :: ModuleScript) :: Controller,
 	require(controllersFolder:WaitForChild("PlayerDamageFeedbackController") :: ModuleScript) :: Controller,

@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local StaffBuilderController = require(script.Parent.StaffBuilderController)
 local SpellbookController = require(script.Parent.SpellbookController)
+local OrderController = require(script.Parent.OrderController)
 
 local UiTheme = require(script.Parent.UiTheme)
 
@@ -41,11 +42,13 @@ type Entry = {
 local windows: { [string]: Window } = {
 	spellbook = { isOpen = SpellbookController.IsOpen, setOpen = SpellbookController.SetOpen },
 	staff = { isOpen = StaffBuilderController.IsOpen, setOpen = StaffBuilderController.SetOpen },
+	order = { isOpen = OrderController.IsOpen, setOpen = OrderController.SetOpen },
 }
 
 local entries: { Entry } = {
 	{ id = "spellbook", title = "Книга заклинаний", window = windows.spellbook },
 	{ id = "staff", title = "Конструктор заклинаний", window = windows.staff },
+	{ id = "order", title = "Орден", window = windows.order },
 	{ id = "character", title = "Персонаж", window = nil, soon = "скоро" },
 	{ id = "inventory", title = "Инвентарь", window = nil, soon = "скоро" },
 	{ id = "settings", title = "Настройки", window = nil, soon = "скоро" },

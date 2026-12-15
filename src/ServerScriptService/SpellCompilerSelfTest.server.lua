@@ -3458,4 +3458,57 @@ do
 	check("quest9_dialogue_talia_turnin", readyDlg.questId == "novice_trial" and readyDlg.action == "turnin")
 end
 
+-- Phase 3: Orders config, OrderRules, schema v8 reconcile, CharacterData.GetOrderId
+do
+	local Orders = require(ReplicatedStorage.Shared.Config.Orders)
+	local OrderRules = require(ReplicatedStorage.Shared.OrderRules)
+	local CharacterData = require(ReplicatedStorage.Shared.CharacterData)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+
+	check("orders_has_three_release_orders", #Orders.List == 3 and Orders.ById.red ~= nil and Orders.ById.white ~= nil and Orders.ById.brown ~= nil)
+	check("orders_each_has_valid_element_module", (function(): boolean
+		for _, id in Orders.List do
+			local def = Orders.ById[id]
+			if not def or not def.elementModule or ModuleRegistry.Get(def.elementModule) == nil then
+				return false
+			end
+		end
+		return true
+	end)())
+
+	local pLow = PlayerDataService.CreateDefaultProfile()
+	pLow.level = 9
+	local okLow, errLow = OrderRules.CanChoose(pLow, "red")
+	check("order_rules_blocks_below_level_10", not okLow and errLow == "level_too_low")
+
+	local pReady = PlayerDataService.CreateDefaultProfile()
+	pReady.level = 10
+	local okBad, errBad = OrderRules.CanChoose(pReady, "purple")
+	check("order_rules_rejects_unknown_order", not okBad and errBad == "bad_order")
+
+	local okRed, errRed = OrderRules.CanChoose(pReady, "red")
+	check("order_rules_allows_level_10_without_order", okRed and errRed == nil)
+
+	pReady.orderId = "red"
+	check("character_data_get_order_id", CharacterData.GetOrderId(pReady) == "red" and CharacterData.GetOrderId(nil) == nil)
+	local okSecond, errSecond = OrderRules.CanChoose(pReady, "white")
+	check("order_rules_blocks_second_order", not okSecond and errSecond == "already_in_order")
+
+	-- Schema v7 profile reconciles cleanly to v8 with orderId = nil, and v8 preserves valid orderId
+	local v7 = PlayerDataService.CreateDefaultProfile()
+	v7.schemaVersion = 7
+	local recV7 = PlayerDataService.ReconcileProfile(v7)
+	check("reconcile_v7_to_v8_succeeds", recV7 ~= nil and recV7.schemaVersion == 8 and recV7.orderId == nil)
+
+	local v8 = PlayerDataService.CreateDefaultProfile()
+	v8.orderId = "white"
+	local recV8 = PlayerDataService.ReconcileProfile(v8)
+	check("reconcile_v8_preserves_order_id", recV8 ~= nil and recV8.orderId == "white")
+
+	local v8Bad = PlayerDataService.CreateDefaultProfile()
+	v8Bad.orderId = "bogus"
+	local recV8Bad = PlayerDataService.ReconcileProfile(v8Bad)
+	check("reconcile_v8_drops_invalid_order_id", recV8Bad ~= nil and recV8Bad.orderId == nil)
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

@@ -1,0 +1,87 @@
+--!strict
+
+--[[
+	First-release playable Orders (magic schools) chosen at level 10 (PROJECT_CONTEXT 3.1).
+	Data-driven: adding a new Order only requires adding an entry here and its modules in ModuleRegistry.
+]]
+
+export type OrderId = "red" | "white" | "brown"
+
+export type OrderDef = {
+	id: OrderId,
+	name: string,
+	shortName: string,
+	element: string,
+	elementModule: string,
+	role: string,
+	envoyId: string,
+	accent: Color3,
+	description: string,
+	highlights: { string },
+}
+
+local Orders = {}
+
+Orders.RequiredLevel = 10
+
+Orders.List = { "red", "white", "brown" } :: { OrderId }
+
+Orders.ById = {
+	red = {
+		id = "red",
+		name = "Красный Орден",
+		shortName = "Красный",
+		element = "ember",
+		elementModule = "elem_ember",
+		role = "Урон и взрывы",
+		envoyId = "kai_ember",
+		accent = Color3.fromRGB(240, 110, 52),
+		description = "Путь огня и натиска. Поджоги, взрывы и выжженные зоны — сокрушительная сила, требующая контроля над жаром.",
+		highlights = {
+			"Стихия: Огонь (Ember)",
+			"Высокий урон и поджог по целям",
+			"Доступ к модулям Красного Ордена",
+		},
+	},
+	white = {
+		id = "white",
+		name = "Белый Орден",
+		shortName = "Белый",
+		element = "gale",
+		elementModule = "elem_wind",
+		role = "Мобильность и контроль",
+		envoyId = "laris_veil",
+		accent = Color3.fromRGB(122, 220, 176),
+		description = "Путь ветра и предвидения. Толчки, притяжение и вихри управляют полем боя ещё до первого удара.",
+		highlights = {
+			"Стихия: Ветер (Wind)",
+			"Отбрасывание и контроль дистанции",
+			"Доступ к модулям Белого Ордена",
+		},
+	},
+	brown = {
+		id = "brown",
+		name = "Коричневый Орден",
+		shortName = "Коричневый",
+		element = "stone",
+		elementModule = "elem_stone",
+		role = "Защита и зоны",
+		envoyId = "orm_dolmen",
+		accent = Color3.fromRGB(176, 140, 96),
+		description = "Путь камня и стойкости. Прочные щиты, осколки и ударные волны превращают мага в живую крепость.",
+		highlights = {
+			"Стихия: Земля (Stone)",
+			"Усиление защиты и площади взрыва",
+			"Доступ к модулям Коричневого Ордена",
+		},
+	},
+} :: { [string]: OrderDef }
+
+function Orders.Get(orderId: string?): OrderDef?
+	if orderId == nil then
+		return nil
+	end
+	return Orders.ById[orderId]
+end
+
+return Orders
