@@ -290,7 +290,7 @@ do
 			and defaultProfile.modules.deliveries.projectile == true
 			and defaultProfile.modules.deliveries.beam == false
 			and defaultProfile.modules.deliveries.ward == false
-			and defaultProfile.modules.elements.ember == true
+			and defaultProfile.modules.elements.ember == false
 			and defaultProfile.modules.elements.wind == false
 			and defaultProfile.modules.elements.stone == false
 			and defaultProfile.modules.augments.split == false
@@ -522,9 +522,9 @@ do
 	local defaultProfile = PlayerDataService.CreateDefaultProfile()
 	local ownedUnlocked, totalModules = ModuleRegistry.CountUnlocked(defaultProfile, true)
 	check("module_registry_total_9", totalModules == 12)
-	check("module_registry_default_owned_2", ownedUnlocked == 2)
+	check("module_registry_default_owned_2", ownedUnlocked == 1)
 	check("module_registry_starter_projectile", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "projectile", true))
-	check("module_registry_starter_ember", ModuleRegistry.IsUnlockedInProfile(defaultProfile, "ember", true))
+	check("module_registry_starter_ember", not ModuleRegistry.IsUnlockedInProfile(defaultProfile, "ember", true))
 	check("module_registry_locked_beam", not ModuleRegistry.IsUnlockedInProfile(defaultProfile, "beam", true))
 	check("module_registry_locked_wind", not ModuleRegistry.IsUnlockedInProfile(defaultProfile, "wind", true))
 
@@ -942,7 +942,9 @@ do
 	local bareSlotProfile = PlayerDataService.CreateDefaultProfile()
 	bareSlotProfile.level = 5
 	bareSlotProfile.unlockedModules.mod_explosion = true
+	bareSlotProfile.unlockedModules.elem_ember = true
 	bareSlotProfile.modules.augments.explosion = true
+	bareSlotProfile.modules.elements.ember = true
 	bareSlotProfile.spells = {
 		primary = {
 			augments = { "mod_explosion" },
@@ -1465,6 +1467,7 @@ do
 	baseV5.level = 12
 	baseV5.unlockedModules.mod_explosion = true
 	baseV5.unlockedModules.mod_ward = true
+	baseV5.unlockedModules.elem_ember = true
 	baseV5.unlockedModules.elem_stone = true
 	baseV5.mastery.ember = { xp = 250, rank = 1 }
 	baseV5.spells = {
@@ -1505,6 +1508,7 @@ do
 	local overCapSave = PlayerDataService.CreateDefaultProfile()
 	overCapSave.schemaVersion = 6
 	overCapSave.level = 12
+	overCapSave.unlockedModules.elem_ember = true
 	overCapSave.spells = {
 		primary = {
 			delivery = "mod_projectile",
@@ -1540,6 +1544,7 @@ do
 	testProfile.level = 12
 	testProfile.unlockedModules.mod_explosion = true
 	testProfile.unlockedModules.mod_split = true
+	testProfile.unlockedModules.elem_ember = true
 
 	local allowUnlocked = function(id: string): boolean
 		return testProfile.unlockedModules[id] == true
@@ -3791,6 +3796,31 @@ do
 		return id == "mod_projectile"
 	end)
 	check("slot3_sequence_builds_when_paid", built3 ~= nil and err3 == nil)
+end
+
+-- Chapter 1: Clean Neutral Start (Ember unlocked via Red Order Lv 10, starter = mod_projectile only)
+do
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+	local ModuleService = require(script.Parent.Services.ModuleService)
+
+	local fresh = PlayerDataService.CreateDefaultProfile()
+	check("neutral_start_only_projectile", fresh.unlockedModules.mod_projectile == true and fresh.unlockedModules.elem_ember ~= true)
+
+	local neutralRecipe, neutralErr = ModuleService.ValidateAndBuildSequenceRecipe(fresh, "primary", { "mod_projectile" }, function(id)
+		return id == "mod_projectile"
+	end, function(id)
+		return id == "mod_projectile"
+	end)
+	check("neutral_spell_compiles_without_element", neutralRecipe ~= nil and neutralErr == nil and neutralRecipe.element == nil)
+
+	fresh.unlockedModules.elem_ember = true
+	fresh.modules.elements.ember = true
+	fresh.level = 9
+	check("neutral_ember_blocked_lv9_no_order", not ModuleRegistry.IsUsableInProfile(fresh, "ember", true))
+	fresh.level = 10
+	check("neutral_ember_blocked_lv10_no_order", not ModuleRegistry.IsUsableInProfile(fresh, "ember", true))
+	fresh.orderId = "red"
+	check("neutral_ember_usable_lv10_red_order", ModuleRegistry.IsUsableInProfile(fresh, "ember", true))
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

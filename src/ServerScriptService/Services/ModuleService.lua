@@ -25,7 +25,7 @@ type Profile = Types.Profile
 type SpellRecipe = Types.SpellRecipe
 
 local IS_STUDIO = RunService:IsStudio()
-local STARTER_COMPONENTS = { "mod_projectile", "elem_ember" }
+local STARTER_COMPONENTS = { "mod_projectile" }
 local DEBUG_SPELL_ID = "arcane_delete"
 local DEBUG_TEST_LEVEL = 12
 local DEBUG_TEST_MODULES = {
@@ -167,7 +167,6 @@ function ModuleService:OnPlayerReady(player: Player)
 	if spells and spells.primary == nil then
 		PlayerDataService:SetSpellRecipe(player, "primary", {
 			delivery = "mod_projectile",
-			element = "elem_ember",
 			augments = {},
 		})
 	end
