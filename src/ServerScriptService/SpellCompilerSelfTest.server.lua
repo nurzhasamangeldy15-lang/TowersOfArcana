@@ -290,7 +290,7 @@ do
 			and defaultProfile.modules.deliveries.projectile == true
 			and defaultProfile.modules.deliveries.beam == false
 			and defaultProfile.modules.deliveries.ward == false
-			and defaultProfile.modules.elements.ember == true
+			and defaultProfile.modules.elements.ember == false
 			and defaultProfile.modules.elements.wind == false
 			and defaultProfile.modules.elements.stone == false
 			and defaultProfile.modules.augments.split == false
