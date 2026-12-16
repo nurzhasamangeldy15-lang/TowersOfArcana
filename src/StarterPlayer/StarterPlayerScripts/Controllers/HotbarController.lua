@@ -83,6 +83,7 @@ local latestProfile: Profile? = nil
 local latestCombat: CombatSnapshot? = nil
 local combatReceivedAt = 0
 local requestCast: RemoteFunction
+local requestBuySlot3: RemoteFunction
 local toastLabel: TextLabel
 local toastSerial = 0
 local casting = false
@@ -131,10 +132,22 @@ local function devUnlockAll(): boolean
 	return ModuleRegistry.IsDevUnlockAll()
 end
 
+local function getRecipeForSlot(spells: Types.SpellBook?, spellSlot: string): Types.SpellRecipe?
+	if not spells then
+		return nil
+	end
+	if spellSlot == "defense" then
+		return spells.defense
+	elseif spellSlot == "slot3" then
+		return spells.slot3
+	end
+	return spells.primary
+end
+
 -- Name, cost and base cooldown of the spell in a slot (same compile calls the old buttons used).
 local function describeSpell(profile: Profile, spellSlot: string): (string?, number, number, string?)
 	local spells = CharacterData.GetSpells(profile)
-	local recipe = if spells then (if spellSlot == "defense" then spells.defense else spells.primary) else nil
+	local recipe = getRecipeForSlot(spells, spellSlot)
 	if recipe == nil then
 		return nil, 0, 0, nil
 	end
@@ -171,7 +184,7 @@ local function recompute()
 		local spellBook = CharacterData.GetSpells(profile)
 		local holdsSpell = false
 		if slotKey ~= nil and spellBook ~= nil then
-			holdsSpell = (if slotKey == "defense" then spellBook.defense else spellBook.primary) ~= nil
+			holdsSpell = getRecipeForSlot(spellBook, slotKey) ~= nil
 		end
 		view.locked = Hotbar.LockedText(view.def, profile.flags, devUnlockAll(), holdsSpell)
 		view.hasSpell = false
@@ -288,7 +301,22 @@ local function castSlot(view: SlotView)
 		return
 	end
 	if view.locked ~= nil then
-		toast(if view.def.spellSlot == nil then "Слот пока недоступен" else "Откроется на " .. view.locked)
+		if view.def.spellSlot == "slot3" then
+			task.spawn(function()
+				local ok, res = pcall(function(): ActionResult
+					return requestBuySlot3:InvokeServer()
+				end)
+				if not ok then
+					toast("Нет связи с сервером")
+				elseif not res.ok then
+					toast("Слот R откроется за Robux (настройте GamePassId)")
+				else
+					toast("Слот 3 (R) открыт!")
+				end
+			end)
+			return
+		end
+		toast(if view.def.spellSlot == nil then "Слот пока недоступен" else "Откроется: " .. view.locked)
 		return
 	end
 	if not view.hasSpell or view.def.spellSlot == nil then
@@ -323,7 +351,8 @@ local function build()
 	local holder = Instance.new("Frame")
 	holder.AnchorPoint = Vector2.new(0.5, 1)
 	holder.Position = UDim2.new(0.5, 0, 1, -12)
-	holder.Size = UDim2.fromOffset(SLOT_SIZE * 2 + SLOT_GAP, SLOT_SIZE * 2 + SLOT_GAP)
+	local slotCount = math.max(2, #Hotbar.slots)
+	holder.Size = UDim2.fromOffset(slotCount * SLOT_SIZE + (slotCount - 1) * SLOT_GAP, SLOT_SIZE * 2 + SLOT_GAP)
 	holder.BackgroundTransparency = 1
 	holder.Parent = gui
 
@@ -503,6 +532,7 @@ end
 
 function HotbarController.Start(remotes: Folder)
 	requestCast = remotes:WaitForChild("RequestCast") :: RemoteFunction
+	requestBuySlot3 = remotes:WaitForChild("RequestBuySlot3") :: RemoteFunction
 	build()
 	render()
 

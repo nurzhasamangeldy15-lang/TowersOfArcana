@@ -3445,7 +3445,7 @@ end
 do
 	local HotbarCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Hotbar)
 	local slots = HotbarCfg.slots
-	check("hotbar_two_spell_slots_in_order", #slots == 2 and slots[1].index == 1 and slots[2].index == 2)
+	check("hotbar_two_spell_slots_in_order", #slots == 3 and slots[1].index == 1 and slots[2].index == 2 and slots[3].index == 3)
 	local questDone = { fire_guardian_done = true }
 	check("hotbar_slot1_always_open", HotbarCfg.LockedText(slots[1], {}, false, false) == nil)
 	check("hotbar_slot2_locked_without_quest", HotbarCfg.LockedText(slots[2], {}, false, false) ~= nil)
@@ -3751,6 +3751,46 @@ do
 	local afterSiegeFlags = { paths_of_magic_done = true, rift_commander_done = true }
 	local postMiro = DialogueRules.Select("miro", noQuests, QuestsCfg, Dialogues.quests, Dialogues.idle, {}, afterSiegeFlags, Dialogues.idleByFlag)
 	check("lv9_warning_off_after_siege", postMiro.kind == "idle" and postMiro.lines[1].t == Dialogues.idle.miro.lines[1].t)
+end
+
+-- Chapter 1 Finale: Memory Shard relic + Robux Spell Slot 3
+do
+	local Relics = require(ReplicatedStorage.Shared.Config.Relics)
+	local Shop = require(ReplicatedStorage.Shared.Config.Shop)
+	local SlotAccess = require(ReplicatedStorage.Shared.SlotAccess)
+	local HotbarCfg = require(ReplicatedStorage.Shared.Config.Hotbar)
+	local StavesCfg = require(ReplicatedStorage.Shared.Config.Staves)
+	local StaffData = require(ReplicatedStorage.Shared.StaffData)
+	local Net = require(ReplicatedStorage.Shared.Net)
+	local ShopService = require(script.Parent.Services.ShopService)
+	local PlayerDataService = require(script.Parent.Services.PlayerDataService)
+	local ModuleService = require(script.Parent.Services.ModuleService)
+
+	check("relic_memory_shard_defined", Relics.ById.memory_shard ~= nil and Relics.ById.memory_shard.flag == "fire_guardian_done")
+	check("relic_owned_empty_before_quest5", #Relics.Owned({}) == 0 and #Relics.Owned(nil) == 0)
+	local owned = Relics.Owned({ fire_guardian_done = true })
+	check("relic_owned_after_quest5", #owned == 1 and owned[1].id == "memory_shard")
+
+	check("slot3_locked_by_default", not SlotAccess.IsUnlocked({}, "slot3", false))
+	check("slot3_open_with_paid_flag", SlotAccess.IsUnlocked({ paid_slot_3 = true }, "slot3", false))
+	check("slot3_hotbar_defined_r", #HotbarCfg.slots >= 3 and HotbarCfg.slots[3].spellSlot == "slot3" and HotbarCfg.slots[3].key == Enum.KeyCode.R)
+	check("hotbar_slot3_locked_without_flag", HotbarCfg.LockedText(HotbarCfg.slots[3], {}, false, false) ~= nil)
+	check("hotbar_slot3_open_with_flag", HotbarCfg.LockedText(HotbarCfg.slots[3], { paid_slot_3 = true }, false, false) == nil)
+	check("slot3_staff_default_valid", StavesCfg.slotDefaults.slot3 ~= nil and StaffData.CapacityForSlot("slot3") == 4)
+
+	check("shop_net_buy_slot3_defined", Net.Get("RequestBuySlot3") ~= nil and Net.Get("RequestBuySlot3").direction == "ClientToServer")
+	check("shop_flag_matches_slotaccess", Shop.Slot3Flag == SlotAccess.UnlockFlags.slot3)
+	check("shop_service_methods", typeof(ShopService.OnPlayerReady) == "function" and typeof(ShopService.RequestSlot3Purchase) == "function")
+	check("shop_never_free_on_live", not ShopService.CanGrantFreeInEnv(false, 0) and ShopService.CanGrantFreeInEnv(true, 0) and not ShopService.CanGrantFreeInEnv(true, 12345))
+
+	local p3 = PlayerDataService.CreateDefaultProfile()
+	p3.flags.paid_slot_3 = true
+	local built3, err3 = ModuleService.ValidateAndBuildSequenceRecipe(p3, "slot3", { "mod_projectile" }, function(id)
+		return id == "mod_projectile"
+	end, function(id)
+		return id == "mod_projectile"
+	end)
+	check("slot3_sequence_builds_when_paid", built3 ~= nil and err3 == nil)
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

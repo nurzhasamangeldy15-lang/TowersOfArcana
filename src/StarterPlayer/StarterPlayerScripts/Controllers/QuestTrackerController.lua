@@ -10,6 +10,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Quests = require(ReplicatedStorage.Shared.Config.Quests)
+local Relics = require(ReplicatedStorage.Shared.Config.Relics)
 local QuestTracker = require(ReplicatedStorage.Shared.QuestTracker)
 
 local QuestTrackerController = {}
@@ -20,6 +21,7 @@ local listFrame: Frame? = nil
 local toggleButton: TextButton? = nil
 local collapsed = false
 local latestQuests: { [string]: any } = {}
+local latestFlags: { [string]: boolean } = {}
 local confirmQuestId: string? = nil
 local confirmToken = 0
 
@@ -67,8 +69,10 @@ local function refresh()
 	end
 	clearList()
 	local entries = QuestTracker.Build(latestQuests, Quests)
-	toggleButton.Text = if collapsed then string.format("Задания (%d) ▸", #entries) else "Задания ▾"
-	listFrame.Visible = not collapsed and #entries > 0
+	local ownedRelics = Relics.Owned(latestFlags)
+	local totalItems = #entries + #ownedRelics
+	toggleButton.Text = if collapsed then string.format("Журнал (%d) ▸", totalItems) else "Журнал ▾"
+	listFrame.Visible = not collapsed and totalItems > 0
 	if collapsed then
 		return
 	end
@@ -140,6 +144,27 @@ local function refresh()
 			end)
 		end
 	end
+
+	if #ownedRelics > 0 then
+		local relicBlock = Instance.new("Frame")
+		relicBlock.LayoutOrder = #entries + 1
+		relicBlock.Size = UDim2.new(1, 0, 0, 0)
+		relicBlock.AutomaticSize = Enum.AutomaticSize.Y
+		relicBlock.BackgroundTransparency = 1
+		relicBlock.Parent = listFrame
+		local relicLayout = Instance.new("UIListLayout")
+		relicLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		relicLayout.Padding = UDim.new(0, 2)
+		relicLayout.Parent = relicBlock
+
+		addLabel(relicBlock, "Артефакты", 15, Color3.fromRGB(196, 152, 255), 1, true)
+		for relicIdx, relic in ownedRelics do
+			local baseOrder = relicIdx * 10
+			addLabel(relicBlock, "◆ " .. relic.name, 14, Color3.fromRGB(224, 196, 255), baseOrder + 1, true)
+			addLabel(relicBlock, relic.effect, 13, Color3.fromRGB(170, 224, 180), baseOrder + 2)
+			addLabel(relicBlock, relic.description, 12, Color3.fromRGB(205, 198, 214), baseOrder + 3)
+		end
+	end
 end
 
 local function build()
@@ -177,7 +202,7 @@ local function build()
 	toggle.Font = Enum.Font.GothamBold
 	toggle.TextSize = 14
 	toggle.TextColor3 = Color3.fromRGB(232, 194, 124)
-	toggle.Text = "Задания ▾"
+	toggle.Text = "Журнал ▾"
 	toggle.Parent = root
 	local toggleCorner = Instance.new("UICorner")
 	toggleCorner.CornerRadius = UDim.new(0, 9)
@@ -243,6 +268,7 @@ function QuestTrackerController.Start(remotes: Folder)
 			return
 		end
 		latestQuests = payload.quests
+		latestFlags = if typeof(payload.flags) == "table" then payload.flags else {}
 		refresh()
 	end)
 end

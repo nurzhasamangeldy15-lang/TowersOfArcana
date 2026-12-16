@@ -602,6 +602,28 @@ Spellbook показывает три состояния (usable, owned but pend
    - Финальный дизайн UI (единый редизайн меню, инвентаря/книги заклинаний, посохов, диалогов, адаптация под мобильные устройства).
    - Инфраструктура: DataStore тестирование нагрузки, анти-эксплойт аудит, аналитика, `luau-analyze` в CI.
 
+## 2026-12-16 («Осколок Памяти» в журнале + 3D-модель + 3-й слот заклинаний за Robux)
+Ветка `feat/memory-shard-and-slot3` (от `feat/level9-warnings`).
+
+**Сделано:**
+- **3D-модель «Осколка Памяти» (Sculta):** создана модель тёмного дымчатого кристалла со светящимся фиолетовым ядром и вырезанной древней руной по референсу автора — `assets/models/memory_shard.glb` (экспортирована в `.glb`, проверена рендером `WT=ok NM=0 B=0 g=0`).
+- **Упоминание в Журнале:**
+  - `Config/Relics.lua`: описан сюжетный артефакт `memory_shard` (`fire_guardian_done`, название, эффект на слот E, описание, путь к 3D-модели).
+  - `QuestTrackerController.lua`: трекер переименован в «Журнал», при получении `fire_guardian_done` отображается блок **«Артефакты»** с «Осколком Памяти».
+- **3-й слот заклинаний (`slot3`, клавиша `R`, Robux):**
+  - `Types.lua`, `SlotAccess.lua`, `Config/Staves.lua`, `Config/Hotbar.lua`: добавлен `slot3` с флагом `paid_slot_3`, клавишей `R` и вместимостью 4.
+  - `Config/Shop.lua`, `Net.lua`, `ShopService.lua` (+ `Services/Registry.lua`): серверная логика покупки через Roblox `MarketplaceService` GamePass (`Slot3GamePassId` в `Config/Shop.lua`, пока `0` — бесплатная разблокировка запрещена на live-серверах и доступна только для теста в Studio).
+  - `PlayerDataService.lua`, `ModuleService.lua`, `CombatService.lua`: сохранение и валидация `spells.slot3`, `UnlockPaidSlot3` через `Transact`, серверная защита от каста/записи закрытого `slot3`.
+  - `HotbarController.lua`, `StaffBuilderController.lua`: поддержка 3-го слота (`Слот R`) в хотбаре и Конструкторе заклинаний, запуск покупки по клику на закрытый слот R.
+- `SpellCompilerSelfTest.server.lua`: добавлены 13 проверок для `Relics`, `slot3`, `Hotbar`, `ShopService` и `ValidateAndBuildSequenceRecipe`.
+
+**Где мы остановились и что делать дальше (по порядку):**
+1. **Слить ветки на GitHub:** создать PR `feat/memory-shard-and-slot3` → `main` (он включает всю цепочку доработки Главы 1) или слить ветки по очереди.
+2. **Проверить в Studio (`Play`):** убедиться в `Passed N, Failed 0` и отсутствии красных ошибок. Потестировать Журнал с «Осколком Памяти» после квеста 5 и клик по `Слот R · Robux` в Конструкторе (M) или на хотбаре (в Studio при `Slot3GamePassId == 0` слот R сразу откроется для проверки). При желании импортировать `assets/models/memory_shard.glb` в Roblox Studio через Asset Manager.
+3. **Перед публикацией в Roblox Live:** создать GamePass в настройках игры и вписать его ID в `src/ReplicatedStorage/Shared/Config/Shop.lua` (`Shop.Slot3GamePassId`).
+4. **Дальше:** баланс 1–10 ур. (и удаление `ember` из стартовых модулей), вступительная кат-сцена `awakening_fall`, затем системы 10+ уровня (посохи-сущности, башни Белого/Коричневого Орденов, предрелизная полировка графики/UI/звука).
+
+
 
 
 

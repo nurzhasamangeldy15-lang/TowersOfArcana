@@ -49,6 +49,7 @@ Staves.defs = {
 Staves.slotDefaults = {
 	primary = "starter_staff",
 	defense = "starter_staff",
+	slot3 = "starter_staff",
 } :: { [string]: string }
 
 Staves.fallbackId = "starter_staff"

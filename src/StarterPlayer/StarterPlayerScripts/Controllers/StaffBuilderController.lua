@@ -122,7 +122,14 @@ local function extractSequenceFromSlot(profile: Profile?, slot: SpellSlotId): { 
 	if not profile or not profile.spells then
 		return {}
 	end
-	local recipe: SpellRecipe? = if slot == "defense" then profile.spells.defense else profile.spells.primary
+	local recipe: SpellRecipe? = nil
+	if slot == "defense" then
+		recipe = profile.spells.defense
+	elseif slot == "slot3" then
+		recipe = profile.spells.slot3
+	else
+		recipe = profile.spells.primary
+	end
 	if not recipe then
 		return {}
 	end
@@ -301,6 +308,7 @@ end
 function StaffBuilderController.Start(remotes: Folder)
 	local snapshot = remotes:WaitForChild("ProfileSnapshot") :: RemoteEvent
 	local requestSetSpellSequence = remotes:WaitForChild("RequestSetSpellSequence") :: RemoteFunction
+	local requestBuySlot3 = remotes:WaitForChild("RequestBuySlot3") :: RemoteFunction
 
 	local player = Players.LocalPlayer
 	local playerGui = player:WaitForChild("PlayerGui")
@@ -548,11 +556,11 @@ function StaffBuilderController.Start(remotes: Folder)
 	-- Right column: staff tabs, spell description, save
 	local function makeTab(xScale: number, xOffset: number): TextButton
 		local btn = Instance.new("TextButton")
-		btn.Size = UDim2.new(0.5, -12, 0, 32)
+		btn.Size = UDim2.new(1 / 3, -9, 0, 32)
 		btn.Position = UDim2.new(xScale, xOffset, 0, 8)
 		btn.BackgroundColor3 = COLORS.cardBg
 		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 12
+		btn.TextSize = 11
 		btn.TextColor3 = COLORS.textSecondary
 		btn.AutoButtonColor = false
 		btn.Parent = rightCol
@@ -560,9 +568,11 @@ function StaffBuilderController.Start(remotes: Folder)
 		return btn
 	end
 	local primarySlotBtn = makeTab(0, 8)
-	local defenseSlotBtn = makeTab(0.5, 4)
+	local defenseSlotBtn = makeTab(1 / 3, 4)
+	local slot3Btn = makeTab(2 / 3, 1)
 	local primaryStroke = addStroke(primarySlotBtn, COLORS.cardStroke, 1.5, 0.3)
 	local defenseStroke = addStroke(defenseSlotBtn, COLORS.cardStroke, 1.5, 0.3)
+	local slot3Stroke = addStroke(slot3Btn, COLORS.cardStroke, 1.5, 0.3)
 
 	local previewScroll = Instance.new("ScrollingFrame")
 	previewScroll.Position = UDim2.fromOffset(8, 48)
@@ -691,14 +701,14 @@ function StaffBuilderController.Start(remotes: Folder)
 		statusLabel.TextColor3 = color or COLORS.textSecondary
 	end
 
-	local function isDefenseUnlocked(profile: Profile?): boolean
+	local function isSlotUnlocked(profile: Profile?, slotName: SpellSlotId): boolean
 		if ModuleRegistry.IsDevUnlockAll() then
 			return true
 		end
 		if not profile then
-			return false
+			return slotName == "primary"
 		end
-		return SlotAccess.IsUnlocked(profile.flags, "defense", false)
+		return SlotAccess.IsUnlocked(profile.flags, slotName, false)
 	end
 
 	local function styleTab(btn: TextButton, stroke: UIStroke, text: string, active: boolean, locked: boolean)
@@ -709,10 +719,13 @@ function StaffBuilderController.Start(remotes: Folder)
 	end
 
 	local function refreshSlotButtons()
-		local defenseOpen = isDefenseUnlocked(latestProfile)
+		local defenseOpen = isSlotUnlocked(latestProfile, "defense")
+		local slot3Open = isSlotUnlocked(latestProfile, "slot3")
 		styleTab(primarySlotBtn, primaryStroke, "Слот Q", selectedSlot == "primary", false)
-		local defenseText = if defenseOpen then "Слот E" else "Слот E · закрыт"
+		local defenseText = if defenseOpen then "Слот E" else "Слот E · квест"
 		styleTab(defenseSlotBtn, defenseStroke, defenseText, selectedSlot == "defense", not defenseOpen)
+		local slot3Text = if slot3Open then "Слот R" else "Слот R · Robux"
+		styleTab(slot3Btn, slot3Stroke, slot3Text, selectedSlot == "slot3", not slot3Open)
 	end
 
 	local function addWarningBadge(text: string, bgColor: Color3, textColor: Color3, order: number)
@@ -1146,11 +1159,31 @@ function StaffBuilderController.Start(remotes: Folder)
 	end)
 
 	defenseSlotBtn.MouseButton1Click:Connect(function()
-		if not isDefenseUnlocked(latestProfile) then
+		if not isSlotUnlocked(latestProfile, "defense") then
 			setStatus("Слот E открывается за квест: " .. SlotAccess.QuestHint .. ".", COLORS.warnYellowText)
 			return
 		end
 		loadSlotSequence("defense")
+	end)
+
+	slot3Btn.MouseButton1Click:Connect(function()
+		if not isSlotUnlocked(latestProfile, "slot3") then
+			setStatus("Открываем покупку 3-го слота...", COLORS.warnYellowText)
+			task.spawn(function()
+				local ok, res = pcall(function(): ActionResult
+					return requestBuySlot3:InvokeServer()
+				end)
+				if not ok then
+					setStatus("Нет связи с сервером.", COLORS.warnRedText)
+				elseif not res.ok then
+					setStatus("Слот R откроется за Robux (настройте GamePassId).", COLORS.warnYellowText)
+				else
+					setStatus("Слот R открыт!", COLORS.titleText)
+				end
+			end)
+			return
+		end
+		loadSlotSequence("slot3")
 	end)
 
 	local function swap(a: number, b: number)

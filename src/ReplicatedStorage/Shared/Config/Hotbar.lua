@@ -21,11 +21,12 @@ local Hotbar = {}
 -- One staff slot at the bottom; keys Z and 1 draw / stow it (StaffController).
 Hotbar.staffKeys = { Enum.KeyCode.One, Enum.KeyCode.Z }
 
--- Spell slots: shown above the staff slot, only while the staff is drawn. Q and E cast.
--- Later slots (Order spell at level 10, paid slots) are added here, e.g. R and F.
+-- Spell slots: shown above the staff slot, only while the staff is drawn. Q, E, and R cast.
+-- Slot 1 (Q) is open from start, Slot 2 (E) opens via Quest 5 (Memory Shard), Slot 3 (R) is paid (Robux).
 Hotbar.slots = {
 	{ index = 1, spellSlot = "primary", key = Enum.KeyCode.Q, keyText = "Q", lockedText = "" },
 	{ index = 2, spellSlot = "defense", key = Enum.KeyCode.E, keyText = "E", lockedText = "Квест" },
+	{ index = 3, spellSlot = "slot3", key = Enum.KeyCode.R, keyText = "R", lockedText = "Robux" },
 } :: { SlotDef }
 
 -- Locked text if the slot cannot be used, nil if it is open. Slots without a spell slot are always locked.
