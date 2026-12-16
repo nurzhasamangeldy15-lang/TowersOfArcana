@@ -10,15 +10,17 @@
 
 local SlotAccess = {}
 
--- Spell slot -> story flag that opens it. A slot that is missing here is always open.
+-- Spell slot -> story or purchase flag that opens it. A slot that is missing here is always open.
 SlotAccess.UnlockFlags = {
 	defense = "fire_guardian_done",
+	slot3 = "paid_slot_3",
 } :: { [string]: string }
 
 -- Short hint for a closed slot (shown in the UI).
 SlotAccess.QuestHint = "Квест «Огненный страж»"
+SlotAccess.Slot3Hint = "Доступно за Robux"
 
-local KNOWN_SLOTS = { primary = true, defense = true }
+local KNOWN_SLOTS = { primary = true, defense = true, slot3 = true }
 
 -- Legacy loadout slots (Config/Levels.slots names) that are also spell slots. Other loadout slots
 -- (offense, utility, signature) have no spell slot and keep their plain level rule.

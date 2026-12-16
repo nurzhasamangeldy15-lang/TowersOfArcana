@@ -19,6 +19,7 @@ local TrialAccess = require(script.Parent.TrialAccess)
 local InteractionRules = require(ReplicatedStorage.Shared.InteractionRules)
 local AreaSelfHit = require(ReplicatedStorage.Shared.AreaSelfHit)
 local StaffData = require(ReplicatedStorage.Shared.StaffData)
+local SlotAccess = require(ReplicatedStorage.Shared.SlotAccess)
 local ModuleRegistry = require(ReplicatedStorage.Shared.ModuleRegistry)
 local Modules = require(ReplicatedStorage.Shared.Config.Modules)
 local Mastery = require(ReplicatedStorage.Shared.Config.Mastery)
@@ -100,6 +101,7 @@ local ContributionDefault = Contribution.Default
 local VALID_SPELL_SLOTS: { [string]: boolean } = {
 	primary = true,
 	defense = true,
+	slot3 = true,
 }
 
 local STUDIO_DEBUG_ABILITIES: { [string]: boolean } = if IS_STUDIO
@@ -1420,6 +1422,8 @@ local function resolveRecipeForSlot(profile: Profile, spellSlot: SpellSlotId): S
 	end
 	if spellSlot == "defense" then
 		return spells.defense
+	elseif spellSlot == "slot3" then
+		return spells.slot3
 	end
 	return spells.primary
 end
@@ -1431,6 +1435,9 @@ local function compileEquippedSpell(
 ): (CompiledSpell?, ErrorCode?, SpellCompileV2Result?)
 	-- A trial spell (quest encounter) is server-made and temporary: it skips the ownership checks.
 	local trialRecipe = TrialAccess.GetRecipe(player, spellSlot)
+	if trialRecipe == nil and spellSlot == "slot3" and not SlotAccess.IsUnlocked(profile.flags, spellSlot, ModuleRegistry.IsDevUnlockAll()) then
+		return nil, "not_unlocked"
+	end
 	local recipe = trialRecipe or resolveRecipeForSlot(profile, spellSlot)
 	if not recipe then
 		return nil, "not_equipped"

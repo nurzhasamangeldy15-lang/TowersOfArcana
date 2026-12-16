@@ -45,6 +45,7 @@ local LEGACY_COMPONENT_UNLOCKS: { [string]: { string } } = {
 local SPELL_SLOT_TO_LEVEL_SLOT: { [string]: string } = {
 	primary = "core",
 	defense = "defense",
+	slot3 = "slot3",
 }
 
 local started = false

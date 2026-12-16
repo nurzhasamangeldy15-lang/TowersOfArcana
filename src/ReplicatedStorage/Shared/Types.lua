@@ -160,11 +160,12 @@ export type SpellRecipe = {
 	sequence: { string }?,
 }
 
-export type SpellSlotId = "primary" | "defense"
+export type SpellSlotId = "primary" | "defense" | "slot3"
 
 export type SpellBook = {
 	primary: SpellRecipe?,
 	defense: SpellRecipe?,
+	slot3: SpellRecipe?,
 }
 
 export type MasteryCategoryId = "projectile" | "beam" | "ward" | "ember" | "wind"

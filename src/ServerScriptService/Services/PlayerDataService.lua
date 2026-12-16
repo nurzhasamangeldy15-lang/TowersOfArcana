@@ -71,6 +71,7 @@ local VALID_SLOTS: { [string]: boolean } = {
 local VALID_SPELL_SLOTS: { [string]: boolean } = {
 	primary = true,
 	defense = true,
+	slot3 = true,
 }
 local LEGACY_COMPONENT_UNLOCKS: { [string]: { string } } = {
 	cinder_spark = { "mod_projectile", "elem_ember" },
@@ -144,6 +145,8 @@ local function getSpellSlot(spells: SpellBook, spellSlot: string): SpellRecipe?
 		return spells.primary
 	elseif spellSlot == "defense" then
 		return spells.defense
+	elseif spellSlot == "slot3" then
+		return spells.slot3
 	end
 	return nil
 end
@@ -153,6 +156,8 @@ local function writeSpellSlot(spells: SpellBook, spellSlot: string, recipe: Spel
 		spells.primary = recipe
 	elseif spellSlot == "defense" then
 		spells.defense = recipe
+	elseif spellSlot == "slot3" then
+		spells.slot3 = recipe
 	end
 end
 
@@ -1553,6 +1558,20 @@ function PlayerDataService:SetMinimumLevelForDebug(player: Player, minLevel: num
 	end
 	session.profile.level = minLevel
 	push(player, session.profile)
+	return { ok = true }
+end
+
+function PlayerDataService:UnlockPaidSlot3(player: Player): ActionResult
+	local ok, res = PlayerDataService:Transact(player, function(profile)
+		if profile.flags.paid_slot_3 == true then
+			return true
+		end
+		profile.flags.paid_slot_3 = true
+		return true
+	end)
+	if not ok then
+		return { ok = false, error = tostring(res) }
+	end
 	return { ok = true }
 end
 
