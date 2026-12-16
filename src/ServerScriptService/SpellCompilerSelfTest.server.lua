@@ -3445,7 +3445,7 @@ end
 do
 	local HotbarCfg = require(game:GetService("ReplicatedStorage").Shared.Config.Hotbar)
 	local slots = HotbarCfg.slots
-	check("hotbar_two_spell_slots_in_order", #slots == 2 and slots[1].index == 1 and slots[2].index == 2)
+	check("hotbar_two_spell_slots_in_order", #slots == 3 and slots[1].index == 1 and slots[2].index == 2 and slots[3].index == 3)
 	local questDone = { fire_guardian_done = true }
 	check("hotbar_slot1_always_open", HotbarCfg.LockedText(slots[1], {}, false, false) == nil)
 	check("hotbar_slot2_locked_without_quest", HotbarCfg.LockedText(slots[2], {}, false, false) ~= nil)

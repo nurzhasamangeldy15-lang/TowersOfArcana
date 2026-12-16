@@ -45,27 +45,6 @@ local function clearList()
 			child:Destroy()
 		end
 	end
-
-	if #ownedRelics > 0 then
-		local relicBlock = Instance.new("Frame")
-		relicBlock.LayoutOrder = #entries + 1
-		relicBlock.Size = UDim2.new(1, 0, 0, 0)
-		relicBlock.AutomaticSize = Enum.AutomaticSize.Y
-		relicBlock.BackgroundTransparency = 1
-		relicBlock.Parent = listFrame
-		local relicLayout = Instance.new("UIListLayout")
-		relicLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		relicLayout.Padding = UDim.new(0, 2)
-		relicLayout.Parent = relicBlock
-
-		addLabel(relicBlock, "Артефакты", 15, Color3.fromRGB(196, 152, 255), 1, true)
-		for relicIdx, relic in ownedRelics do
-			local baseOrder = relicIdx * 10
-			addLabel(relicBlock, "◆ " .. relic.name, 14, Color3.fromRGB(224, 196, 255), baseOrder + 1, true)
-			addLabel(relicBlock, relic.effect, 13, Color3.fromRGB(170, 224, 180), baseOrder + 2)
-			addLabel(relicBlock, relic.description, 12, Color3.fromRGB(205, 198, 214), baseOrder + 3)
-		end
-	end
 end
 
 local function addLabel(parent: Instance, text: string, size: number, color: Color3, order: number, bold: boolean?): TextLabel
