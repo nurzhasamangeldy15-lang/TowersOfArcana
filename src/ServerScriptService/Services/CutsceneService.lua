@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Signal = require(script.Parent.Parent.Internal.Signal)
 local PlayerDataService = require(script.Parent.PlayerDataService)
@@ -73,7 +74,28 @@ function CutsceneService:Start()
 	end)
 end
 
-function CutsceneService:OnPlayerReady(_player: Player) end
+function CutsceneService:OnPlayerReady(player: Player)
+	local profile = PlayerDataService:GetProfile(player)
+	if not profile then
+		return
+	end
+	if Workspace:GetAttribute("DevNoCutscenes") == true then
+		return
+	end
+	local flagId = Cutscenes.FlagFor("awakening_fall")
+	if profile.level == 1 and profile.flags.awakened_done ~= true and profile.flags[flagId] ~= true then
+		task.spawn(function()
+			local character = player.Character or player.CharacterAdded:Wait()
+			if character then
+				character:WaitForChild("HumanoidRootPart", 5)
+			end
+			task.wait(0.8)
+			if player.Parent and not CutsceneService:IsPlaying(player) then
+				CutsceneService:Play(player, "awakening_fall", Refuge.origin, false)
+			end
+		end)
+	end
+end
 
 function CutsceneService:IsPlaying(player: Player): boolean
 	return activeCutscenes[player] ~= nil
