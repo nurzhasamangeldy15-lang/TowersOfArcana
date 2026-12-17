@@ -3832,13 +3832,21 @@ do
 	tempFolder.Name = "__SelfTestStageB"
 	for _, npcId in { "talia", "archivist", "miro", "kai_ember", "laris_veil", "orm_dolmen" } do
 		local model, body, head = CharacterModelBuilder.BuildNpcModel(npcId, npcId, "Test", CFrame.new(0, 0, 0), tempFolder)
-		check("stage_b_npc_model_" .. npcId, model.PrimaryPart == body and head:IsA("BasePart") and body:IsA("BasePart"))
+		check(
+			"stage_b_npc_model_" .. npcId,
+			model.PrimaryPart == body
+				and head:IsA("BasePart")
+				and body:IsA("BasePart")
+				and model:GetAttribute("AnimatedRig") == "npc"
+				and model:FindFirstChild("RigHead") ~= nil
+				and model:FindFirstChild("RigTorso") ~= nil
+		)
 	end
 	tempFolder:Destroy()
 
 	for _, enemyId in { "shadow", "defiled", "breacher", "cindermote", "rift_commander", "training_dummy" } do
 		local eModel = CharacterModelBuilder.BuildEnemyModel(enemyId, "Test_" .. enemyId, Vector3.new(0, 2000, 0))
-		check("stage_b_enemy_model_" .. enemyId, eModel.PrimaryPart ~= nil and eModel:FindFirstChild("Body") ~= nil)
+		check("stage_b_enemy_model_" .. enemyId, eModel.PrimaryPart ~= nil and eModel:FindFirstChild("Body", true) ~= nil)
 		eModel:Destroy()
 	end
 
