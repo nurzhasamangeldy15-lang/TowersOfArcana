@@ -256,11 +256,11 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 	local doorW = def.doorWidth or 8
 	local doorH = 9.5
 
-	-- Stone foundation & wooden floor
-	makePart(model, "Foundation", Vector3.new(w + 2, 2.2, d + 2), CFrame.new(c + Vector3.new(0, groundY + 1.1, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
-	makePart(model, "InteriorFloor", Vector3.new(w - 1, 0.3, d - 1), CFrame.new(c + Vector3.new(0, groundY + 0.25, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
+	-- Stone foundation recessed below floor level so interior wooden floor sits flush at groundY + 0.12
+	makePart(model, "Foundation", Vector3.new(w + 2.4, 1.2, d + 2.4), CFrame.new(c + Vector3.new(0, groundY - 0.55, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
+	makePart(model, "InteriorFloor", Vector3.new(w - 0.6, 0.24, d - 0.6), CFrame.new(c + Vector3.new(0, groundY + 0.02, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
 
-	-- Walls (door on south face)
+	-- Walls (door on south face) + stone base skirt & rich half-timber framing inside/outside
 	local sideW = (w - doorW) / 2
 	makePart(model, "Wall_North", Vector3.new(w, h, wallT), CFrame.new(c + Vector3.new(0, groundY + h / 2, -d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
 	makePart(model, "Wall_West", Vector3.new(wallT, h, d), CFrame.new(c + Vector3.new(-w / 2, groundY + h / 2, 0)), PALETTE.plaster, Enum.Material.SmoothPlastic)
@@ -269,11 +269,28 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 	makePart(model, "Wall_South_E", Vector3.new(sideW, h, wallT), CFrame.new(c + Vector3.new(doorW / 2 + sideW / 2, groundY + h / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
 	makePart(model, "Wall_South_Header", Vector3.new(doorW, h - doorH, wallT), CFrame.new(c + Vector3.new(0, groundY + doorH + (h - doorH) / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
 
-	-- Half-timber framing beams
-	for i, corner in { Vector3.new(1, 0, 1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, -1) } do
-		makePart(model, "TimberPost_" .. tostring(i), Vector3.new(2.2, h, 2.2), CFrame.new(c + Vector3.new(corner.X * w / 2, groundY + h / 2, corner.Z * d / 2)), PALETTE.wood, Enum.Material.Wood)
+	-- Stone wainscot skirt + horizontal & vertical timber beams visible inside and outside
+	makePart(model, "StoneSkirt_N", Vector3.new(w + 0.8, 3.0, wallT + 0.6), CFrame.new(c + Vector3.new(0, groundY + 1.5, -d / 2)), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "StoneSkirt_W", Vector3.new(wallT + 0.6, 3.0, d + 0.8), CFrame.new(c + Vector3.new(-w / 2, groundY + 1.5, 0)), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "StoneSkirt_E", Vector3.new(wallT + 0.6, 3.0, d + 0.8), CFrame.new(c + Vector3.new(w / 2, groundY + 1.5, 0)), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "BeamRail_N", Vector3.new(w + 0.4, 0.9, wallT + 0.5), CFrame.new(c + Vector3.new(0, groundY + 7.2, -d / 2)), PALETTE.wood, Enum.Material.Wood)
+	makePart(model, "BeamRail_W", Vector3.new(wallT + 0.5, 0.9, d + 0.4), CFrame.new(c + Vector3.new(-w / 2, groundY + 7.2, 0)), PALETTE.wood, Enum.Material.Wood)
+	makePart(model, "BeamRail_E", Vector3.new(wallT + 0.5, 0.9, d + 0.4), CFrame.new(c + Vector3.new(w / 2, groundY + 7.2, 0)), PALETTE.wood, Enum.Material.Wood)
+
+	for _, bx in { -w * 0.25, 0, w * 0.25 } do
+		makePart(model, "Stud_N_" .. tostring(bx), Vector3.new(1.0, h, wallT + 0.4), CFrame.new(c + Vector3.new(bx, groundY + h / 2, -d / 2)), PALETTE.wood, Enum.Material.Wood)
 	end
-	makePart(model, "StoneSkirt_North", Vector3.new(w + 0.6, 3.6, wallT + 0.5), CFrame.new(c + Vector3.new(0, groundY + 1.8, -d / 2)), PALETTE.stone, Enum.Material.Cobblestone)
+	for _, bz in { -d * 0.25, d * 0.25 } do
+		makePart(model, "Stud_W_" .. tostring(bz), Vector3.new(wallT + 0.4, h, 1.0), CFrame.new(c + Vector3.new(-w / 2, groundY + h / 2, bz)), PALETTE.wood, Enum.Material.Wood)
+		makePart(model, "Stud_E_" .. tostring(bz), Vector3.new(wallT + 0.4, h, 1.0), CFrame.new(c + Vector3.new(w / 2, groundY + h / 2, bz)), PALETTE.wood, Enum.Material.Wood)
+	end
+	for i, corner in { Vector3.new(1, 0, 1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, -1) } do
+		makePart(model, "TimberPost_" .. tostring(i), Vector3.new(2.2, h, 2.2), CFrame.new(c + Vector3.new(corner.X * w / 2, groundY + h / 2, corner.Z * d / 2)), PALETTE.woodDark, Enum.Material.Wood)
+	end
+	-- Door frame architrave
+	makePart(model, "DoorFrame_L", Vector3.new(1.2, doorH, wallT + 0.6), CFrame.new(c + Vector3.new(-doorW / 2 - 0.5, groundY + doorH / 2, d / 2)), PALETTE.woodDark, Enum.Material.Wood)
+	makePart(model, "DoorFrame_R", Vector3.new(1.2, doorH, wallT + 0.6), CFrame.new(c + Vector3.new(doorW / 2 + 0.5, groundY + doorH / 2, d / 2)), PALETTE.woodDark, Enum.Material.Wood)
+	makePart(model, "DoorFrame_Top", Vector3.new(doorW + 2.2, 1.2, wallT + 0.6), CFrame.new(c + Vector3.new(0, groundY + doorH, d / 2)), PALETTE.woodDark, Enum.Material.Wood)
 
 	-- Pitched slate roof + chimney
 	makePart(model, "Roof_SlopeN", Vector3.new(w + 5, 1.4, d * 0.62), CFrame.new(c + Vector3.new(0, groundY + h + 3.2, -d * 0.25)) * CFrame.Angles(-0.36, 0, 0), PALETTE.roof, Enum.Material.Slate)
@@ -291,22 +308,40 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 	makePart(model, "Crate_1", Vector3.new(3.2, 3.2, 3.2), CFrame.new(c + Vector3.new(-11, groundY + 1.6, d / 2 + 2.5)), PALETTE.woodLight, Enum.Material.WoodPlanks)
 	makePart(model, "Crate_2", Vector3.new(2.8, 2.8, 2.8), CFrame.new(c + Vector3.new(12, groundY + 1.4, d / 2 + 2.5)), PALETTE.woodLight, Enum.Material.WoodPlanks)
 
-	-- Interior Props matching Blueprint: 3 Recovery Cots + Fireplace + Healing Crystal + Worktable
+	-- Interior Props matching Blueprint: 3 Recovery Cots + Fireplace + Healing Crystal + Worktable + Rug + Wall Shelf
 	for idx, bx in { -14, -7, 0 } do
 		local bedPos = c + Vector3.new(bx, groundY, -d / 2 + 6)
 		makePart(model, "CotFrame_" .. tostring(idx), Vector3.new(4.2, 1.4, 8), CFrame.new(bedPos + Vector3.new(0, 0.7, 0)), PALETTE.wood, Enum.Material.Wood)
 		makePart(model, "CotBlanket_" .. tostring(idx), Vector3.new(3.8, 0.6, 5.5), CFrame.new(bedPos + Vector3.new(0, 1.6, 1.0)), PALETTE.blanket, Enum.Material.Fabric)
 		makePart(model, "CotPillow_" .. tostring(idx), Vector3.new(2.8, 0.5, 1.6), CFrame.new(bedPos + Vector3.new(0, 1.7, -2.5)), PALETTE.cloth, Enum.Material.Fabric)
 	end
-	-- Hearth Fireplace on East wall
-	local hearthPos = c + Vector3.new(w / 2 - 2.5, groundY, -4)
-	makePart(model, "Fireplace", Vector3.new(3.5, 8, 7), CFrame.new(hearthPos + Vector3.new(0, 4, 0)), PALETTE.stone, Enum.Material.Cobblestone)
-	local fireCore = makePart(model, "HearthFire", Vector3.new(1.5, 2.2, 3.6), CFrame.new(hearthPos + Vector3.new(-1.0, 1.4, 0)), PALETTE.emberFire, nil, { neon = true, collide = false })
-	addLight(fireCore, PALETTE.lanternWarm, 28, 1.6)
-	-- Mage Worktable
+	-- Warm Hearth Fireplace on East wall with stone chimney mantle & glowing logs
+	local hearthPos = c + Vector3.new(w / 2 - 2.6, groundY, -4)
+	makePart(model, "Fireplace", Vector3.new(3.5, 9, 7.6), CFrame.new(hearthPos + Vector3.new(0, 4.5, 0)), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "FireplaceMantle", Vector3.new(4.2, 0.8, 8.4), CFrame.new(hearthPos + Vector3.new(-0.2, 4.8, 0)), PALETTE.woodDark, Enum.Material.Wood)
+	local fireCore = makePart(model, "HearthFire", Vector3.new(1.5, 2.2, 3.6), CFrame.new(hearthPos + Vector3.new(-1.0, 1.3, 0)), PALETTE.emberFire, nil, { neon = true, collide = false })
+	addLight(fireCore, PALETTE.lanternWarm, 32, 1.7)
+	addFireFx(fireCore, PALETTE.emberFire, 0.9)
+
+	-- Woven Rug & Mage Worktable with scrolls & potion bottles
+	makePart(model, "CenterRug", Vector3.new(12, 0.08, 9), CFrame.new(c + Vector3.new(4, groundY + 0.16, 4)), Color3.fromRGB(98, 52, 48), Enum.Material.Fabric, { collide = false })
 	local tblPos = c + Vector3.new(10, groundY, 5)
 	makePart(model, "WorktableTop", Vector3.new(8, 0.5, 4.5), CFrame.new(tblPos + Vector3.new(0, 2.8, 0)), PALETTE.woodLight, Enum.Material.WoodPlanks)
-	makePart(model, "WorktableBase", Vector3.new(6.8, 2.6, 3.6), CFrame.new(tblPos + Vector3.new(0, 1.3, 0)), PALETTE.woodDark, Enum.Material.Wood)
+	for _, lx in { -3.1, 3.1 } do
+		for _, lz in { -1.6, 1.6 } do
+			makePart(model, "TableLeg", Vector3.new(0.55, 2.6, 0.55), CFrame.new(tblPos + Vector3.new(lx, 1.3, lz)), PALETTE.woodDark, Enum.Material.Wood)
+		end
+	end
+	makePart(model, "TableParchment", Vector3.new(2.2, 0.1, 1.6), CFrame.new(tblPos + Vector3.new(-1.2, 3.1, 0)) * CFrame.Angles(0, 0.25, 0), PALETTE.cloth, Enum.Material.Fabric)
+	makePart(model, "TablePotion", Vector3.new(0.5, 0.9, 0.5), CFrame.new(tblPos + Vector3.new(2.1, 3.5, 0.4)), Color3.fromRGB(84, 196, 255), Enum.Material.Glass, { neon = true })
+
+	-- Apothecary Shelf on West wall
+	local shelfPos = c + Vector3.new(-w / 2 + 2.2, groundY, -2)
+	makePart(model, "ApothecaryShelf", Vector3.new(2.4, 8.5, 6.5), CFrame.new(shelfPos + Vector3.new(0, 4.25, 0)), PALETTE.woodDark, Enum.Material.Wood)
+	for row = 1, 3 do
+		makePart(model, "PotionRow_" .. tostring(row), Vector3.new(0.6, 0.9, 4.4), CFrame.new(shelfPos + Vector3.new(0.7, row * 2.2, 0)), if row == 2 then PALETTE.crystal else PALETTE.emberFire, Enum.Material.Glass, { neon = true })
+	end
+
 	-- Healing Crystal Stand
 	RefugeModelBuilder.BuildWardCrystal(model, c + Vector3.new(14, groundY, -10), 0.45)
 end
@@ -319,8 +354,8 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 	local doorW = def.doorWidth or 10
 	local doorH = 10.5
 
-	makePart(model, "Foundation", Vector3.new(w + 3, 2.5, d + 3), CFrame.new(c + Vector3.new(0, groundY + 1.25, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
-	makePart(model, "InteriorFloor", Vector3.new(w - 1, 0.3, d - 1), CFrame.new(c + Vector3.new(0, groundY + 0.3, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
+	makePart(model, "Foundation", Vector3.new(w + 3, 1.2, d + 3), CFrame.new(c + Vector3.new(0, groundY - 0.55, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
+	makePart(model, "InteriorFloor", Vector3.new(w - 0.6, 0.24, d - 0.6), CFrame.new(c + Vector3.new(0, groundY + 0.02, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
 
 	-- Lower stone + upper plaster walls
 	local sideW = (w - doorW) / 2

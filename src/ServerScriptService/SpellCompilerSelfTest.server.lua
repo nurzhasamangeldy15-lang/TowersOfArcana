@@ -3832,14 +3832,15 @@ do
 	tempFolder.Name = "__SelfTestStageB"
 	for _, npcId in { "talia", "archivist", "miro", "kai_ember", "laris_veil", "orm_dolmen" } do
 		local model, body, head = CharacterModelBuilder.BuildNpcModel(npcId, npcId, "Test", CFrame.new(0, 0, 0), tempFolder)
+		local rigKind = model:GetAttribute("AnimatedRig")
+		local validCustomRig = rigKind == "npc" and model:FindFirstChild("RigHead") ~= nil and model:FindFirstChild("RigTorso") ~= nil
+		local validR15Rig = npcId == "talia" and rigKind == "r15_npc" and model:FindFirstChildOfClass("Humanoid") ~= nil and model:FindFirstChild("UpperTorso") ~= nil
 		check(
 			"stage_b_npc_model_" .. npcId,
 			model.PrimaryPart == body
 				and head:IsA("BasePart")
 				and body:IsA("BasePart")
-				and model:GetAttribute("AnimatedRig") == "npc"
-				and model:FindFirstChild("RigHead") ~= nil
-				and model:FindFirstChild("RigTorso") ~= nil
+				and (validCustomRig or validR15Rig)
 		)
 	end
 	tempFolder:Destroy()

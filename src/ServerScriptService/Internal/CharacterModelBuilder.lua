@@ -8,6 +8,7 @@
 	Automatic Studio override: if ReplicatedStorage/Assets/Models/(Npcs|Enemies)/<id> exists, clones it instead.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -333,6 +334,263 @@ local function buildSculptedHumanoid(model: Model, baseCf: CFrame, spec: Humanoi
 	return body, head
 end
 
+local function weldAcc(
+	equipParent: Instance,
+	targetLimb: BasePart,
+	name: string,
+	size: Vector3,
+	localOffset: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	options: {
+		shape: Enum.PartType?,
+		meshType: Enum.MeshType?,
+		meshScale: Vector3?,
+		neon: boolean?,
+		transparency: number?,
+		wedge: boolean?,
+	}?
+): BasePart
+	local p = part(equipParent, name, size, targetLimb.CFrame * localOffset, color, material, {
+		shape = if options then options.shape else nil,
+		meshType = if options then options.meshType else nil,
+		meshScale = if options then options.meshScale else nil,
+		neon = if options then options.neon else nil,
+		transparency = if options then options.transparency else nil,
+		collide = false,
+		wedge = if options then options.wedge else nil,
+	})
+	p.Anchored = false
+	p.Massless = true
+	p.CanQuery = false
+	p.CanTouch = false
+	local w = Instance.new("WeldConstraint")
+	w.Part0 = targetLimb
+	w.Part1 = p
+	w.Parent = p
+	return p
+end
+
+local function buildR15Talia(facing: CFrame, parent: Instance): (Model?, BasePart?, BasePart?)
+	local skin = Color3.fromRGB(238, 200, 174)
+	local coatGreen = Color3.fromRGB(56, 88, 64)
+	local trousers = Color3.fromRGB(48, 44, 42)
+
+	local desc = Instance.new("HumanoidDescription")
+	desc.HeadColor = skin
+	desc.TorsoColor = coatGreen
+	desc.LeftArmColor = skin
+	desc.RightArmColor = skin
+	desc.LeftLegColor = trousers
+	desc.RightLegColor = trousers
+	desc.BodyTypeScale = 0
+	desc.ProportionScale = 0
+	desc.WidthScale = 0.94
+	desc.DepthScale = 0.92
+	desc.HeightScale = 0.98
+	desc.HeadScale = 1.0
+
+	local ok, rig = pcall(function()
+		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not rig or not rig:IsA("Model") then
+		return nil, nil, nil
+	end
+
+	local humanoid = rig:FindFirstChildOfClass("Humanoid")
+	local hrp = rig:FindFirstChild("HumanoidRootPart")
+	local upperTorso = rig:FindFirstChild("UpperTorso")
+	local lowerTorso = rig:FindFirstChild("LowerTorso")
+	local head = rig:FindFirstChild("Head")
+	local leftUpperArm = rig:FindFirstChild("LeftUpperArm")
+	local leftLowerArm = rig:FindFirstChild("LeftLowerArm")
+	local rightUpperArm = rig:FindFirstChild("RightUpperArm")
+	local rightLowerArm = rig:FindFirstChild("RightLowerArm")
+	local rightHand = rig:FindFirstChild("RightHand")
+	local leftUpperLeg = rig:FindFirstChild("LeftUpperLeg")
+	local rightUpperLeg = rig:FindFirstChild("RightUpperLeg")
+	local leftLowerLeg = rig:FindFirstChild("LeftLowerLeg")
+	local rightLowerLeg = rig:FindFirstChild("RightLowerLeg")
+	local leftFoot = rig:FindFirstChild("LeftFoot")
+	local rightFoot = rig:FindFirstChild("RightFoot")
+
+	if
+		not humanoid
+		or not (hrp and hrp:IsA("BasePart"))
+		or not (upperTorso and upperTorso:IsA("BasePart"))
+		or not (lowerTorso and lowerTorso:IsA("BasePart"))
+		or not (head and head:IsA("BasePart"))
+	then
+		rig:Destroy()
+		return nil, nil, nil
+	end
+
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.NameDisplayDistance = 0
+	humanoid.BreakJointsOnDeath = false
+	humanoid.RequiresNeck = false
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+
+	for _, d in rig:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = (d == upperTorso or d == lowerTorso)
+		end
+	end
+	hrp.Anchored = true
+	hrp.CanCollide = false
+
+	-- Position upright and seat feet cleanly onto facing.Position.Y
+	rig.Name = "Npc_talia"
+	rig:PivotTo(facing * CFrame.new(0, 3.0, 0))
+	local footRef = if leftFoot and leftFoot:IsA("BasePart")
+		then leftFoot
+		elseif rightFoot and rightFoot:IsA("BasePart") then rightFoot
+		else nil
+	if footRef then
+		local footBottomY = footRef.Position.Y - footRef.Size.Y * 0.5
+		rig:PivotTo(rig:GetPivot() + Vector3.new(0, facing.Position.Y - footBottomY, 0))
+	end
+
+	local equip = Instance.new("Folder")
+	equip.Name = "TaliaOutfit"
+	equip.Parent = rig
+
+	local cowlGreen = Color3.fromRGB(46, 74, 54)
+	local coatDark = Color3.fromRGB(38, 60, 44)
+	local underDark = Color3.fromRGB(36, 36, 40)
+	local leather = Color3.fromRGB(112, 74, 50)
+	local leatherDark = Color3.fromRGB(76, 48, 32)
+	local brass = Color3.fromRGB(194, 162, 102)
+	local hairColor = Color3.fromRGB(46, 36, 32)
+	local hairBind = Color3.fromRGB(130, 88, 56)
+	local staffWood = Color3.fromRGB(102, 70, 44)
+
+	-- 1. Head & Layered Dark-Brown Hair + Side-Swept Bangs + Back Braid
+	local hs = head.Size
+	weldAcc(equip, head, "HairCrown", Vector3.new(hs.X * 1.12, hs.Y * 0.58, hs.Z * 1.14), CFrame.new(0, hs.Y * 0.34, hs.Z * 0.04), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, head, "HairPartLeft", Vector3.new(hs.X * 0.62, hs.Y * 0.34, hs.Z * 1.06), CFrame.new(-hs.X * 0.24, hs.Y * 0.38, -hs.Z * 0.04) * CFrame.Angles(0, 0, math.rad(12)), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, head, "HairPartRight", Vector3.new(hs.X * 0.62, hs.Y * 0.34, hs.Z * 1.06), CFrame.new(hs.X * 0.24, hs.Y * 0.38, -hs.Z * 0.04) * CFrame.Angles(0, 0, math.rad(-12)), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	-- Side bangs framing forehead (eyes/face left completely visible)
+	weldAcc(equip, head, "HairBangL", Vector3.new(hs.X * 0.36, hs.Y * 0.34, hs.Z * 0.26), CFrame.new(-hs.X * 0.36, hs.Y * 0.22, -hs.Z * 0.44) * CFrame.Angles(math.rad(-8), math.rad(18), math.rad(-16)), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, head, "HairBangR", Vector3.new(hs.X * 0.36, hs.Y * 0.34, hs.Z * 0.26), CFrame.new(hs.X * 0.36, hs.Y * 0.22, -hs.Z * 0.44) * CFrame.Angles(math.rad(-8), math.rad(-18), math.rad(16)), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	-- Temple locks & back hair drape
+	weldAcc(equip, head, "HairSideL", Vector3.new(hs.X * 0.24, hs.Y * 0.86, hs.Z * 0.62), CFrame.new(-hs.X * 0.50, -hs.Y * 0.02, hs.Z * 0.14), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, head, "HairSideR", Vector3.new(hs.X * 0.24, hs.Y * 0.86, hs.Z * 0.62), CFrame.new(hs.X * 0.50, -hs.Y * 0.02, hs.Z * 0.14), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, head, "HairBackCurtain", Vector3.new(hs.X * 1.08, hs.Y * 0.94, hs.Z * 0.42), CFrame.new(0, -hs.Y * 0.02, hs.Z * 0.44), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, head, "HairCrownPlait", Vector3.new(hs.X * 0.98, 0.20, 0.22), CFrame.new(0, hs.Y * 0.14, hs.Z * 0.52), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	-- Twin braided segments down back of head
+	for i = 1, 5 do
+		local t = (i - 1) / 4
+		local sz = 0.28 - t * 0.08
+		weldAcc(equip, head, "BackBraid_" .. i, Vector3.new(sz * 1.15, sz * 1.25, sz), CFrame.new(0, -hs.Y * 0.18 - t * 0.72, hs.Z * 0.56 + math.sin(t * 1.4) * 0.04), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	end
+	weldAcc(equip, head, "BackBraidTie", Vector3.new(0.22, 0.08, 0.20), CFrame.new(0, -hs.Y * 0.18 - 0.64, hs.Z * 0.58), hairBind)
+
+	-- 2. Upper Torso: Cowl Scarf, Tunic Layers, Crossed Bandolier, Shoulder Braid
+	local uts = upperTorso.Size
+	-- Green cowl / draped scarf around collar
+	weldAcc(equip, upperTorso, "CowlCollar", Vector3.new(uts.X * 0.96, 0.34, uts.Z * 1.26), CFrame.new(0, uts.Y * 0.42, 0), cowlGreen, Enum.Material.Fabric, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, upperTorso, "CowlFrontFold", Vector3.new(uts.X * 0.76, 0.36, 0.28), CFrame.new(0, uts.Y * 0.28, -uts.Z * 0.44) * CFrame.Angles(math.rad(16), 0, 0), cowlGreen, Enum.Material.Fabric, { meshType = Enum.MeshType.Sphere })
+	weldAcc(equip, upperTorso, "CowlBackHood", Vector3.new(uts.X * 0.86, 0.36, 0.42), CFrame.new(0, uts.Y * 0.34, uts.Z * 0.48) * CFrame.Angles(math.rad(-14), 0, 0), cowlGreen, Enum.Material.Fabric, { meshType = Enum.MeshType.Sphere })
+	-- Tunic trim strips down center & sides
+	weldAcc(equip, upperTorso, "TunicTrimL", Vector3.new(0.12, uts.Y * 0.88, uts.Z * 1.06), CFrame.new(-uts.X * 0.22, -0.02, 0), coatDark, Enum.Material.Fabric)
+	weldAcc(equip, upperTorso, "TunicTrimR", Vector3.new(0.12, uts.Y * 0.88, uts.Z * 1.06), CFrame.new(uts.X * 0.22, -0.02, 0), coatDark, Enum.Material.Fabric)
+	-- Crossed leather bandolier strap (from Left shoulder -X/+Y to Right hip +X/-Y, front & back)
+	weldAcc(equip, upperTorso, "StrapFront", Vector3.new(0.24, uts.Y * 1.28, 0.08), CFrame.new(0, 0, -uts.Z * 0.51) * CFrame.Angles(0, 0, math.rad(36)), leatherDark, Enum.Material.Leather)
+	weldAcc(equip, upperTorso, "StrapBack", Vector3.new(0.24, uts.Y * 1.28, 0.08), CFrame.new(0, 0, uts.Z * 0.51) * CFrame.Angles(0, 0, math.rad(-36)), leatherDark, Enum.Material.Leather)
+	weldAcc(equip, upperTorso, "StrapBuckle", Vector3.new(0.20, 0.14, 0.10), CFrame.new(-uts.X * 0.12, uts.Y * 0.12, -uts.Z * 0.53) * CFrame.Angles(0, 0, math.rad(36)), brass, Enum.Material.Metal)
+	-- Long front-left shoulder braid draping down chest (-X side = viewer's right in front view)
+	for i = 1, 5 do
+		local t = (i - 1) / 4
+		local sz = 0.24 - t * 0.06
+		weldAcc(equip, upperTorso, "FrontBraid_" .. i, Vector3.new(sz, sz * 1.2, sz), CFrame.new(-uts.X * 0.34, uts.Y * 0.42 - t * 0.92, -uts.Z * 0.52 - math.sin(t * 1.2) * 0.04), hairColor, Enum.Material.SmoothPlastic, { meshType = Enum.MeshType.Sphere })
+	end
+	weldAcc(equip, upperTorso, "FrontBraidTie", Vector3.new(0.18, 0.07, 0.18), CFrame.new(-uts.X * 0.34, uts.Y * 0.42 - 0.84, -uts.Z * 0.54), hairBind)
+
+	-- 3. Lower Torso: Leather Belt, Brass Buckle, Potion Vials, Pouches, Split Mage Coat-Tails
+	local lts = lowerTorso.Size
+	weldAcc(equip, lowerTorso, "WaistBelt", Vector3.new(lts.X * 1.08, 0.30, lts.Z * 1.14), CFrame.new(0, lts.Y * 0.10, 0), leather, Enum.Material.Leather)
+	weldAcc(equip, lowerTorso, "BeltStrap", Vector3.new(lts.X * 1.10, 0.12, lts.Z * 1.16), CFrame.new(0, lts.Y * 0.08, 0), leatherDark, Enum.Material.Leather)
+	weldAcc(equip, lowerTorso, "BeltBuckle", Vector3.new(0.32, 0.26, 0.10), CFrame.new(0, lts.Y * 0.08, -lts.Z * 0.58), brass, Enum.Material.Metal)
+	weldAcc(equip, lowerTorso, "BeltBuckleInner", Vector3.new(0.16, 0.12, 0.11), CFrame.new(0, lts.Y * 0.08, -lts.Z * 0.58), leatherDark, Enum.Material.Leather)
+	-- Left hip pouch (-X) & Back-right hip pouch (+X)
+	weldAcc(equip, lowerTorso, "LeftHipPouch", Vector3.new(0.28, 0.38, 0.34), CFrame.new(-lts.X * 0.56, -0.06, -0.08) * CFrame.Angles(0, 0, math.rad(-8)), leather, Enum.Material.Leather)
+	weldAcc(equip, lowerTorso, "LeftPouchFlap", Vector3.new(0.30, 0.16, 0.36), CFrame.new(-lts.X * 0.57, 0.06, -0.08) * CFrame.Angles(0, 0, math.rad(-8)), leatherDark, Enum.Material.Leather)
+	weldAcc(equip, lowerTorso, "LeftPouchClasp", Vector3.new(0.08, 0.08, 0.08), CFrame.new(-lts.X * 0.68, 0.00, -0.08), brass, Enum.Material.Metal)
+	weldAcc(equip, lowerTorso, "BackHipPouch", Vector3.new(0.36, 0.38, 0.26), CFrame.new(lts.X * 0.30, -0.06, lts.Z * 0.56) * CFrame.Angles(math.rad(8), 0, 0), leather, Enum.Material.Leather)
+	-- Right hip potion vials (+X) (Roblox Cylinder axis is X, rotate 90° around Z so X is vertical)
+	for vi, vCol in { Color3.fromRGB(214, 76, 76), Color3.fromRGB(92, 188, 224) } do
+		local vz = -0.14 + (vi - 1) * 0.22
+		weldAcc(equip, lowerTorso, "VialGlass_" .. vi, Vector3.new(0.28, 0.14, 0.14), CFrame.new(lts.X * 0.56, -0.10, vz) * CFrame.Angles(0, 0, math.rad(100)), Color3.fromRGB(220, 238, 246), Enum.Material.Glass, { shape = Enum.PartType.Cylinder, transparency = 0.25 })
+		weldAcc(equip, lowerTorso, "VialFluid_" .. vi, Vector3.new(0.18, 0.10, 0.10), CFrame.new(lts.X * 0.56, -0.13, vz) * CFrame.Angles(0, 0, math.rad(100)), vCol, nil, { neon = true })
+		weldAcc(equip, lowerTorso, "VialCork_" .. vi, Vector3.new(0.07, 0.09, 0.09), CFrame.new(lts.X * 0.54, 0.06, vz) * CFrame.Angles(0, 0, math.rad(100)), staffWood, Enum.Material.Wood, { shape = Enum.PartType.Cylinder })
+	end
+	-- Flared Dark-Green Split Mage Coat-Tails (Back + Left/Right wrap + Front Open Flaps)
+	weldAcc(equip, lowerTorso, "CoatSkirtBack", Vector3.new(lts.X * 1.18, 1.48, 0.16), CFrame.new(0, -0.68, lts.Z * 0.52) * CFrame.Angles(math.rad(-10), 0, 0), coatGreen, Enum.Material.Fabric)
+	weldAcc(equip, lowerTorso, "CoatSkirtBackTrim", Vector3.new(lts.X * 1.20, 0.12, 0.18), CFrame.new(0, -1.36, lts.Z * 0.64) * CFrame.Angles(math.rad(-10), 0, 0), coatDark, Enum.Material.Fabric)
+	weldAcc(equip, lowerTorso, "CoatSkirtLeft", Vector3.new(0.16, 1.44, lts.Z * 1.06), CFrame.new(-lts.X * 0.54, -0.66, 0.02) * CFrame.Angles(0, 0, math.rad(-10)), coatGreen, Enum.Material.Fabric)
+	weldAcc(equip, lowerTorso, "CoatSkirtRight", Vector3.new(0.16, 1.44, lts.Z * 1.06), CFrame.new(lts.X * 0.54, -0.66, 0.02) * CFrame.Angles(0, 0, math.rad(10)), coatGreen, Enum.Material.Fabric)
+	weldAcc(equip, lowerTorso, "CoatFrontFlapL", Vector3.new(lts.X * 0.44, 1.38, 0.14), CFrame.new(-lts.X * 0.34, -0.64, -lts.Z * 0.48) * CFrame.Angles(math.rad(8), math.rad(12), math.rad(-6)), coatGreen, Enum.Material.Fabric)
+	weldAcc(equip, lowerTorso, "CoatFrontFlapR", Vector3.new(lts.X * 0.44, 1.38, 0.14), CFrame.new(lts.X * 0.34, -0.64, -lts.Z * 0.48) * CFrame.Angles(math.rad(8), math.rad(-12), math.rad(6)), coatGreen, Enum.Material.Fabric)
+	weldAcc(equip, lowerTorso, "InnerTabard", Vector3.new(lts.X * 0.34, 0.84, 0.10), CFrame.new(0, -0.36, -lts.Z * 0.48) * CFrame.Angles(math.rad(6), 0, 0), underDark, Enum.Material.Fabric)
+
+	-- 4. Sleeves, Layered Shoulder Pauldrons & Forearm Leather Bracers
+	local function dressArm(uArm: Instance?, lArm: Instance?, side: number)
+		if uArm and uArm:IsA("BasePart") then
+			local us = uArm.Size
+			weldAcc(equip, uArm, "Sleeve_" .. side, Vector3.new(us.X * 1.08, us.Y * 0.88, us.Z * 1.08), CFrame.new(0, us.Y * 0.04, 0), coatGreen, Enum.Material.Fabric)
+			weldAcc(equip, uArm, "PauldronTop_" .. side, Vector3.new(us.X * 1.34, us.Y * 0.44, us.Z * 1.34), CFrame.new(side * 0.08, us.Y * 0.34, 0) * CFrame.Angles(0, 0, math.rad(-10 * side)), leather, Enum.Material.Leather, { meshType = Enum.MeshType.Sphere })
+			weldAcc(equip, uArm, "PauldronPlate_" .. side, Vector3.new(us.X * 1.24, us.Y * 0.30, us.Z * 1.26), CFrame.new(side * 0.10, us.Y * 0.14, 0) * CFrame.Angles(0, 0, math.rad(-12 * side)), leatherDark, Enum.Material.Leather)
+			weldAcc(equip, uArm, "PauldronRivet_" .. side, Vector3.new(0.10, 0.10, 0.10), CFrame.new(side * (us.X * 0.62), us.Y * 0.28, -us.Z * 0.22), brass, Enum.Material.Metal)
+		end
+		if lArm and lArm:IsA("BasePart") then
+			local ls = lArm.Size
+			weldAcc(equip, lArm, "CuffSleeve_" .. side, Vector3.new(ls.X * 1.06, ls.Y * 0.32, ls.Z * 1.06), CFrame.new(0, ls.Y * 0.34, 0), coatGreen, Enum.Material.Fabric)
+			weldAcc(equip, lArm, "Bracer_" .. side, Vector3.new(ls.X * 1.12, ls.Y * 0.70, ls.Z * 1.12), CFrame.new(0, -ls.Y * 0.08, 0), leather, Enum.Material.Leather)
+			weldAcc(equip, lArm, "BracerStrap_" .. side, Vector3.new(ls.X * 1.16, 0.10, ls.Z * 1.16), CFrame.new(0, ls.Y * 0.12, 0), leatherDark, Enum.Material.Leather)
+		end
+	end
+	dressArm(leftUpperArm, leftLowerArm, -1)
+	dressArm(rightUpperArm, rightLowerArm, 1)
+
+	-- 5. Knee Pads / Trouser Detail & Tall Sturdy Leather Boots
+	local function dressLeg(uLeg: Instance?, lLeg: Instance?, foot: Instance?, side: number)
+		if uLeg and uLeg:IsA("BasePart") then
+			local us = uLeg.Size
+			weldAcc(equip, uLeg, "BootTopFlare_" .. side, Vector3.new(us.X * 1.06, 0.22, us.Z * 1.08), CFrame.new(0, -us.Y * 0.40, 0), leatherDark, Enum.Material.Leather)
+		end
+		if lLeg and lLeg:IsA("BasePart") then
+			local ls = lLeg.Size
+			weldAcc(equip, lLeg, "BootShaft_" .. side, Vector3.new(ls.X * 1.12, ls.Y * 1.02, ls.Z * 1.14), CFrame.new(0, 0, 0), leather, Enum.Material.Leather)
+			weldAcc(equip, lLeg, "BootCuff_" .. side, Vector3.new(ls.X * 1.20, 0.22, ls.Z * 1.22), CFrame.new(0, ls.Y * 0.40, 0), leatherDark, Enum.Material.Leather)
+		end
+		if foot and foot:IsA("BasePart") then
+			local fs = foot.Size
+			weldAcc(equip, foot, "BootShoe_" .. side, Vector3.new(fs.X * 1.10, fs.Y * 1.04, fs.Z * 1.14), CFrame.new(0, 0, -0.04), leatherDark, Enum.Material.Leather)
+		end
+	end
+	dressLeg(leftUpperLeg, leftLowerLeg, leftFoot, -1)
+	dressLeg(rightUpperLeg, rightLowerLeg, rightFoot, 1)
+
+	-- 6. Rustic Twisted Wooden Combat Staff held in Right Hand (Cylinder axis is X -> rotate 90° on Z)
+	if rightHand and rightHand:IsA("BasePart") then
+		local staffBaseCf = CFrame.new(0.06, 0.05, -0.18) * CFrame.Angles(math.rad(-10), 0, 0)
+		weldAcc(equip, rightHand, "TaliaStaffShaft", Vector3.new(5.1, 0.18, 0.18), staffBaseCf * CFrame.new(0, 0.85, 0) * CFrame.Angles(0, 0, math.rad(90)), staffWood, Enum.Material.Wood, { shape = Enum.PartType.Cylinder })
+		weldAcc(equip, rightHand, "TaliaStaffGrip", Vector3.new(0.78, 0.22, 0.22), staffBaseCf * CFrame.Angles(0, 0, math.rad(90)), leatherDark, Enum.Material.Leather, { shape = Enum.PartType.Cylinder })
+		weldAcc(equip, rightHand, "TaliaStaffTopCrook", Vector3.new(0.68, 0.21, 0.21), staffBaseCf * CFrame.new(0.08, 3.52, -0.12) * CFrame.Angles(math.rad(-22), 0, math.rad(76)), staffWood, Enum.Material.Wood, { shape = Enum.PartType.Cylinder })
+		weldAcc(equip, rightHand, "TaliaStaffProng", Vector3.new(0.46, 0.14, 0.14), staffBaseCf * CFrame.new(-0.08, 3.68, -0.14) * CFrame.Angles(math.rad(16), 0, math.rad(112)), staffWood, Enum.Material.Wood, { shape = Enum.PartType.Cylinder })
+	end
+
+	rig:SetAttribute("AnimatedRig", "r15_npc")
+	rig.PrimaryPart = upperTorso
+	rig.Parent = parent
+	return rig, upperTorso, head
+end
+
 function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _title: string, facing: CFrame, parent: Instance): (Model, BasePart, BasePart)
 	local custom = tryStudioOverride("Npcs", npcId, facing)
 	if custom then
@@ -341,6 +599,13 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		local body = custom.PrimaryPart :: BasePart
 		local head = (custom:FindFirstChild("Head") or body) :: BasePart
 		return custom, body, head
+	end
+
+	if npcId == "talia" then
+		local r15Rig, r15Body, r15Head = buildR15Talia(facing, parent)
+		if r15Rig and r15Body and r15Head then
+			return r15Rig, r15Body, r15Head
+		end
 	end
 
 	local model = Instance.new("Model")

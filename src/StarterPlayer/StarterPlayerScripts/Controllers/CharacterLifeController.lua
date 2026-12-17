@@ -26,6 +26,11 @@ type RigPart = {
 	basePivot: CFrame,
 }
 
+type MotorJoint = {
+	motor: Motor6D,
+	baseC0: CFrame,
+}
+
 type TrackedRig = {
 	rootModel: Model,
 	kind: string,
@@ -38,6 +43,12 @@ type TrackedRig = {
 	cape: RigPart?,
 	orbits: RigPart?,
 	crystal: RigPart?,
+	r15Head: BasePart?,
+	neck: MotorJoint?,
+	waist: MotorJoint?,
+	leftShoulder: MotorJoint?,
+	rightShoulder: MotorJoint?,
+	rightElbow: MotorJoint?,
 }
 
 local tracked: { [Model]: TrackedRig } = {}
@@ -48,6 +59,21 @@ local function wrapRigPart(parent: Model, childName: string): RigPart?
 		return {
 			model = child,
 			basePivot = child:GetPivot(),
+		}
+	end
+	return nil
+end
+
+local function wrapMotor(parent: Model, partName: string, motorName: string): MotorJoint?
+	local p = parent:FindFirstChild(partName)
+	if not p then
+		return nil
+	end
+	local m = p:FindFirstChild(motorName)
+	if m and m:IsA("Motor6D") then
+		return {
+			motor = m,
+			baseC0 = m.C0,
 		}
 	end
 	return nil
@@ -69,6 +95,8 @@ local function registerModel(instance: Instance)
 	local pivot = instance:GetPivot()
 	local seed = (pivot.Position.X * 0.37 + pivot.Position.Z * 0.71) % (math.pi * 2)
 
+	local r15HeadInst = if rigKind == "r15_npc" then instance:FindFirstChild("Head") else nil
+
 	tracked[instance] = {
 		rootModel = instance,
 		kind = rigKind,
@@ -81,6 +109,12 @@ local function registerModel(instance: Instance)
 		cape = wrapRigPart(instance, "RigCape"),
 		orbits = wrapRigPart(instance, "RigOrbits"),
 		crystal = wrapRigPart(instance, "RigCrystal"),
+		r15Head = if r15HeadInst and r15HeadInst:IsA("BasePart") then r15HeadInst else nil,
+		neck = if rigKind == "r15_npc" then wrapMotor(instance, "Head", "Neck") else nil,
+		waist = if rigKind == "r15_npc" then wrapMotor(instance, "UpperTorso", "Waist") else nil,
+		leftShoulder = if rigKind == "r15_npc" then wrapMotor(instance, "LeftUpperArm", "LeftShoulder") else nil,
+		rightShoulder = if rigKind == "r15_npc" then wrapMotor(instance, "RightUpperArm", "RightShoulder") else nil,
+		rightElbow = if rigKind == "r15_npc" then wrapMotor(instance, "RightLowerArm", "RightElbow") else nil,
 	}
 end
 
@@ -143,15 +177,49 @@ function CharacterLifeController.Start(_remotes: Folder)
 			end
 
 			local t = now + rig.phaseSeed
+			local breath = math.sin(t * 2.0)
+			local sway = math.sin(t * 1.15)
+			local swayCos = math.cos(t * 1.35)
+
+			-- Authentic Roblox R15 NPC animation via Motor6D joints (breathing, staff pose, head tracking)
+			if rig.kind == "r15_npc" then
+				if rig.waist and rig.waist.motor.Parent then
+					rig.waist.motor.C0 = rig.waist.baseC0 * CFrame.new(0, breath * 0.025, 0) * CFrame.Angles(math.rad(breath * 1.4), math.rad(sway * 1.5), 0)
+				end
+				if rig.leftShoulder and rig.leftShoulder.motor.Parent then
+					rig.leftShoulder.motor.C0 = rig.leftShoulder.baseC0 * CFrame.Angles(math.rad(sway * 2.8), 0, math.rad(-3 + swayCos * 1.5))
+				end
+				if rig.rightShoulder and rig.rightShoulder.motor.Parent then
+					rig.rightShoulder.motor.C0 = rig.rightShoulder.baseC0 * CFrame.Angles(math.rad(16 - sway * 1.5), 0, math.rad(6 + swayCos * 1.0))
+				end
+				if rig.rightElbow and rig.rightElbow.motor.Parent then
+					rig.rightElbow.motor.C0 = rig.rightElbow.baseC0 * CFrame.Angles(math.rad(18 + breath * 1.5), 0, 0)
+				end
+				if rig.neck and rig.neck.motor.Parent then
+					local headYaw = math.rad(math.sin(t * 0.65) * 7)
+					local headPitch = math.rad(breath * 1.8)
+					if playerPos and rig.r15Head and rig.r15Head.Parent then
+						local headCf = rig.r15Head.CFrame
+						local delta = playerPos - headCf.Position
+						local flatDist = Vector3.new(delta.X, 0, delta.Z).Magnitude
+						if flatDist > 1.5 and flatDist <= LOOK_AT_PLAYER_DISTANCE then
+							local localDelta = rig.baseModelPivot:VectorToObjectSpace(delta.Unit)
+							headYaw = math.clamp(math.atan2(-localDelta.X, -localDelta.Z), math.rad(-46), math.rad(46))
+							headPitch = math.clamp(math.asin(math.clamp(localDelta.Y, -0.5, 0.5)), math.rad(-20), math.rad(20))
+						end
+					end
+					rig.neck.motor.C0 = rig.neck.baseC0 * CFrame.Angles(headPitch, headYaw, 0)
+				end
+				continue
+			end
+
 			local isHovering = rig.kind == "hovering"
 			local isGolem = rig.kind == "golem"
 			local isBoss = rig.kind == "boss"
 
 			local breathSpeed = if isGolem then 1.4 elseif isBoss then 1.6 elseif isHovering then 2.4 else 2.0
 			local breathAmp = if isGolem then 0.14 elseif isBoss then 0.12 elseif isHovering then 0.38 else 0.055
-			local breath = math.sin(t * breathSpeed)
-			local sway = math.sin(t * 1.15)
-			local swayCos = math.cos(t * 1.35)
+			breath = math.sin(t * breathSpeed)
 
 			local rootDy = if isHovering then breath * breathAmp else 0
 			local torsoDy = if isHovering then rootDy else breath * breathAmp
