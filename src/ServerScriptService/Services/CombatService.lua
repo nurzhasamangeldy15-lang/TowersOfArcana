@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Signal = require(script.Parent.Parent.Internal.Signal)
+local CharacterModelBuilder = require(script.Parent.Parent.Internal.CharacterModelBuilder)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local ModuleService = require(script.Parent.ModuleService)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -493,22 +494,7 @@ local function getTargetPosition(target: CombatTarget): Vector3
 end
 
 local function createEnemyModel(enemyId: string, name: string, position: Vector3): Model
-	local appearance = ENEMY_APPEARANCES[enemyId]
-	local model = Instance.new("Model")
-	model.Name = name
-
-	local body = Instance.new("Part")
-	body.Name = "Body"
-	body.Size = if appearance then appearance.size else Vector3.new(3, 3, 3)
-	body.Color = if appearance then appearance.color else Color3.fromRGB(235, 96, 36)
-	body.Position = position
-	body.Anchored = true
-	body.CanCollide = true
-	body.Parent = model
-
-	model.PrimaryPart = body
-	model.Parent = Workspace
-	return model
+	return CharacterModelBuilder.BuildEnemyModel(enemyId, name, position)
 end
 
 local function resolvePrimaryTarget(origin: Vector3, targetId: string?, maxRange: number?): (CombatTarget?, Types.ErrorCode?)

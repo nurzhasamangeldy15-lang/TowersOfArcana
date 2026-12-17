@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Signal = require(script.Parent.Parent.Internal.Signal)
+local RefugeModelBuilder = require(script.Parent.Parent.Internal.RefugeModelBuilder)
+local CharacterModelBuilder = require(script.Parent.Parent.Internal.CharacterModelBuilder)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local CombatService = require(script.Parent.CombatService)
 local QuestService = require(script.Parent.QuestService)
@@ -193,25 +195,20 @@ local function buildSiegeArena(slot: number): (Folder, Vector3)
 
 	local gateW = RefugeSiege.GATE_WIDTH
 	local sideW = (size.X - gateW) / 2
-	local southWest = Instance.new("Part")
-	southWest.Name = "SouthWall_West"
-	southWest.Size = Vector3.new(sideW, wallH, wallT)
-	southWest.Position = Vector3.new(origin.X - halfX + sideW / 2, wallY, origin.Z + halfZ - wallT / 2)
-	southWest.Anchored = true
-	southWest.CanCollide = true
-	southWest.Material = Enum.Material.Slate
-	southWest.Color = Color3.fromRGB(42, 34, 46)
-	southWest.Parent = arena
+	local swModel = Instance.new("Model")
+	swModel.Name = "SouthPalisade_W"
+	swModel.Parent = arena
+	RefugeModelBuilder.BuildPalisadeSegment(swModel, Vector3.new(origin.X - halfX + sideW / 2, origin.Y, origin.Z + halfZ - wallT / 2), 0, sideW, wallH, wallT, true)
 
-	local southEast = Instance.new("Part")
-	southEast.Name = "SouthWall_East"
-	southEast.Size = Vector3.new(sideW, wallH, wallT)
-	southEast.Position = Vector3.new(origin.X + halfX - sideW / 2, wallY, origin.Z + halfZ - wallT / 2)
-	southEast.Anchored = true
-	southEast.CanCollide = true
-	southEast.Material = Enum.Material.Slate
-	southEast.Color = Color3.fromRGB(42, 34, 46)
-	southEast.Parent = arena
+	local seModel = Instance.new("Model")
+	seModel.Name = "SouthPalisade_E"
+	seModel.Parent = arena
+	RefugeModelBuilder.BuildPalisadeSegment(seModel, Vector3.new(origin.X + halfX - sideW / 2, origin.Y, origin.Z + halfZ - wallT / 2), 0, sideW, wallH, wallT, true)
+
+	local gateModel = Instance.new("Model")
+	gateModel.Name = "BreachedGateArch"
+	gateModel.Parent = arena
+	RefugeModelBuilder.BuildGateArchComplex(gateModel, Vector3.new(origin.X, origin.Y, origin.Z + halfZ - wallT / 2), 0, gateW, 1)
 
 	for i = -2, 2 do
 		local rubble = Instance.new("Part")
@@ -224,18 +221,22 @@ local function buildSiegeArena(slot: number): (Folder, Vector3)
 		rubble.Color = Color3.fromRGB(138, 48, 176)
 		rubble.Transparency = 0.35
 		rubble.Parent = arena
+		if i == 0 then
+			local smoke = Instance.new("ParticleEmitter")
+			smoke.Color = ColorSequence.new(Color3.fromRGB(70, 32, 92), Color3.fromRGB(28, 22, 34))
+			smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 9) })
+			smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+			smoke.Lifetime = NumberRange.new(1.5, 2.8)
+			smoke.Speed = NumberRange.new(4, 8)
+			smoke.Rate = 18
+			smoke.Parent = rubble
+		end
 	end
 
 	for index, defOffset in RefugeSiege.DEFENDER_POSITIONS do
-		local defender = Instance.new("Part")
-		defender.Name = "RefugeDefender_" .. tostring(index)
-		defender.Size = Vector3.new(2, 5, 2)
-		defender.Position = origin + defOffset + Vector3.new(0, 2.5, 0)
-		defender.Anchored = true
-		defender.CanCollide = false
-		defender.Material = Enum.Material.SmoothPlastic
-		defender.Color = Color3.fromRGB(96, 140, 200)
-		defender.Parent = arena
+		local defPos = origin + defOffset
+		local defCf = CFrame.lookAt(defPos, origin + Vector3.new(0, 0, halfZ))
+		CharacterModelBuilder.BuildNpcModel("defender_" .. tostring(index), "Боевой маг", "Защитник Убежища", defCf, arena)
 	end
 
 	return arena, origin

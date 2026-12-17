@@ -23,6 +23,7 @@ local QuestEngine = require(ReplicatedStorage.Shared.QuestEngine)
 local StaffData = require(ReplicatedStorage.Shared.StaffData)
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local WorldLabelTag = require(script.Parent.WorldLabelTag)
+local CharacterModelBuilder = require(script.Parent.Parent.Internal.CharacterModelBuilder)
 local QuestService = require(script.Parent.QuestService)
 local OrderService = require(script.Parent.OrderService)
 
@@ -94,19 +95,14 @@ local function attachNameplate(head: BasePart, npcId: string, name: string, titl
 	titleLabel.Parent = gui
 end
 
--- A simple placeholder figure (robe + head). Replaced by real models later; the prompt stays on the body.
+-- Stylized R15-proportioned character model (automatically replaced if Studio Asset model exists).
 local function buildFigure(def: Npcs.NpcDef, parent: Instance): BasePart
-	local model = Instance.new("Model")
-	model.Name = "Npc_" .. def.id
-	model.Parent = parent
 	local floorTop = 0.12
 	local facing = CFrame.lookAt(
 		Vector3.new(def.position.X, floorTop, def.position.Z),
 		Vector3.new(def.lookAt.X, floorTop, def.lookAt.Z)
 	)
-	local body = makePart(model, "Body", Vector3.new(2.4, 4.2, 1.6), facing * CFrame.new(0, 2.1, 0), def.robeColor)
-	local head = makePart(model, "Head", Vector3.new(1.5, 1.5, 1.5), facing * CFrame.new(0, 4.95, 0), Color3.fromRGB(46, 38, 38), Enum.PartType.Ball)
-	makePart(model, "Sash", Vector3.new(2.5, 0.35, 1.7), facing * CFrame.new(0, 2.6, 0), def.accentColor)
+	local _model, body, head = CharacterModelBuilder.BuildNpcModel(def.id, def.name, def.title, facing, parent)
 	attachNameplate(head, def.id, def.name, def.title, def.accentColor)
 	return body
 end

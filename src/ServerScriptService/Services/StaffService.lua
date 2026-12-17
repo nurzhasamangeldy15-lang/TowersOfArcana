@@ -95,23 +95,26 @@ local function buildPlaceholder(staffId: string): Model
 	local model = Instance.new("Model")
 	model.Name = MODEL_NAME
 
-	local handle = makePart(model, "Handle", Vector3.new(0.35, look.length, 0.35), look.shaftColor, Enum.Material.Wood)
+	local handle = makePart(model, "Handle", Vector3.new(0.32, look.length, 0.32), look.shaftColor, Enum.Material.Wood)
 	model.PrimaryPart = handle
 	local top = look.length / 2
 
-	local function attach(part: Part, offsetY: number)
-		part.CFrame = handle.CFrame * CFrame.new(0, offsetY, 0)
+	local function attach(part: Part, cframeOffset: CFrame)
+		part.CFrame = handle.CFrame * cframeOffset
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = handle
 		weld.Part1 = part
 		weld.Parent = part
 	end
 
-	attach(makePart(model, "Cap", Vector3.new(0.6, 0.45, 0.6), look.capColor, Enum.Material.Metal), top + 0.1)
-	attach(makePart(model, "Claw", Vector3.new(0.75, 0.2, 0.75), look.capColor, Enum.Material.Metal), top + 0.45)
-	local crystal = makePart(model, "Crystal", Vector3.new(0.45, 0.9, 0.45), look.crystalColor, Enum.Material.Neon)
-	attach(crystal, top + 0.75)
-	attach(makePart(model, "Foot", Vector3.new(0.45, 0.3, 0.45), look.capColor, Enum.Material.Metal), -top - 0.05)
+	attach(makePart(model, "Cap", Vector3.new(0.55, 0.38, 0.55), look.capColor, Enum.Material.Metal), CFrame.new(0, top + 0.08, 0))
+	-- Twisted twin wooden/iron prongs cradling the floating blue crystal
+	attach(makePart(model, "ProngL", Vector3.new(0.2, 0.9, 0.2), look.capColor, Enum.Material.Metal), CFrame.new(-0.34, top + 0.58, 0) * CFrame.Angles(0, 0, -0.28))
+	attach(makePart(model, "ProngR", Vector3.new(0.2, 0.9, 0.2), look.capColor, Enum.Material.Metal), CFrame.new(0.34, top + 0.58, 0) * CFrame.Angles(0, 0, 0.28))
+	attach(makePart(model, "Claw", Vector3.new(0.68, 0.18, 0.68), look.capColor, Enum.Material.Metal), CFrame.new(0, top + 0.32, 0))
+	local crystal = makePart(model, "Crystal", Vector3.new(0.46, 1.0, 0.46), look.crystalColor, Enum.Material.Neon)
+	attach(crystal, CFrame.new(0, top + 0.86, 0) * CFrame.Angles(0, math.pi / 4, 0))
+	attach(makePart(model, "Foot", Vector3.new(0.42, 0.35, 0.42), look.capColor, Enum.Material.Metal), CFrame.new(0, -top - 0.05, 0))
 
 	local light = Instance.new("PointLight")
 	light.Color = look.crystalColor

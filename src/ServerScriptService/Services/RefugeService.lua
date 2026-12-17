@@ -22,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
 local UiVisibility = require(ReplicatedStorage.Shared.Config.UiVisibility)
+local RefugeModelBuilder = require(script.Parent.Parent.Internal.RefugeModelBuilder)
 
 type BuildingDef = Refuge.BuildingDef
 
@@ -190,8 +191,13 @@ local function buildWalls(root: Folder)
 	local y = GROUND_TOP + height / 2
 
 	local function segment(model: Model, name: string, centerLocal: Vector3, size: Vector3)
-		part(model, name, size, CFrame.new(world(Vector3.new(centerLocal.X, 0, centerLocal.Z)) + Vector3.new(0, y, 0)), COLORS.wall, Enum.Material.Slate)
-		part(model, name .. "_Top", Vector3.new(size.X + 1, 1.5, size.Z + 1), CFrame.new(world(Vector3.new(centerLocal.X, 0, centerLocal.Z)) + Vector3.new(0, GROUND_TOP + height + 0.75, 0)), COLORS.wallTop, Enum.Material.Slate)
+		local alongX = size.X >= size.Z
+		local length = if alongX then size.X else size.Z
+		local thickness = if alongX then size.Z else size.X
+		local segModel = Instance.new("Model")
+		segModel.Name = name .. "_Palisade"
+		segModel.Parent = model
+		RefugeModelBuilder.BuildPalisadeSegment(segModel, world(Vector3.new(centerLocal.X, 0, centerLocal.Z)), GROUND_TOP, length, height, thickness, alongX)
 	end
 
 	once(walls, "Wall_North", function(m)
@@ -211,20 +217,12 @@ local function buildWalls(root: Folder)
 		segment(m, "East", Vector3.new(gate + len / 2, 0, half), Vector3.new(len + t / 2, height, t))
 	end)
 
-	-- Gate arch between the gate towers (the towers themselves are buildings, see buildBuildings).
 	once(walls, "GateArch", function(m)
-		part(m, "Lintel", Vector3.new(Refuge.gateWidth + 4, 6, 8), CFrame.new(world(Vector3.new(0, 0, half)) + Vector3.new(0, GROUND_TOP + 30, 0)), COLORS.wallTop, Enum.Material.Slate)
-		for index, offset in { -10, 10 } do
-			part(m, "Banner_" .. tostring(index), Vector3.new(0.4, 9, 4), CFrame.new(world(Vector3.new(offset, 0, half + 4.4)) + Vector3.new(0, GROUND_TOP + 22, 0)), COLORS.banner, nil, { collide = false })
-		end
+		RefugeModelBuilder.BuildGateArchComplex(m, world(Vector3.new(0, 0, half)), GROUND_TOP, Refuge.gateWidth, 1)
 	end)
 
-	-- The north gate: same arch, facing the old stone road.
 	once(walls, "GateArchNorth", function(m)
-		part(m, "Lintel", Vector3.new(Refuge.gateWidth + 4, 6, 8), CFrame.new(world(Vector3.new(0, 0, -half)) + Vector3.new(0, GROUND_TOP + 30, 0)), COLORS.wallTop, Enum.Material.Slate)
-		for index, offset in { -10, 10 } do
-			part(m, "Banner_" .. tostring(index), Vector3.new(0.4, 9, 4), CFrame.new(world(Vector3.new(offset, 0, -half - 4.4)) + Vector3.new(0, GROUND_TOP + 22, 0)), COLORS.banner, nil, { collide = false })
-		end
+		RefugeModelBuilder.BuildGateArchComplex(m, world(Vector3.new(0, 0, -half)), GROUND_TOP, Refuge.gateWidth, -1)
 	end)
 end
 
@@ -289,10 +287,7 @@ local function buildHouseLike(model: Model, def: BuildingDef)
 end
 
 local function buildTower(model: Model, def: BuildingDef)
-	local c = world(def.center)
-	part(model, "Shaft", def.size, CFrame.new(c + Vector3.new(0, GROUND_TOP + def.size.Y / 2, 0)), COLORS.wall, Enum.Material.Slate)
-	part(model, "Battlement", Vector3.new(def.size.X + 3, 2, def.size.Z + 3), CFrame.new(c + Vector3.new(0, GROUND_TOP + def.size.Y + 1, 0)), COLORS.wallTop, Enum.Material.Slate)
-	part(model, "Roof", Vector3.new(def.size.X - 2, 4, def.size.Z - 2), CFrame.new(c + Vector3.new(0, GROUND_TOP + def.size.Y + 4, 0)), COLORS.roof, Enum.Material.Slate)
+	RefugeModelBuilder.BuildWatchtower(model, world(def.center), GROUND_TOP, def.size)
 end
 
 local function buildTent(model: Model, def: BuildingDef)
@@ -304,7 +299,11 @@ local function buildBuildings(root: Folder)
 	local buildings = folder(root, "Buildings")
 	for _, def in Refuge.buildings do
 		once(buildings, def.id, function(model)
-			if def.kind == "tower" then
+			if def.id == "AwakeningHouse" then
+				RefugeModelBuilder.BuildAwakeningHouse(model, def, GROUND_TOP)
+			elseif def.id == "ArcaneArchive" then
+				RefugeModelBuilder.BuildArcaneArchive(model, def, GROUND_TOP)
+			elseif def.kind == "tower" then
 				buildTower(model, def)
 			elseif def.kind == "tent" then
 				buildTent(model, def)
@@ -374,14 +373,7 @@ local function buildPlaza(root: Folder)
 
 	once(plaza, "ProtectiveCrystal", function(model)
 		local base = world(Vector3.new(0, 0, 0)) + Vector3.new(0, GROUND_TOP, 0)
-		part(model, "Pedestal", Vector3.new(3, 14, 14), CFrame.new(base + Vector3.new(0, 1.5, 0)) * CFrame.Angles(0, 0, math.pi / 2), COLORS.plazaRing, Enum.Material.Slate, { shape = Enum.PartType.Cylinder })
-		local crystal = part(model, "Crystal", Vector3.new(5, 14, 5), CFrame.new(base + Vector3.new(0, 11, 0)) * CFrame.Angles(0, math.pi / 4, 0), COLORS.crystal, nil, { neon = true, collide = false })
-		local light = Instance.new("PointLight")
-		light.Color = COLORS.crystal
-		light.Range = 40
-		light.Brightness = 2
-		light.Shadows = false
-		light.Parent = crystal
+		RefugeModelBuilder.BuildWardCrystal(model, base, 1.45)
 	end)
 
 	-- Quest notice board
@@ -514,59 +506,9 @@ local function buildRuinedTower(root: Folder)
 	local site = folder(root, "RuinedTowerSite")
 	local tower = Refuge.ruinedTower
 	local c = world(tower.center)
-	local half = tower.footprint.X / 2 - 3 -- centre line of the walls
-	local thick = 3
-
-	local function block(model: Model, name: string, offsetX: number, offsetZ: number, sizeX: number, height: number, sizeZ: number, color: Color3, tilt: CFrame?)
-		local cf = CFrame.new(c + Vector3.new(offsetX, GROUND_TOP + height / 2, offsetZ))
-		part(model, name, Vector3.new(sizeX, height, sizeZ), if tilt then cf * tilt else cf, color, Enum.Material.Slate)
-	end
 
 	once(site, "RuinedTower", function(model)
-		-- corner columns: north-west is the tallest, its top is the landmark seen from the gates
-		local corners = {
-			{ name = "NW", x = -half, z = -half, h = tower.height },
-			{ name = "NE", x = half, z = -half, h = tower.height * 0.74 },
-			{ name = "SW", x = -half, z = half, h = tower.height * 0.63 },
-			{ name = "SE", x = half, z = half, h = tower.height * 0.86 },
-		}
-		for _, corner in corners do
-			block(model, "Column_" .. corner.name, corner.x, corner.z, 6, corner.h, 6, COLORS.ruin, nil)
-			-- jagged broken top
-			part(model, "BrokenTop_" .. corner.name, Vector3.new(4.5, 3, 5), CFrame.new(c + Vector3.new(corner.x, GROUND_TOP + corner.h + 1, corner.z)) * CFrame.Angles(0.22, 0.4, 0.12), COLORS.ruinDark, Enum.Material.Slate)
-		end
-
-		local run = half - 3 -- the wall runs between the columns
-		-- back (north) wall: mostly standing
-		block(model, "Wall_North", 0, -half, run * 2, 40, thick, COLORS.ruin, nil)
-		-- west wall: one tall part, one breach, one stump
-		block(model, "Wall_West_A", -half, -run + 5, thick, 34, 10, COLORS.ruin, nil)
-		block(model, "Wall_West_B", -half, run - 3, thick, 12, 6, COLORS.ruinDark, nil)
-		-- east wall: collapsed in the middle
-		block(model, "Wall_East_A", half, -run + 4, thick, 26, 8, COLORS.ruin, nil)
-		block(model, "Wall_East_B", half, run - 2, thick, 8, 4, COLORS.ruinDark, nil)
-		-- south wall with the door in the middle (doorWidth), stumps on both sides
-		local sideLength = run - tower.doorWidth / 2
-		block(model, "Wall_South_West", -(tower.doorWidth / 2 + sideLength / 2), half, sideLength, 22, thick, COLORS.ruin, nil)
-		block(model, "Wall_South_East", tower.doorWidth / 2 + sideLength / 2, half, sideLength, 15, thick, COLORS.ruinDark, nil)
-		-- a fallen lintel lies in front of the door, off the road centre
-		part(model, "FallenLintel", Vector3.new(11, 2.4, 3.2), CFrame.new(c + Vector3.new(11, GROUND_TOP + 1.2, half + 8)) * CFrame.Angles(0, -0.5, 0.06), COLORS.ruin, Enum.Material.Slate)
-
-		-- the burnt floor inside
-		part(model, "ScorchedFloor", Vector3.new(tower.footprint.X - 8, 0.2, tower.footprint.Z - 8), CFrame.new(c + Vector3.new(0, GROUND_TOP + 0.08, 0)), COLORS.soot, Enum.Material.Slate, { collide = false })
-
-		-- rubble in a ring, none on the road in front of the door
-		local rng = Random.new(11)
-		for index = 1, 18 do
-			local angle = rng:NextNumber(0, math.pi * 2)
-			local radius = rng:NextNumber(14, 30)
-			local x = math.cos(angle) * radius
-			local z = math.sin(angle) * radius
-			if not (math.abs(x) < 8 and z > half) then
-				local size = rng:NextNumber(1.5, 4)
-				part(model, "Rubble_" .. tostring(index), Vector3.new(size * rng:NextNumber(0.8, 1.6), size * 0.7, size), CFrame.new(c + Vector3.new(x, GROUND_TOP + size * 0.3, z)) * CFrame.Angles(rng:NextNumber(0, 0.5), rng:NextNumber(0, 3), rng:NextNumber(0, 0.5)), if index % 3 == 0 then COLORS.ruinDark else COLORS.ruin, Enum.Material.Slate)
-			end
-		end
+		RefugeModelBuilder.BuildRuinedTower(model, GROUND_TOP)
 	end)
 
 	-- Remains of magic seals: faint rings and rune plates on the ground around the ruin (decoration only).

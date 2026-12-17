@@ -3823,4 +3823,26 @@ do
 	check("neutral_ember_usable_lv10_red_order", ModuleRegistry.IsUsableInProfile(fresh, "ember", true))
 end
 
+-- Stage B: Stylized 3D Builders for NPCs, Enemies, Bosses, and Refuge Architecture
+do
+	local CharacterModelBuilder = require(script.Parent.Internal.CharacterModelBuilder)
+	local RefugeModelBuilder = require(script.Parent.Internal.RefugeModelBuilder)
+
+	local tempFolder = Instance.new("Folder")
+	tempFolder.Name = "__SelfTestStageB"
+	for _, npcId in { "talia", "archivist", "miro", "kai_ember", "laris_veil", "orm_dolmen" } do
+		local model, body, head = CharacterModelBuilder.BuildNpcModel(npcId, npcId, "Test", CFrame.new(0, 0, 0), tempFolder)
+		check("stage_b_npc_model_" .. npcId, model.PrimaryPart == body and head:IsA("BasePart") and body:IsA("BasePart"))
+	end
+	tempFolder:Destroy()
+
+	for _, enemyId in { "shadow", "defiled", "breacher", "cindermote", "rift_commander", "training_dummy" } do
+		local eModel = CharacterModelBuilder.BuildEnemyModel(enemyId, "Test_" .. enemyId, Vector3.new(0, 2000, 0))
+		check("stage_b_enemy_model_" .. enemyId, eModel.PrimaryPart ~= nil and eModel:FindFirstChild("Body") ~= nil)
+		eModel:Destroy()
+	end
+
+	check("stage_b_refuge_builders_exist", typeof(RefugeModelBuilder.BuildGateArchComplex) == "function" and typeof(RefugeModelBuilder.BuildAwakeningHouse) == "function" and typeof(RefugeModelBuilder.BuildArcaneArchive) == "function" and typeof(RefugeModelBuilder.BuildRuinedTower) == "function")
+end
+
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

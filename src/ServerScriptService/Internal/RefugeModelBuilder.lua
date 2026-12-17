@@ -1,0 +1,419 @@
+--!strict
+
+--[[
+	Detailed modular 3D builders for The Refuge (Stage B visual upgrade).
+	Matches the user's architectural blueprints:
+	  - Building-03: Fortified Main Gate Complex (Archway, Timber Doors, Watchtowers, Ward Crystals, Palisade walls)
+	  - Building-01: Awakening House (exterior + interior cots, healing crystal, apothecary shelf, worktable, hearth)
+	  - Building-02: Arcane Archive (2-story exterior + interior bookshelves, lectern, desks, arcane orb crystal)
+	  - Building-04: Ruined Tower + Ancient Magic Sigil
+	Supports Studio override: any BuildingDef.id or named model placed in Studio replaces the generated one.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
+
+type BuildingDef = Refuge.BuildingDef
+
+local RefugeModelBuilder = {}
+
+local PALETTE = {
+	stone = Color3.fromRGB(108, 112, 118),
+	stoneDark = Color3.fromRGB(74, 78, 84),
+	stoneTrim = Color3.fromRGB(136, 138, 142),
+	wood = Color3.fromRGB(98, 68, 44),
+	woodDark = Color3.fromRGB(64, 44, 30),
+	woodLight = Color3.fromRGB(132, 94, 62),
+	plaster = Color3.fromRGB(204, 192, 166),
+	roof = Color3.fromRGB(54, 62, 74),
+	iron = Color3.fromRGB(56, 60, 68),
+	crystal = Color3.fromRGB(62, 198, 255),
+	crystalCore = Color3.fromRGB(170, 238, 255),
+	lanternWarm = Color3.fromRGB(255, 196, 108),
+	emberFire = Color3.fromRGB(255, 134, 48),
+	sigilViolet = Color3.fromRGB(154, 102, 245),
+	banner = Color3.fromRGB(40, 56, 84),
+	bannerGold = Color3.fromRGB(212, 174, 88),
+	cloth = Color3.fromRGB(168, 152, 128),
+	blanket = Color3.fromRGB(76, 98, 132),
+	soot = Color3.fromRGB(32, 30, 34),
+}
+
+local function makePart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	options: { shape: Enum.PartType?, neon: boolean?, transparency: number?, collide: boolean? }?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Anchored = true
+	p.CanCollide = if options and options.collide ~= nil then options.collide else true
+	p.Material = if options and options.neon then Enum.Material.Neon else (material or Enum.Material.SmoothPlastic)
+	p.Color = color
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	if options and options.shape then
+		p.Shape = options.shape
+	end
+	if options and options.transparency then
+		p.Transparency = options.transparency
+	end
+	p.Parent = parent
+	return p
+end
+
+local function addLight(parent: Instance, color: Color3, range: number, brightness: number)
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = false
+	light.Parent = parent
+end
+
+local function addFireFx(parent: Instance, color: Color3, sizeNumber: number)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "FireSparks"
+	emitter.Color = ColorSequence.new(color, Color3.fromRGB(255, 224, 140))
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, sizeNumber),
+		NumberSequenceKeypoint.new(1, 0.1),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.15),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Lifetime = NumberRange.new(0.6, 1.2)
+	emitter.Speed = NumberRange.new(2, 5)
+	emitter.Rate = 12
+	emitter.LightEmission = 0.8
+	emitter.Parent = parent
+end
+
+local function worldPos(localPos: Vector3): Vector3
+	return Refuge.origin + localPos
+end
+
+-- Modular Building-03 Sub-unit: Arcane Ward Crystal on Stone Pedestal
+function RefugeModelBuilder.BuildWardCrystal(model: Model, baseCenter: Vector3, scaleFactor: number?)
+	local s = scaleFactor or 1
+	-- Octagonal stepped stone pedestal
+	makePart(model, "PedestalBase", Vector3.new(6.2 * s, 1.4 * s, 6.2 * s), CFrame.new(baseCenter + Vector3.new(0, 0.7 * s, 0)), PALETTE.stoneDark, Enum.Material.Slate)
+	makePart(model, "PedestalCore", Vector3.new(4.8 * s, 2.4 * s, 4.8 * s), CFrame.new(baseCenter + Vector3.new(0, 2.6 * s, 0)), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "PedestalCap", Vector3.new(5.4 * s, 0.7 * s, 5.4 * s), CFrame.new(baseCenter + Vector3.new(0, 4.15 * s, 0)), PALETTE.stoneTrim, Enum.Material.Slate)
+	-- Glowing rune ring
+	makePart(model, "RuneRing", Vector3.new(0.25 * s, 4.6 * s, 4.6 * s), CFrame.new(baseCenter + Vector3.new(0, 4.55 * s, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.crystal, nil, { shape = Enum.PartType.Cylinder, neon = true, collide = false })
+	-- Main faceted blue crystal cluster
+	local mainCrystal = makePart(model, "CrystalMain", Vector3.new(2.2 * s, 5.6 * s, 2.2 * s), CFrame.new(baseCenter + Vector3.new(0, 7.6 * s, 0)) * CFrame.Angles(0, math.pi / 4, 0), PALETTE.crystal, Enum.Material.Glass, { neon = true, transparency = 0.12, collide = false })
+	makePart(model, "CrystalTip", Vector3.new(1.3 * s, 1.8 * s, 1.3 * s), CFrame.new(baseCenter + Vector3.new(0, 10.6 * s, 0)) * CFrame.Angles(math.rad(45), math.pi / 4, math.rad(45)), PALETTE.crystalCore, nil, { neon = true, collide = false })
+	makePart(model, "CrystalSideA", Vector3.new(1.1 * s, 3.2 * s, 1.1 * s), CFrame.new(baseCenter + Vector3.new(-1.1 * s, 6.3 * s, 0.4 * s)) * CFrame.Angles(0.15, 0, 0.3), PALETTE.crystal, nil, { neon = true, transparency = 0.18, collide = false })
+	makePart(model, "CrystalSideB", Vector3.new(1.0 * s, 2.8 * s, 1.0 * s), CFrame.new(baseCenter + Vector3.new(1.0 * s, 6.0 * s, -0.5 * s)) * CFrame.Angles(-0.2, 0.4, -0.25), PALETTE.crystal, nil, { neon = true, transparency = 0.18, collide = false })
+	addLight(mainCrystal, PALETTE.crystal, 28 * s, 1.6)
+end
+
+-- Modular Building-03 Sub-unit: Watchtower with Ladder & Brazier
+function RefugeModelBuilder.BuildWatchtower(model: Model, centerWorld: Vector3, groundY: number, footprint: Vector3)
+	local baseW = footprint.X
+	local baseD = footprint.Z
+	local stoneH = 22
+	local deckH = 11
+
+	-- Stone foundation & lower keep
+	makePart(model, "Foundation", Vector3.new(baseW + 2, 3, baseD + 2), CFrame.new(centerWorld + Vector3.new(0, groundY + 1.5, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
+	makePart(model, "StoneShaft", Vector3.new(baseW, stoneH, baseD), CFrame.new(centerWorld + Vector3.new(0, groundY + stoneH / 2, 0)), PALETTE.stone, Enum.Material.Cobblestone)
+
+	-- Wooden ladder up the north/inner face
+	local ladderZ = centerWorld.Z - baseD / 2 - 0.6
+	for _, lx in { -1.5, 1.5 } do
+		makePart(model, "LadderRail", Vector3.new(0.4, stoneH, 0.4), CFrame.new(centerWorld.X + lx, groundY + stoneH / 2, ladderZ), PALETTE.woodDark, Enum.Material.Wood)
+	end
+	for r = 2, stoneH - 2, 2.5 do
+		makePart(model, "LadderRung_" .. tostring(r), Vector3.new(3.2, 0.35, 0.35), CFrame.new(centerWorld.X, groundY + r, ladderZ), PALETTE.woodLight, Enum.Material.Wood)
+	end
+
+	-- Timber look-out deck
+	local deckY = groundY + stoneH
+	makePart(model, "TimberDeck", Vector3.new(baseW + 3, 1.5, baseD + 3), CFrame.new(centerWorld + Vector3.new(0, deckY + 0.75, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
+
+	-- 4 Timber corner posts
+	for i, corner in { Vector3.new(-1, 0, -1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, 1) } do
+		local px = centerWorld.X + corner.X * (baseW / 2)
+		local pz = centerWorld.Z + corner.Z * (baseD / 2)
+		makePart(model, "DeckPost_" .. tostring(i), Vector3.new(1.4, deckH, 1.4), CFrame.new(px, deckY + deckH / 2, pz), PALETTE.wood, Enum.Material.Wood)
+	end
+
+	-- Upper crenellated battlements
+	local topY = deckY + deckH
+	makePart(model, "TopPlatform", Vector3.new(baseW + 3.6, 1.4, baseD + 3.6), CFrame.new(centerWorld + Vector3.new(0, topY + 0.7, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
+	for _, offset in {
+		Vector3.new(0, 0, (baseD + 3) / 2),
+		Vector3.new(0, 0, -(baseD + 3) / 2),
+	} do
+		for m = -1, 1 do
+			makePart(model, "MerlonZ", Vector3.new(3.5, 2.4, 1.2), CFrame.new(centerWorld + Vector3.new(m * 6, topY + 2.4, offset.Z)), PALETTE.wood, Enum.Material.Wood)
+		end
+	end
+	for _, offset in {
+		Vector3.new((baseW + 3) / 2, 0, 0),
+		Vector3.new(-(baseW + 3) / 2, 0, 0),
+	} do
+		for m = -1, 1 do
+			makePart(model, "MerlonX", Vector3.new(1.2, 2.4, 3.5), CFrame.new(centerWorld + Vector3.new(offset.X, topY + 2.4, m * 6)), PALETTE.wood, Enum.Material.Wood)
+		end
+	end
+
+	-- Fire Brazier on top
+	makePart(model, "BrazierBowl", Vector3.new(3.2, 1.4, 3.2), CFrame.new(centerWorld + Vector3.new(0, topY + 2.1, 0)), PALETTE.iron, Enum.Material.Metal)
+	local flame = makePart(model, "BrazierFlame", Vector3.new(2.0, 1.8, 2.0), CFrame.new(centerWorld + Vector3.new(0, topY + 3.2, 0)), PALETTE.emberFire, nil, { neon = true, collide = false })
+	addLight(flame, PALETTE.lanternWarm, 36, 1.5)
+	addFireFx(flame, PALETTE.emberFire, 1.4)
+end
+
+-- Modular Building-03 Sub-unit: Palisade Wall Segment with Stone Footing & Catwalk
+function RefugeModelBuilder.BuildPalisadeSegment(model: Model, centerWorld: Vector3, groundY: number, length: number, height: number, thickness: number, alongX: boolean)
+	-- Cobblestone base footing
+	local footSize = if alongX then Vector3.new(length, 4.5, thickness + 2) else Vector3.new(thickness + 2, 4.5, length)
+	makePart(model, "StoneFooting", footSize, CFrame.new(centerWorld + Vector3.new(0, groundY + 2.25, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
+
+	-- Inner wall core so collision is seamless
+	local coreSize = if alongX then Vector3.new(length, height - 3, thickness * 0.55) else Vector3.new(thickness * 0.55, height - 3, length)
+	makePart(model, "WallCore", coreSize, CFrame.new(centerWorld + Vector3.new(0, groundY + height / 2, 0)), PALETTE.woodDark, Enum.Material.Wood)
+
+	-- Pointed wooden palisade logs
+	local logStep = 3.2
+	local count = math.max(1, math.floor(length / logStep))
+	for i = 0, count - 1 do
+		local along = -length / 2 + logStep * (i + 0.5)
+		local pos = if alongX
+			then centerWorld + Vector3.new(along, groundY + height / 2 + 1, 0)
+			else centerWorld + Vector3.new(0, groundY + height / 2 + 1, along)
+		local logColor = if i % 3 == 0 then PALETTE.woodDark else PALETTE.wood
+		makePart(model, "Log_" .. tostring(i), Vector3.new(2.2, height, 2.2), CFrame.new(pos), logColor, Enum.Material.Wood, { collide = false })
+		local tipPos = pos + Vector3.new(0, height / 2 + 1.2, 0)
+		makePart(model, "LogTip_" .. tostring(i), Vector3.new(1.5, 2.4, 1.5), CFrame.new(tipPos) * CFrame.Angles(0, math.pi / 4, 0), PALETTE.woodLight, Enum.Material.Wood, { collide = false })
+	end
+
+	-- Horizontal timber brace beam
+	local braceSize = if alongX then Vector3.new(length, 1.4, thickness * 0.85) else Vector3.new(thickness * 0.85, 1.4, length)
+	makePart(model, "CrossBeam", braceSize, CFrame.new(centerWorld + Vector3.new(0, groundY + height * 0.65, 0)), PALETTE.woodDark, Enum.Material.Wood, { collide = false })
+end
+
+-- Modular Building-03 Sub-unit: Main / North Gate Archway + Twin Doors + Flanking Ward Crystals
+function RefugeModelBuilder.BuildGateArchComplex(model: Model, centerWorld: Vector3, groundY: number, gateWidth: number, outwardZSign: number)
+	-- Stone side pillars
+	local pillarOffset = gateWidth / 2 + 3.5
+	for _, side in { -1, 1 } do
+		local px = centerWorld.X + side * pillarOffset
+		makePart(model, "ArchPillar_" .. tostring(side), Vector3.new(7, 28, 9), CFrame.new(px, groundY + 14, centerWorld.Z), PALETTE.stone, Enum.Material.Cobblestone)
+		makePart(model, "PillarBase_" .. tostring(side), Vector3.new(8.5, 4, 10.5), CFrame.new(px, groundY + 2, centerWorld.Z), PALETTE.stoneDark, Enum.Material.Slate)
+		-- Glowing arcane runes carved on front face of pillar
+		for _, ry in { 10, 17 } do
+			makePart(model, "PillarRune", Vector3.new(2.2, 2.2, 0.3), CFrame.new(px, groundY + ry, centerWorld.Z + outwardZSign * 4.55), PALETTE.crystal, nil, { neon = true, collide = false })
+		end
+	end
+
+	-- Carved runic stone archway lintel & keystone
+	makePart(model, "ArchLintel", Vector3.new(gateWidth + 14, 7.5, 9), CFrame.new(centerWorld.X, groundY + 27.5, centerWorld.Z), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "ArchKeystone", Vector3.new(6, 9, 10), CFrame.new(centerWorld.X, groundY + 28, centerWorld.Z), PALETTE.stoneTrim, Enum.Material.Slate)
+	makePart(model, "KeystoneRune", Vector3.new(2.4, 3.8, 0.35), CFrame.new(centerWorld.X, groundY + 28, centerWorld.Z + outwardZSign * 5.05), PALETTE.crystal, nil, { neon = true, collide = false })
+
+	-- Banners
+	for idx, bx in { -pillarOffset, pillarOffset } do
+		makePart(model, "GateBanner_" .. tostring(idx), Vector3.new(3.8, 9.5, 0.4), CFrame.new(centerWorld.X + bx, groundY + 20, centerWorld.Z + outwardZSign * 4.9), PALETTE.banner, Enum.Material.Fabric, { collide = false })
+		makePart(model, "BannerTrim_" .. tostring(idx), Vector3.new(2.0, 2.0, 0.45), CFrame.new(centerWorld.X + bx, groundY + 20.5, centerWorld.Z + outwardZSign * 4.95) * CFrame.Angles(0, 0, math.pi / 4), PALETTE.bannerGold, nil, { collide = false })
+	end
+
+	-- Open fortified timber gate leaves swung outward/inward so player passes cleanly
+	local leafW = gateWidth * 0.44
+	for _, side in { -1, 1 } do
+		local hingeX = centerWorld.X + side * (gateWidth / 2 - 0.5)
+		local doorPivot = CFrame.new(hingeX, groundY + 10.5, centerWorld.Z) * CFrame.Angles(0, side * -outwardZSign * math.rad(72), 0)
+		local leafCf = doorPivot * CFrame.new(-side * (leafW / 2), 0, 0)
+		makePart(model, "DoorLeaf_" .. tostring(side), Vector3.new(leafW, 21, 1.4), leafCf, PALETTE.wood, Enum.Material.WoodPlanks)
+		for _, bandY in { -6, 0, 6 } do
+			makePart(model, "DoorIronBand", Vector3.new(leafW + 0.2, 1.0, 1.65), leafCf * CFrame.new(0, bandY, 0), PALETTE.iron, Enum.Material.Metal, { collide = false })
+		end
+	end
+
+	-- Flanking Arcane Ward Crystals on pedestals
+	for _, side in { -1, 1 } do
+		local crystalPos = Vector3.new(centerWorld.X + side * (gateWidth / 2 + 8), groundY, centerWorld.Z + outwardZSign * 8)
+		RefugeModelBuilder.BuildWardCrystal(model, crystalPos, 0.85)
+	end
+end
+
+-- Building-01: Awakening House (Exterior + Interior furnishings)
+function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, groundY: number)
+	local c = worldPos(def.center)
+	local w, h, d = def.size.X, def.size.Y, def.size.Z
+	local wallT = 1.6
+	local doorW = def.doorWidth or 8
+	local doorH = 9.5
+
+	-- Stone foundation & wooden floor
+	makePart(model, "Foundation", Vector3.new(w + 2, 2.2, d + 2), CFrame.new(c + Vector3.new(0, groundY + 1.1, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
+	makePart(model, "InteriorFloor", Vector3.new(w - 1, 0.3, d - 1), CFrame.new(c + Vector3.new(0, groundY + 0.25, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
+
+	-- Walls (door on south face)
+	local sideW = (w - doorW) / 2
+	makePart(model, "Wall_North", Vector3.new(w, h, wallT), CFrame.new(c + Vector3.new(0, groundY + h / 2, -d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_West", Vector3.new(wallT, h, d), CFrame.new(c + Vector3.new(-w / 2, groundY + h / 2, 0)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_East", Vector3.new(wallT, h, d), CFrame.new(c + Vector3.new(w / 2, groundY + h / 2, 0)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_South_W", Vector3.new(sideW, h, wallT), CFrame.new(c + Vector3.new(-(doorW / 2 + sideW / 2), groundY + h / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_South_E", Vector3.new(sideW, h, wallT), CFrame.new(c + Vector3.new(doorW / 2 + sideW / 2, groundY + h / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_South_Header", Vector3.new(doorW, h - doorH, wallT), CFrame.new(c + Vector3.new(0, groundY + doorH + (h - doorH) / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+
+	-- Half-timber framing beams
+	for i, corner in { Vector3.new(1, 0, 1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, -1) } do
+		makePart(model, "TimberPost_" .. tostring(i), Vector3.new(2.2, h, 2.2), CFrame.new(c + Vector3.new(corner.X * w / 2, groundY + h / 2, corner.Z * d / 2)), PALETTE.wood, Enum.Material.Wood)
+	end
+	makePart(model, "StoneSkirt_North", Vector3.new(w + 0.6, 3.6, wallT + 0.5), CFrame.new(c + Vector3.new(0, groundY + 1.8, -d / 2)), PALETTE.stone, Enum.Material.Cobblestone)
+
+	-- Pitched slate roof + chimney
+	makePart(model, "Roof_SlopeN", Vector3.new(w + 5, 1.4, d * 0.62), CFrame.new(c + Vector3.new(0, groundY + h + 3.2, -d * 0.25)) * CFrame.Angles(-0.36, 0, 0), PALETTE.roof, Enum.Material.Slate)
+	makePart(model, "Roof_SlopeS", Vector3.new(w + 5, 1.4, d * 0.62), CFrame.new(c + Vector3.new(0, groundY + h + 3.2, d * 0.25)) * CFrame.Angles(0.36, 0, 0), PALETTE.roof, Enum.Material.Slate)
+	makePart(model, "Roof_Ridge", Vector3.new(w + 5.5, 1.8, 2.6), CFrame.new(c + Vector3.new(0, groundY + h + 6.4, 0)), PALETTE.woodDark, Enum.Material.Wood)
+	makePart(model, "Chimney", Vector3.new(4, 12, 4), CFrame.new(c + Vector3.new(w * 0.35, groundY + h + 5, -d * 0.25)), PALETTE.stone, Enum.Material.Cobblestone)
+
+	-- Porch canopy & glowing front crystals + crates
+	makePart(model, "PorchRoof", Vector3.new(doorW + 6, 1.0, 7), CFrame.new(c + Vector3.new(0, groundY + doorH + 1.2, d / 2 + 3.5)), PALETTE.roof, Enum.Material.Slate)
+	for _, px in { -(doorW / 2 + 2), doorW / 2 + 2 } do
+		makePart(model, "PorchPost", Vector3.new(1.1, doorH + 1, 1.1), CFrame.new(c + Vector3.new(px, groundY + (doorH + 1) / 2, d / 2 + 6)), PALETTE.wood, Enum.Material.Wood)
+		local lamp = makePart(model, "PorchCrystal", Vector3.new(1.0, 1.8, 1.0), CFrame.new(c + Vector3.new(px, groundY + 6.5, d / 2 + 1.2)), PALETTE.crystal, nil, { neon = true, collide = false })
+		addLight(lamp, PALETTE.crystal, 22, 1.2)
+	end
+	makePart(model, "Crate_1", Vector3.new(3.2, 3.2, 3.2), CFrame.new(c + Vector3.new(-11, groundY + 1.6, d / 2 + 2.5)), PALETTE.woodLight, Enum.Material.WoodPlanks)
+	makePart(model, "Crate_2", Vector3.new(2.8, 2.8, 2.8), CFrame.new(c + Vector3.new(12, groundY + 1.4, d / 2 + 2.5)), PALETTE.woodLight, Enum.Material.WoodPlanks)
+
+	-- Interior Props matching Blueprint: 3 Recovery Cots + Fireplace + Healing Crystal + Worktable
+	for idx, bx in { -14, -7, 0 } do
+		local bedPos = c + Vector3.new(bx, groundY, -d / 2 + 6)
+		makePart(model, "CotFrame_" .. tostring(idx), Vector3.new(4.2, 1.4, 8), CFrame.new(bedPos + Vector3.new(0, 0.7, 0)), PALETTE.wood, Enum.Material.Wood)
+		makePart(model, "CotBlanket_" .. tostring(idx), Vector3.new(3.8, 0.6, 5.5), CFrame.new(bedPos + Vector3.new(0, 1.6, 1.0)), PALETTE.blanket, Enum.Material.Fabric)
+		makePart(model, "CotPillow_" .. tostring(idx), Vector3.new(2.8, 0.5, 1.6), CFrame.new(bedPos + Vector3.new(0, 1.7, -2.5)), PALETTE.cloth, Enum.Material.Fabric)
+	end
+	-- Hearth Fireplace on East wall
+	local hearthPos = c + Vector3.new(w / 2 - 2.5, groundY, -4)
+	makePart(model, "Fireplace", Vector3.new(3.5, 8, 7), CFrame.new(hearthPos + Vector3.new(0, 4, 0)), PALETTE.stone, Enum.Material.Cobblestone)
+	local fireCore = makePart(model, "HearthFire", Vector3.new(1.5, 2.2, 3.6), CFrame.new(hearthPos + Vector3.new(-1.0, 1.4, 0)), PALETTE.emberFire, nil, { neon = true, collide = false })
+	addLight(fireCore, PALETTE.lanternWarm, 28, 1.6)
+	-- Mage Worktable
+	local tblPos = c + Vector3.new(10, groundY, 5)
+	makePart(model, "WorktableTop", Vector3.new(8, 0.5, 4.5), CFrame.new(tblPos + Vector3.new(0, 2.8, 0)), PALETTE.woodLight, Enum.Material.WoodPlanks)
+	makePart(model, "WorktableBase", Vector3.new(6.8, 2.6, 3.6), CFrame.new(tblPos + Vector3.new(0, 1.3, 0)), PALETTE.woodDark, Enum.Material.Wood)
+	-- Healing Crystal Stand
+	RefugeModelBuilder.BuildWardCrystal(model, c + Vector3.new(14, groundY, -10), 0.45)
+end
+
+-- Building-02: Arcane Archive (2-story Exterior + Interior Library & Arcane Orb)
+function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, groundY: number)
+	local c = worldPos(def.center)
+	local w, h, d = def.size.X, def.size.Y, def.size.Z
+	local wallT = 1.8
+	local doorW = def.doorWidth or 10
+	local doorH = 10.5
+
+	makePart(model, "Foundation", Vector3.new(w + 3, 2.5, d + 3), CFrame.new(c + Vector3.new(0, groundY + 1.25, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
+	makePart(model, "InteriorFloor", Vector3.new(w - 1, 0.3, d - 1), CFrame.new(c + Vector3.new(0, groundY + 0.3, 0)), PALETTE.woodDark, Enum.Material.WoodPlanks)
+
+	-- Lower stone + upper plaster walls
+	local sideW = (w - doorW) / 2
+	makePart(model, "Wall_North", Vector3.new(w, h, wallT), CFrame.new(c + Vector3.new(0, groundY + h / 2, -d / 2)), PALETTE.stone, Enum.Material.Cobblestone)
+	makePart(model, "Wall_West", Vector3.new(wallT, h, d), CFrame.new(c + Vector3.new(-w / 2, groundY + h / 2, 0)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_East", Vector3.new(wallT, h, d), CFrame.new(c + Vector3.new(w / 2, groundY + h / 2, 0)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_South_W", Vector3.new(sideW, h, wallT), CFrame.new(c + Vector3.new(-(doorW / 2 + sideW / 2), groundY + h / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_South_E", Vector3.new(sideW, h, wallT), CFrame.new(c + Vector3.new(doorW / 2 + sideW / 2, groundY + h / 2, d / 2)), PALETTE.plaster, Enum.Material.SmoothPlastic)
+	makePart(model, "Wall_South_Header", Vector3.new(doorW, h - doorH, wallT), CFrame.new(c + Vector3.new(0, groundY + doorH + (h - doorH) / 2, d / 2)), PALETTE.stoneTrim, Enum.Material.Slate)
+
+	-- Timber pillars & Book Emblem over door
+	for i, corner in { Vector3.new(1, 0, 1), Vector3.new(-1, 0, 1), Vector3.new(1, 0, -1), Vector3.new(-1, 0, -1) } do
+		makePart(model, "TimberCorner_" .. tostring(i), Vector3.new(2.5, h, 2.5), CFrame.new(c + Vector3.new(corner.X * w / 2, groundY + h / 2, corner.Z * d / 2)), PALETTE.woodDark, Enum.Material.Wood)
+	end
+	makePart(model, "BookPlaque", Vector3.new(8, 4.5, 0.8), CFrame.new(c + Vector3.new(0, groundY + doorH + 4, d / 2 + 1.1)), PALETTE.bannerGold, Enum.Material.Wood)
+
+	-- Grand Roof + Dormer Wing
+	makePart(model, "Roof_N", Vector3.new(w + 6, 1.8, d * 0.64), CFrame.new(c + Vector3.new(0, groundY + h + 5, -d * 0.25)) * CFrame.Angles(-0.38, 0, 0), PALETTE.roof, Enum.Material.Slate)
+	makePart(model, "Roof_S", Vector3.new(w + 6, 1.8, d * 0.64), CFrame.new(c + Vector3.new(0, groundY + h + 5, d * 0.25)) * CFrame.Angles(0.38, 0, 0), PALETTE.roof, Enum.Material.Slate)
+
+	-- Arched glowing blue windows on front facade
+	for _, wx in { -18, 18 } do
+		for _, wy in { 8, 19 } do
+			makePart(model, "FrontWin", Vector3.new(4, 6, 0.4), CFrame.new(c + Vector3.new(wx, groundY + wy, d / 2 + 1.0)), PALETTE.crystal, nil, { neon = true, collide = false })
+		end
+	end
+	for _, px in { -(doorW / 2 + 2.5), doorW / 2 + 2.5 } do
+		local lamp = makePart(model, "ArchiveLamp", Vector3.new(1.4, 2.4, 1.4), CFrame.new(c + Vector3.new(px, groundY + 7.5, d / 2 + 1.5)), PALETTE.crystal, nil, { neon = true, collide = false })
+		addLight(lamp, PALETTE.crystal, 26, 1.4)
+	end
+
+	-- Interior: Central Arcane Orb Crystal Stand + Bookshelves + Lectern
+	RefugeModelBuilder.BuildWardCrystal(model, c + Vector3.new(0, groundY, -4), 0.72)
+	for idx, sx in { -20, -10, 10, 20 } do
+		local shelfPos = c + Vector3.new(sx, groundY, -d / 2 + 2.5)
+		makePart(model, "Bookshelf_" .. tostring(idx), Vector3.new(7, 11, 2.2), CFrame.new(shelfPos + Vector3.new(0, 5.5, 0)), PALETTE.woodDark, Enum.Material.Wood)
+	end
+	-- Research Lectern
+	makePart(model, "LecternBase", Vector3.new(2.2, 4, 2.2), CFrame.new(c + Vector3.new(-8, groundY + 2, 5)), PALETTE.wood, Enum.Material.Wood)
+	makePart(model, "LecternBook", Vector3.new(2.8, 0.4, 2.0), CFrame.new(c + Vector3.new(-8, groundY + 4.2, 5)) * CFrame.Angles(0.35, 0, 0), PALETTE.cloth, Enum.Material.Fabric)
+end
+
+-- Building-04: The Ruined Tower & Interactive Ancient Magic Sigil
+function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
+	local tower = Refuge.ruinedTower
+	local c = worldPos(tower.center)
+	local radius = tower.footprint.X / 2
+	local segCount = 12
+	local doorZ = c.Z + radius
+
+	-- Ring of weathered stone wall sections (with open south entrance and jagged collapsed heights)
+	for i = 0, segCount - 1 do
+		local angle = (i / segCount) * math.pi * 2
+		local x = math.sin(angle) * radius
+		local z = math.cos(angle) * radius
+		-- Leave south doorway open (angle near 0 => +Z)
+		if math.abs(x) < tower.doorWidth / 2 + 1.5 and z > 0 then
+			continue
+		end
+		local wallH = tower.height * (0.42 + 0.55 * math.abs(math.sin(i * 1.9 + 0.6)))
+		if i == 5 or i == 6 then
+			wallH = tower.height * 0.94 -- tallest landmark wall on north side
+		end
+		local segCf = CFrame.lookAt(c + Vector3.new(x, groundY + wallH / 2, z), c + Vector3.new(0, groundY + wallH / 2, 0))
+		makePart(model, "TowerSeg_" .. tostring(i), Vector3.new(10.5, wallH, 3.4), segCf, if i % 2 == 0 then PALETTE.stone else PALETTE.stoneDark, Enum.Material.Cobblestone)
+		-- Faint violet magical residue crack on inner stones
+		if i % 3 == 0 then
+			makePart(model, "ResidueGlow_" .. tostring(i), Vector3.new(1.2, 5, 0.25), segCf * CFrame.new(0, -wallH * 0.2, 1.8), PALETTE.sigilViolet, nil, { neon = true, transparency = 0.45, collide = false })
+		end
+	end
+
+	-- Arch doorway frame facing south road
+	for _, side in { -1, 1 } do
+		makePart(model, "DoorPillar_" .. tostring(side), Vector3.new(3.5, 16, 4.5), CFrame.new(c.X + side * (tower.doorWidth / 2 + 1.5), groundY + 8, doorZ), PALETTE.stoneDark, Enum.Material.Cobblestone)
+	end
+	makePart(model, "DoorArch", Vector3.new(tower.doorWidth + 6, 3.5, 4.8), CFrame.new(c.X, groundY + 16.5, doorZ), PALETTE.stone, Enum.Material.Slate)
+
+	-- Broken spiral timber staircase steps along inside east wall
+	for s = 1, 9 do
+		local ang = math.rad(-40 + s * 22)
+		local sx = math.sin(ang) * (radius - 3.8)
+		local sz = math.cos(ang) * (radius - 3.8)
+		makePart(model, "SpiralStep_" .. tostring(s), Vector3.new(4.2, 0.8, 2.6), CFrame.new(c + Vector3.new(sx, groundY + s * 2.4, sz)) * CFrame.Angles(0, ang, 0), PALETTE.woodDark, Enum.Material.WoodPlanks)
+	end
+
+	-- Scorched stone floor
+	makePart(model, "ScorchedFloor", Vector3.new(0.3, radius * 1.9, radius * 1.9), CFrame.new(c + Vector3.new(0, groundY + 0.15, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.soot, Enum.Material.Slate, { shape = Enum.PartType.Cylinder, collide = false })
+
+	-- Interactive Ancient Magic Sigil centerpiece on floor
+	local sigilBase = makePart(model, "AncientSigilStone", Vector3.new(0.35, 14, 14), CFrame.new(c + Vector3.new(0, groundY + 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.stoneDark, Enum.Material.Slate, { shape = Enum.PartType.Cylinder, collide = false })
+	makePart(model, "SigilOuterGlow", Vector3.new(0.2, 12.5, 12.5), CFrame.new(c + Vector3.new(0, groundY + 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.sigilViolet, nil, { shape = Enum.PartType.Cylinder, neon = true, transparency = 0.45, collide = false })
+	makePart(model, "SigilInnerCore", Vector3.new(0.22, 6.2, 6.2), CFrame.new(c + Vector3.new(0, groundY + 0.34, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.crystal, nil, { shape = Enum.PartType.Cylinder, neon = true, transparency = 0.3, collide = false })
+	addLight(sigilBase, PALETTE.sigilViolet, 24, 1.3)
+end
+
+return RefugeModelBuilder
