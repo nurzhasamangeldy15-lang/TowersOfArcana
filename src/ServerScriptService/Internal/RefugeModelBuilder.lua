@@ -96,32 +96,98 @@ local function addFireFx(parent: Instance, color: Color3, sizeNumber: number)
 	emitter.Parent = parent
 end
 
-local function findBuildingAsset(aliases: { string }): Instance?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	if not assets then
-		return nil
-	end
+local function normalizeAssetKey(name: string): string
+	local s = string.lower(name)
+	s = string.gsub(s, "%.glb$", "")
+	s = string.gsub(s, "%.fbx$", "")
+	s = string.gsub(s, "[%s_%-%.]+", "")
+	return s
+end
+
+local function collectBuildingContainers(): { Instance }
 	local containers: { Instance } = {}
-	local models = assets:FindFirstChild("Models")
-	if models then
-		local b = models:FindFirstChild("Buildings")
-		if b then
-			table.insert(containers, b)
+	local seen: { [Instance]: boolean } = {}
+	local function push(inst: Instance?)
+		if inst and not seen[inst] then
+			seen[inst] = true
+			table.insert(containers, inst)
 		end
 	end
-	local directB = assets:FindFirstChild("Buildings")
-	if directB then
-		table.insert(containers, directB)
+
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	if not assets then
+		return containers
 	end
+	local models = assets:FindFirstChild("Models")
 	if models then
-		table.insert(containers, models)
+		for _, child in models:GetChildren() do
+			if child.Name == "Buildings" or string.find(string.lower(child.Name), "building", 1, true) then
+				push(child)
+			end
+		end
+	end
+	for _, child in assets:GetChildren() do
+		if child.Name == "Buildings" or string.find(string.lower(child.Name), "building", 1, true) then
+			push(child)
+		end
+	end
+	push(models)
+	push(assets)
+	return containers
+end
+
+local loggedBuildingsInventory = false
+
+local function logBuildingsInventoryOnce()
+	if loggedBuildingsInventory then
+		return
+	end
+	loggedBuildingsInventory = true
+	local containers = collectBuildingContainers()
+	local names: { string } = {}
+	local seenNames: { [string]: boolean } = {}
+	for _, c in containers do
+		if c.Name == "Buildings" then
+			for _, child in c:GetChildren() do
+				if not seenNames[child.Name] then
+					seenNames[child.Name] = true
+					table.insert(names, child.Name .. " (" .. child.ClassName .. ")")
+				end
+			end
+		end
+	end
+	print(string.format("[RefugeModelBuilder] Assets/Models/Buildings templates (%d): %s", #names, if #names > 0 then table.concat(names, ", ") else "<none>"))
+end
+
+local function findBuildingAsset(aliases: { string }): Instance?
+	logBuildingsInventoryOnce()
+	local containers = collectBuildingContainers()
+	if #containers == 0 then
+		return nil
 	end
 
+	-- Pass 1: exact name match (inside Buildings folders first)
 	for _, container in containers do
 		for _, alias in aliases do
 			local exact = container:FindFirstChild(alias, true)
 			if exact and (exact:IsA("Model") or exact:IsA("BasePart")) then
 				return exact
+			end
+		end
+	end
+
+	-- Pass 2: case-insensitive / extension-insensitive normalized name match inside Buildings folders
+	local wanted: { [string]: boolean } = {}
+	for _, alias in aliases do
+		wanted[normalizeAssetKey(alias)] = true
+	end
+	for _, container in containers do
+		for _, desc in container:GetDescendants() do
+			if desc:IsA("Model") or desc:IsA("BasePart") then
+				local key = normalizeAssetKey(desc.Name)
+				if wanted[key] then
+					return desc
+				end
 			end
 		end
 	end
@@ -147,16 +213,18 @@ local function cloneAndNormalizeBuilding(
 		scaleMultiplier: number?,
 	}?
 ): Model
-	local wrapper = Instance.new("Model")
 	local clone: Model
 	if template:IsA("Model") then
 		clone = template:Clone()
 	else
 		clone = Instance.new("Model")
+		clone.Name = template.Name
 		local p = template:Clone()
 		p.Parent = clone
 	end
-	clone.Parent = wrapper
+
+	-- Clear PrimaryPart so WorldPivot always governs bottom-center placement cleanly
+	clone.PrimaryPart = nil
 
 	local totalLights = 0
 	for _, d in clone:GetDescendants() do
@@ -191,7 +259,7 @@ local function cloneAndNormalizeBuilding(
 		end
 	end
 
-	local bbCf, bbSize = clone:GetBoundingBox()
+	local _, bbSize = clone:GetBoundingBox()
 	if bbSize.Y > 0.05 and expectedHeightY > 0.1 then
 		local ratio = bbSize.Y / expectedHeightY
 		if ratio < 0.55 or ratio > 1.65 then
@@ -202,10 +270,9 @@ local function cloneAndNormalizeBuilding(
 		clone:ScaleTo(clone:GetScale() * options.scaleMultiplier)
 	end
 
-	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - bbSize.Y * 0.5, bbCf.Position.Z)
-	-- Recompute bottom-center pivot after optional scaling
-	bbCf, bbSize = clone:GetBoundingBox()
-	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - bbSize.Y * 0.5, bbCf.Position.Z)
+	-- Recompute bottom-center WorldPivot after scaling and seat cleanly on targetBottomPos
+	local bbCf, finalSize = clone:GetBoundingBox()
+	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - finalSize.Y * 0.5, bbCf.Position.Z)
 	clone:PivotTo(CFrame.new(targetBottomPos) * CFrame.Angles(0, math.rad(yawDegrees), 0))
 
 	if options and options.openDoors then
@@ -257,7 +324,7 @@ end
 -- Modular Building-03 Sub-unit: Arcane Ward Crystal on Stone Pedestal
 function RefugeModelBuilder.BuildWardCrystal(model: Model, baseCenter: Vector3, scaleFactor: number?)
 	local s = scaleFactor or 1
-	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_WardCrystal", "WardCrystal" }, baseCenter, 0, 10.4 * s) then
+	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_WardCrystal", "WardCrystal", "Building03_D_Pedestal" }, baseCenter, 0, 10.4 * s) then
 		local lAnchor = Instance.new("Part")
 		lAnchor.Name = "WardCrystalLightAnchor"
 		lAnchor.Size = Vector3.new(0.5, 0.5, 0.5)
@@ -482,7 +549,7 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 	local c = worldPos(def.center)
 	local placed = RefugeModelBuilder.TryPlaceImportedBuilding(
 		model,
-		{ "AwakeningHouse", "Building01_AwakeningHouse_Full", "Building01_AwakeningHouse" },
+		{ "AwakeningHouse", "Building01_AwakeningHouse_Full", "Building01_AwakeningHouse", "Building01_Shell" },
 		Vector3.new(c.X, groundY - 0.1, c.Z),
 		0,
 		30.3,
@@ -609,7 +676,7 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 	local c = worldPos(def.center)
 	local placed = RefugeModelBuilder.TryPlaceImportedBuilding(
 		model,
-		{ "ArcaneArchive", "Building02_ArcaneArchive_Full", "Building02_ArcaneArchive" },
+		{ "ArcaneArchive", "Building02_ArcaneArchive_Full", "Building02_ArcaneArchive", "Building02_Shell" },
 		Vector3.new(c.X, groundY - 0.1, c.Z),
 		0,
 		46.4,
