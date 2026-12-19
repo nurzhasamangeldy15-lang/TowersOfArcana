@@ -96,6 +96,160 @@ local function addFireFx(parent: Instance, color: Color3, sizeNumber: number)
 	emitter.Parent = parent
 end
 
+local function findBuildingAsset(aliases: { string }): Instance?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	if not assets then
+		return nil
+	end
+	local containers: { Instance } = {}
+	local models = assets:FindFirstChild("Models")
+	if models then
+		local b = models:FindFirstChild("Buildings")
+		if b then
+			table.insert(containers, b)
+		end
+	end
+	local directB = assets:FindFirstChild("Buildings")
+	if directB then
+		table.insert(containers, directB)
+	end
+	if models then
+		table.insert(containers, models)
+	end
+
+	for _, container in containers do
+		for _, alias in aliases do
+			local exact = container:FindFirstChild(alias, true)
+			if exact and (exact:IsA("Model") or exact:IsA("BasePart")) then
+				return exact
+			end
+		end
+	end
+	return nil
+end
+
+local function swingDoorOpen(doorPart: BasePart, swingDegrees: number, hingeSignX: number)
+	local hinge = doorPart.CFrame * CFrame.new(hingeSignX * doorPart.Size.X * 0.48, 0, 0)
+	local offsetFromHinge = hinge:ToObjectSpace(doorPart.CFrame)
+	doorPart.CFrame = hinge * CFrame.Angles(0, math.rad(swingDegrees), 0) * offsetFromHinge
+	doorPart.CanCollide = false
+end
+
+local function cloneAndNormalizeBuilding(
+	template: Instance,
+	targetBottomPos: Vector3,
+	yawDegrees: number,
+	expectedHeightY: number,
+	options: {
+		openDoors: boolean?,
+		disableCollide: boolean?,
+		nonCollideDoorsOnly: boolean?,
+		scaleMultiplier: number?,
+	}?
+): Model
+	local wrapper = Instance.new("Model")
+	local clone: Model
+	if template:IsA("Model") then
+		clone = template:Clone()
+	else
+		clone = Instance.new("Model")
+		local p = template:Clone()
+		p.Parent = clone
+	end
+	clone.Parent = wrapper
+
+	local totalLights = 0
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			local lname = string.lower(d.Name)
+			local isFxOnly = string.find(lname, "glow", 1, true) ~= nil
+				or string.find(lname, "emissive", 1, true) ~= nil
+				or string.find(lname, "crystal", 1, true) ~= nil
+				or string.find(lname, "sigil", 1, true) ~= nil
+				or string.find(lname, "rug", 1, true) ~= nil
+				or string.find(lname, "flame", 1, true) ~= nil
+			local isDoor = string.find(lname, "door", 1, true) ~= nil
+			if options and options.disableCollide then
+				d.CanCollide = false
+			elseif isDoor and (options == nil or options.nonCollideDoorsOnly ~= false) then
+				d.CanCollide = false
+			else
+				d.CanCollide = not isFxOnly
+			end
+
+			if totalLights < 4 and (string.find(lname, "emissive", 1, true) or string.find(lname, "crystal", 1, true) or string.find(lname, "runeglow", 1, true) or string.find(lname, "orb", 1, true) or string.find(lname, "sigil", 1, true)) then
+				if not d:FindFirstChildOfClass("PointLight") then
+					totalLights += 1
+					local lCol = if string.find(lname, "rune", 1, true) or string.find(lname, "sigil", 1, true)
+						then PALETTE.sigilViolet
+						elseif string.find(lname, "b01_emissive", 1, true) then PALETTE.lanternWarm
+						else PALETTE.crystal
+					addLight(d, lCol, 28, 1.35)
+				end
+			end
+		end
+	end
+
+	local bbCf, bbSize = clone:GetBoundingBox()
+	if bbSize.Y > 0.05 and expectedHeightY > 0.1 then
+		local ratio = bbSize.Y / expectedHeightY
+		if ratio < 0.55 or ratio > 1.65 then
+			clone:ScaleTo(clone:GetScale() * (expectedHeightY / bbSize.Y))
+		end
+	end
+	if options and options.scaleMultiplier and math.abs(options.scaleMultiplier - 1) > 0.02 then
+		clone:ScaleTo(clone:GetScale() * options.scaleMultiplier)
+	end
+
+	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - bbSize.Y * 0.5, bbCf.Position.Z)
+	-- Recompute bottom-center pivot after optional scaling
+	bbCf, bbSize = clone:GetBoundingBox()
+	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - bbSize.Y * 0.5, bbCf.Position.Z)
+	clone:PivotTo(CFrame.new(targetBottomPos) * CFrame.Angles(0, math.rad(yawDegrees), 0))
+
+	if options and options.openDoors then
+		for _, d in clone:GetDescendants() do
+			if d:IsA("BasePart") then
+				local lname = string.lower(d.Name)
+				if string.find(lname, "doorright", 1, true) then
+					swingDoorOpen(d, 72, 1)
+				elseif string.find(lname, "doorleft", 1, true) or string.find(lname, "door", 1, true) then
+					swingDoorOpen(d, -72, -1)
+				end
+			end
+		end
+	end
+
+	return clone
+end
+
+function RefugeModelBuilder.TryPlaceImportedBuilding(
+	parentModel: Model,
+	aliases: { string },
+	targetBottomPos: Vector3,
+	yawDegrees: number,
+	expectedHeightY: number,
+	options: {
+		openDoors: boolean?,
+		disableCollide: boolean?,
+		nonCollideDoorsOnly: boolean?,
+		scaleMultiplier: number?,
+	}?
+): Model?
+	local template = findBuildingAsset(aliases)
+	if not template then
+		return nil
+	end
+	local placed = cloneAndNormalizeBuilding(template, targetBottomPos, yawDegrees, expectedHeightY, options)
+	placed.Parent = parentModel
+	return placed
+end
+
+local function placeOptionalProp(parentModel: Model, aliases: { string }, pos: Vector3, yawDeg: number, expectedHeight: number)
+	RefugeModelBuilder.TryPlaceImportedBuilding(parentModel, aliases, pos, yawDeg, expectedHeight)
+end
+
 local function worldPos(localPos: Vector3): Vector3
 	return Refuge.origin + localPos
 end
@@ -103,6 +257,18 @@ end
 -- Modular Building-03 Sub-unit: Arcane Ward Crystal on Stone Pedestal
 function RefugeModelBuilder.BuildWardCrystal(model: Model, baseCenter: Vector3, scaleFactor: number?)
 	local s = scaleFactor or 1
+	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_WardCrystal", "WardCrystal" }, baseCenter, 0, 10.4 * s) then
+		local lAnchor = Instance.new("Part")
+		lAnchor.Name = "WardCrystalLightAnchor"
+		lAnchor.Size = Vector3.new(0.5, 0.5, 0.5)
+		lAnchor.Position = baseCenter + Vector3.new(0, 7 * s, 0)
+		lAnchor.Anchored = true
+		lAnchor.CanCollide = false
+		lAnchor.Transparency = 1
+		lAnchor.Parent = model
+		addLight(lAnchor, PALETTE.crystal, 28 * s, 1.5)
+		return
+	end
 	-- Octagonal stepped stone pedestal
 	makePart(model, "PedestalBase", Vector3.new(6.2 * s, 1.4 * s, 6.2 * s), CFrame.new(baseCenter + Vector3.new(0, 0.7 * s, 0)), PALETTE.stoneDark, Enum.Material.Slate)
 	makePart(model, "PedestalCore", Vector3.new(4.8 * s, 2.4 * s, 4.8 * s), CFrame.new(baseCenter + Vector3.new(0, 2.6 * s, 0)), PALETTE.stone, Enum.Material.Cobblestone)
@@ -119,6 +285,19 @@ end
 
 -- Modular Building-03 Sub-unit: Watchtower with Ladder & Brazier
 function RefugeModelBuilder.BuildWatchtower(model: Model, centerWorld: Vector3, groundY: number, footprint: Vector3)
+	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_C_Watchtower", "Watchtower", "GateTower" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), 0, 40) then
+		local lAnchor = Instance.new("Part")
+		lAnchor.Name = "WatchtowerBrazierAnchor"
+		lAnchor.Size = Vector3.new(1, 1, 1)
+		lAnchor.Position = centerWorld + Vector3.new(0, groundY + 37, 0)
+		lAnchor.Anchored = true
+		lAnchor.CanCollide = false
+		lAnchor.Transparency = 1
+		lAnchor.Parent = model
+		addLight(lAnchor, PALETTE.lanternWarm, 36, 1.5)
+		addFireFx(lAnchor, PALETTE.emberFire, 1.4)
+		return
+	end
 	local baseW = footprint.X
 	local baseD = footprint.Z
 	local stoneH = 22
@@ -177,6 +356,33 @@ end
 
 -- Modular Building-03 Sub-unit: Palisade Wall Segment with Stone Footing & Catwalk
 function RefugeModelBuilder.BuildPalisadeSegment(model: Model, centerWorld: Vector3, groundY: number, length: number, height: number, thickness: number, alongX: boolean)
+	local template = findBuildingAsset({ "Building03_E_Palisade", "PalisadeSection", "Palisade" })
+	if template then
+		local yaw = if alongX then 0 else 90
+		local sample = cloneAndNormalizeBuilding(template, Vector3.new(centerWorld.X, groundY, centerWorld.Z), yaw, math.max(height, 24))
+		local _, sSize = sample:GetBoundingBox()
+		local span = math.max(6, if alongX then sSize.X else sSize.Z)
+		local count = math.max(1, math.floor(length / span + 0.5))
+		local step = length / count
+		local scaleXRatio = step / span
+		sample:Destroy()
+
+		for i = 0, count - 1 do
+			local along = -length / 2 + step * (i + 0.5)
+			local pos = if alongX
+				then Vector3.new(centerWorld.X + along, groundY, centerWorld.Z)
+				else Vector3.new(centerWorld.X, groundY, centerWorld.Z + along)
+			RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_E_Palisade", "PalisadeSection", "Palisade" }, pos, yaw, math.max(height, 24), {
+				scaleMultiplier = math.clamp(scaleXRatio, 0.82, 1.22),
+			})
+		end
+		-- Seamless collision core along the palisade line
+		local coreSize = if alongX then Vector3.new(length, height, thickness * 0.6) else Vector3.new(thickness * 0.6, height, length)
+		local core = makePart(model, "WallCore", coreSize, CFrame.new(centerWorld + Vector3.new(0, groundY + height / 2, 0)), PALETTE.woodDark, Enum.Material.Wood, { transparency = 1 })
+		core.CanQuery = false
+		return
+	end
+
 	-- Cobblestone base footing
 	local footSize = if alongX then Vector3.new(length, 4.5, thickness + 2) else Vector3.new(thickness + 2, 4.5, length)
 	makePart(model, "StoneFooting", footSize, CFrame.new(centerWorld + Vector3.new(0, groundY + 2.25, 0)), PALETTE.stoneDark, Enum.Material.Cobblestone)
@@ -206,6 +412,29 @@ end
 
 -- Modular Building-03 Sub-unit: Main / North Gate Archway + Twin Doors + Flanking Ward Crystals
 function RefugeModelBuilder.BuildGateArchComplex(model: Model, centerWorld: Vector3, groundY: number, gateWidth: number, outwardZSign: number)
+	local yawDeg = if outwardZSign < 0 then 180 else 0
+	local placedArch = RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_A_StoneArchway", "GateArchway" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), yawDeg, 31.6, { disableCollide = false })
+	if placedArch then
+		local leafOffset = gateWidth * 0.56
+		for _, side in { -1, 1 } do
+			local doorAlias = if side < 0 then { "Building03_B_DoorLeft", "GateDoorLeft" } else { "Building03_B_DoorRight", "GateDoorRight" }
+			local swing = side * -outwardZSign * 72
+			RefugeModelBuilder.TryPlaceImportedBuilding(
+				model,
+				doorAlias,
+				Vector3.new(centerWorld.X + side * leafOffset, groundY, centerWorld.Z + outwardZSign * 4.2),
+				yawDeg + swing,
+				22.0,
+				{ disableCollide = true }
+			)
+		end
+		for _, side in { -1, 1 } do
+			local crystalPos = Vector3.new(centerWorld.X + side * (gateWidth / 2 + 8), groundY, centerWorld.Z + outwardZSign * 8)
+			RefugeModelBuilder.BuildWardCrystal(model, crystalPos, 0.85)
+		end
+		return
+	end
+
 	-- Stone side pillars
 	local pillarOffset = gateWidth / 2 + 3.5
 	for _, side in { -1, 1 } do
@@ -251,6 +480,35 @@ end
 -- Building-01: Awakening House (Exterior + Interior furnishings)
 function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, groundY: number)
 	local c = worldPos(def.center)
+	local placed = RefugeModelBuilder.TryPlaceImportedBuilding(
+		model,
+		{ "AwakeningHouse", "Building01_AwakeningHouse_Full", "Building01_AwakeningHouse" },
+		Vector3.new(c.X, groundY - 0.1, c.Z),
+		0,
+		30.3,
+		{ openDoors = true }
+	)
+	if placed then
+		-- Optional interior furniture props exported alongside Building01
+		for _, bx in { -14, -7, 0 } do
+			placeOptionalProp(model, { "Prop_A_RecoveryCot", "RecoveryCot" }, Vector3.new(c.X + bx, groundY + 0.15, c.Z - 9), 0, 3.7)
+		end
+		placeOptionalProp(model, { "Prop_B_HealingCrystal", "HealingCrystal" }, Vector3.new(c.X + 13, groundY + 0.15, c.Z - 9), 0, 7.6)
+		placeOptionalProp(model, { "Prop_C_ApothecaryShelf", "ApothecaryShelf" }, Vector3.new(c.X - 15, groundY + 0.15, c.Z - 1), 90, 7.2)
+		placeOptionalProp(model, { "Prop_D_MageWorktable", "MageWorktable" }, Vector3.new(c.X + 9, groundY + 0.15, c.Z + 4), 180, 3.9)
+
+		local warmAnchor = Instance.new("Part")
+		warmAnchor.Name = "AwakeningHouseLight"
+		warmAnchor.Size = Vector3.new(1, 1, 1)
+		warmAnchor.Position = Vector3.new(c.X, groundY + 9.5, c.Z)
+		warmAnchor.Anchored = true
+		warmAnchor.CanCollide = false
+		warmAnchor.Transparency = 1
+		warmAnchor.Parent = model
+		addLight(warmAnchor, PALETTE.lanternWarm, 42, 1.35)
+		return
+	end
+
 	local w, h, d = def.size.X, def.size.Y, def.size.Z
 	local wallT = 1.6
 	local doorW = def.doorWidth or 8
@@ -349,6 +607,34 @@ end
 -- Building-02: Arcane Archive (2-story Exterior + Interior Library & Arcane Orb)
 function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, groundY: number)
 	local c = worldPos(def.center)
+	local placed = RefugeModelBuilder.TryPlaceImportedBuilding(
+		model,
+		{ "ArcaneArchive", "Building02_ArcaneArchive_Full", "Building02_ArcaneArchive" },
+		Vector3.new(c.X, groundY - 0.1, c.Z),
+		0,
+		46.4,
+		{ openDoors = true }
+	)
+	if placed then
+		for _, sx in { -18, -9, 9, 18 } do
+			placeOptionalProp(model, { "Prop_A_ArchiveBookshelf", "ArchiveBookshelf" }, Vector3.new(c.X + sx, groundY + 0.15, c.Z - 17), 0, 10.9)
+		end
+		placeOptionalProp(model, { "Prop_B_ResearchDesk", "ResearchDesk" }, Vector3.new(c.X + 10, groundY + 0.15, c.Z + 5), 180, 4.1)
+		placeOptionalProp(model, { "Prop_C_LecternSpellbook", "LecternSpellbook" }, Vector3.new(c.X - 9, groundY + 0.15, c.Z + 5), 180, 4.8)
+		placeOptionalProp(model, { "Prop_D_ArcaneOrbStand", "ArcaneOrbStand" }, Vector3.new(c.X, groundY + 0.15, c.Z - 4), 0, 7.0)
+
+		local orbLight = Instance.new("Part")
+		orbLight.Name = "ArcaneArchiveLight"
+		orbLight.Size = Vector3.new(1, 1, 1)
+		orbLight.Position = Vector3.new(c.X, groundY + 12, c.Z)
+		orbLight.Anchored = true
+		orbLight.CanCollide = false
+		orbLight.Transparency = 1
+		orbLight.Parent = model
+		addLight(orbLight, PALETTE.crystal, 48, 1.45)
+		return
+	end
+
 	local w, h, d = def.size.X, def.size.Y, def.size.Z
 	local wallT = 1.8
 	local doorW = def.doorWidth or 10
@@ -402,6 +688,35 @@ end
 function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 	local tower = Refuge.ruinedTower
 	local c = worldPos(tower.center)
+	local placed = RefugeModelBuilder.TryPlaceImportedBuilding(
+		model,
+		{ "RuinedTower", "Building04_RuinedTower_Full", "Building04_Tower", "Building04_RuinedTower" },
+		Vector3.new(c.X, groundY - 0.1, c.Z),
+		0,
+		73.2,
+		{}
+	)
+	if placed then
+		-- Ensure interactive Sigil visuals/glow sit at exact center even if Building04_Tower was imported without Building04_Sigil
+		if not placed:FindFirstChild("Sigil", true) and not placed:FindFirstChild("Building04_Sigil", true) then
+			RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building04_Sigil", "AncientSigil" }, Vector3.new(c.X, groundY + 0.1, c.Z), 0, 1.3, { disableCollide = true })
+		end
+		placeOptionalProp(model, { "Prop_A_CollapsedWall" }, Vector3.new(c.X - 24, groundY, c.Z + 12), 25, 6.8)
+		placeOptionalProp(model, { "Prop_C_RunicStoneSlab" }, Vector3.new(c.X + 20, groundY, c.Z + 16), -35, 1.2)
+		placeOptionalProp(model, { "Prop_D_TimberDebris" }, Vector3.new(c.X - 16, groundY, c.Z + 22), 12, 1.8)
+
+		local sigilLight = Instance.new("Part")
+		sigilLight.Name = "RuinedTowerSigilLight"
+		sigilLight.Size = Vector3.new(1, 1, 1)
+		sigilLight.Position = Vector3.new(c.X, groundY + 3, c.Z)
+		sigilLight.Anchored = true
+		sigilLight.CanCollide = false
+		sigilLight.Transparency = 1
+		sigilLight.Parent = model
+		addLight(sigilLight, PALETTE.sigilViolet, 32, 1.45)
+		return
+	end
+
 	local radius = tower.footprint.X / 2
 	local segCount = 12
 	local doorZ = c.Z + radius

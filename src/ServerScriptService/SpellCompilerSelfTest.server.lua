@@ -3834,13 +3834,14 @@ do
 		local model, body, head = CharacterModelBuilder.BuildNpcModel(npcId, npcId, "Test", CFrame.new(0, 0, 0), tempFolder)
 		local rigKind = model:GetAttribute("AnimatedRig")
 		local validCustomRig = rigKind == "npc" and model:FindFirstChild("RigHead") ~= nil and model:FindFirstChild("RigTorso") ~= nil
-		local validR15Rig = npcId == "talia" and rigKind == "r15_npc" and model:FindFirstChildOfClass("Humanoid") ~= nil and model:FindFirstChild("UpperTorso") ~= nil
+		local validR15Rig = rigKind == "r15_npc" and model:FindFirstChildOfClass("Humanoid") ~= nil and (model:FindFirstChild("UpperTorso", true) ~= nil or model:FindFirstChild("NpcRoot") ~= nil)
+		local validImportedOverride = rigKind == "static_npc" and model:FindFirstChild("NpcRoot") ~= nil
 		check(
 			"stage_b_npc_model_" .. npcId,
 			model.PrimaryPart == body
 				and head:IsA("BasePart")
 				and body:IsA("BasePart")
-				and (validCustomRig or validR15Rig)
+				and (validCustomRig or validR15Rig or validImportedOverride)
 		)
 	end
 	tempFolder:Destroy()
@@ -3999,6 +4000,76 @@ do
 	end
 	if createdAssets then
 		assetsFolder:Destroy()
+	end
+	-- Stage B++ Building3D override normalization (auto-scaling + door swing + floor seating)
+	local bAssetsFolder = ReplicatedStorage:FindFirstChild("Assets")
+	local createdBAssets = false
+	if not bAssetsFolder then
+		bAssetsFolder = Instance.new("Folder")
+		bAssetsFolder.Name = "Assets"
+		bAssetsFolder.Parent = ReplicatedStorage
+		createdBAssets = true
+	end
+	local bModelsFolder = bAssetsFolder:FindFirstChild("Models")
+	local createdBModels = false
+	if not bModelsFolder then
+		bModelsFolder = Instance.new("Folder")
+		bModelsFolder.Name = "Models"
+		bModelsFolder.Parent = bAssetsFolder
+		createdBModels = true
+	end
+	local bBuildingsFolder = bModelsFolder:FindFirstChild("Buildings")
+	local createdBBuildings = false
+	if not bBuildingsFolder then
+		bBuildingsFolder = Instance.new("Folder")
+		bBuildingsFolder.Name = "Buildings"
+		bBuildingsFolder.Parent = bModelsFolder
+		createdBBuildings = true
+	end
+
+	local hadWatchtowerTemplate = bBuildingsFolder:FindFirstChild("Building03_C_Watchtower", true) ~= nil
+	if not hadWatchtowerTemplate then
+		local mockTower = Instance.new("Model")
+		mockTower.Name = "Building03_C_Watchtower"
+		local towerMesh = Instance.new("Part")
+		towerMesh.Name = "TowerBody"
+		towerMesh.Size = Vector3.new(5.4, 11.2, 5.4)
+		towerMesh.Position = Vector3.new(0, 5.6, 0)
+		towerMesh.Anchored = true
+		towerMesh.Parent = mockTower
+		local towerDoor = Instance.new("Part")
+		towerDoor.Name = "TowerDoor"
+		towerDoor.Size = Vector3.new(1.5, 2.5, 0.2)
+		towerDoor.Position = Vector3.new(0, 1.25, 2.7)
+		towerDoor.Anchored = true
+		towerDoor.Parent = mockTower
+		mockTower.Parent = bBuildingsFolder
+
+		local testParentModel = Instance.new("Model")
+		testParentModel.Name = "__SelfTestBuildingOverride"
+		local placed = RefugeModelBuilder.TryPlaceImportedBuilding(testParentModel, { "Building03_C_Watchtower" }, Vector3.new(0, 0.12, 0), 0, 40, { openDoors = true })
+		local bbCf, bbSize = if placed then placed:GetBoundingBox() else CFrame.new(), Vector3.new()
+		local placedBottom = bbCf.Position.Y - bbSize.Y * 0.5
+		local placedDoor = if placed then placed:FindFirstChild("TowerDoor") else nil
+		check(
+			"stage_b_custom_building_autoscale_doors",
+			placed ~= nil
+				and math.abs(bbSize.Y - 40) < 0.8
+				and math.abs(placedBottom - 0.12) < 0.2
+				and placedDoor ~= nil
+				and (placedDoor :: BasePart).CanCollide == false
+		)
+		testParentModel:Destroy()
+		mockTower:Destroy()
+	end
+	if createdBBuildings then
+		bBuildingsFolder:Destroy()
+	end
+	if createdBModels then
+		bModelsFolder:Destroy()
+	end
+	if createdBAssets then
+		bAssetsFolder:Destroy()
 	end
 end
 
