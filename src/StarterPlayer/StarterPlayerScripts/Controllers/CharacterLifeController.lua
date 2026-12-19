@@ -64,17 +64,29 @@ local function wrapRigPart(parent: Model, childName: string): RigPart?
 	return nil
 end
 
-local function wrapMotor(parent: Model, partName: string, motorName: string): MotorJoint?
-	local p = parent:FindFirstChild(partName)
-	if not p then
-		return nil
+local function wrapMotor(parent: Model, motorName: string): MotorJoint?
+	for _, desc in parent:GetDescendants() do
+		if desc:IsA("Motor6D") and (desc.Name == motorName or string.find(desc.Name, motorName, 1, true) ~= nil) then
+			return {
+				motor = desc,
+				baseC0 = desc.C0,
+			}
+		end
 	end
-	local m = p:FindFirstChild(motorName)
-	if m and m:IsA("Motor6D") then
-		return {
-			motor = m,
-			baseC0 = m.C0,
-		}
+	return nil
+end
+
+local function findR15Head(instance: Model): BasePart?
+	local attr = instance:GetAttribute("HeadPartName")
+	if typeof(attr) == "string" then
+		local byAttr = instance:FindFirstChild(attr, true)
+		if byAttr and byAttr:IsA("BasePart") then
+			return byAttr
+		end
+	end
+	local direct = instance:FindFirstChild("Head", true)
+	if direct and direct:IsA("BasePart") then
+		return direct
 	end
 	return nil
 end
@@ -95,8 +107,6 @@ local function registerModel(instance: Instance)
 	local pivot = instance:GetPivot()
 	local seed = (pivot.Position.X * 0.37 + pivot.Position.Z * 0.71) % (math.pi * 2)
 
-	local r15HeadInst = if rigKind == "r15_npc" then instance:FindFirstChild("Head") else nil
-
 	tracked[instance] = {
 		rootModel = instance,
 		kind = rigKind,
@@ -109,12 +119,12 @@ local function registerModel(instance: Instance)
 		cape = wrapRigPart(instance, "RigCape"),
 		orbits = wrapRigPart(instance, "RigOrbits"),
 		crystal = wrapRigPart(instance, "RigCrystal"),
-		r15Head = if r15HeadInst and r15HeadInst:IsA("BasePart") then r15HeadInst else nil,
-		neck = if rigKind == "r15_npc" then wrapMotor(instance, "Head", "Neck") else nil,
-		waist = if rigKind == "r15_npc" then wrapMotor(instance, "UpperTorso", "Waist") else nil,
-		leftShoulder = if rigKind == "r15_npc" then wrapMotor(instance, "LeftUpperArm", "LeftShoulder") else nil,
-		rightShoulder = if rigKind == "r15_npc" then wrapMotor(instance, "RightUpperArm", "RightShoulder") else nil,
-		rightElbow = if rigKind == "r15_npc" then wrapMotor(instance, "RightLowerArm", "RightElbow") else nil,
+		r15Head = if rigKind == "r15_npc" then findR15Head(instance) else nil,
+		neck = if rigKind == "r15_npc" then wrapMotor(instance, "Neck") else nil,
+		waist = if rigKind == "r15_npc" then wrapMotor(instance, "Waist") else nil,
+		leftShoulder = if rigKind == "r15_npc" then wrapMotor(instance, "LeftShoulder") else nil,
+		rightShoulder = if rigKind == "r15_npc" then wrapMotor(instance, "RightShoulder") else nil,
+		rightElbow = if rigKind == "r15_npc" then wrapMotor(instance, "RightElbow") else nil,
 	}
 end
 

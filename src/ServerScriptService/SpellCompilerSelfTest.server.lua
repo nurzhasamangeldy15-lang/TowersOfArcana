@@ -3852,6 +3852,122 @@ do
 	end
 
 	check("stage_b_refuge_builders_exist", typeof(RefugeModelBuilder.BuildGateArchComplex) == "function" and typeof(RefugeModelBuilder.BuildAwakeningHouse) == "function" and typeof(RefugeModelBuilder.BuildArcaneArchive) == "function" and typeof(RefugeModelBuilder.BuildRuinedTower) == "function")
+
+	-- Stage B+ custom imported asset normalization (Talya_R15 / starter_magic_staff multi-part meshes without PrimaryPart)
+	local StaffServiceModule = require(script.Parent.Services.StaffService)
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+	local mockStaff = Instance.new("Model")
+	mockStaff.Name = "starter_magic_staff"
+	local sShaft = Instance.new("Part")
+	sShaft.Name = "shaft"
+	sShaft.Size = Vector3.new(0.3, 4.5, 0.3)
+	sShaft.Anchored = true
+	sShaft.Parent = mockStaff
+	local sGrip = Instance.new("Part")
+	sGrip.Name = "leather_grip"
+	sGrip.Size = Vector3.new(0.35, 1.0, 0.35)
+	sGrip.Position = Vector3.new(0, -0.4, 0)
+	sGrip.Anchored = true
+	sGrip.Parent = mockStaff
+	local sCrystal = Instance.new("Part")
+	sCrystal.Name = "crystal"
+	sCrystal.Size = Vector3.new(0.5, 0.9, 0.5)
+	sCrystal.Position = Vector3.new(0, 2.7, 0)
+	sCrystal.Anchored = true
+	sCrystal.Parent = mockStaff
+
+	local preparedStaff = StaffServiceModule.PrepareCustomModel(mockStaff, "starter_staff")
+	local crystalClone = if preparedStaff then preparedStaff:FindFirstChild("crystal") else nil
+	local hasWeld = if crystalClone then crystalClone:FindFirstChildOfClass("WeldConstraint") ~= nil else false
+	local hasLight = if crystalClone then crystalClone:FindFirstChildOfClass("PointLight") ~= nil else false
+	check(
+		"stage_b_custom_staff_prep",
+		preparedStaff ~= nil
+			and preparedStaff.PrimaryPart ~= nil
+			and preparedStaff.PrimaryPart.Name == "leather_grip"
+			and hasWeld
+			and hasLight
+	)
+	if preparedStaff then
+		preparedStaff:Destroy()
+	end
+	mockStaff:Destroy()
+
+	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
+	local createdAssets = false
+	if not assetsFolder then
+		assetsFolder = Instance.new("Folder")
+		assetsFolder.Name = "Assets"
+		assetsFolder.Parent = ReplicatedStorage
+		createdAssets = true
+	end
+	local modelsFolder = assetsFolder:FindFirstChild("Models")
+	local createdModels = false
+	if not modelsFolder then
+		modelsFolder = Instance.new("Folder")
+		modelsFolder.Name = "Models"
+		modelsFolder.Parent = assetsFolder
+		createdModels = true
+	end
+	local npcsFolder = modelsFolder:FindFirstChild("Npcs")
+	local createdNpcs = false
+	if not npcsFolder then
+		npcsFolder = Instance.new("Folder")
+		npcsFolder.Name = "Npcs"
+		npcsFolder.Parent = modelsFolder
+		createdNpcs = true
+	end
+
+	local hadTalyaTemplate = npcsFolder:FindFirstChild("talia") ~= nil
+		or npcsFolder:FindFirstChild("talya") ~= nil
+		or npcsFolder:FindFirstChild("Talya") ~= nil
+		or npcsFolder:FindFirstChild("Talya_R15") ~= nil
+		or npcsFolder:FindFirstChild("Talia_R15") ~= nil
+	if not hadTalyaTemplate then
+		local mockNpc = Instance.new("Model")
+		mockNpc.Name = "Talya_R15"
+		local tBody = Instance.new("Part")
+		tBody.Name = "Talya_UpperTorso"
+		tBody.Size = Vector3.new(2, 2, 1)
+		tBody.Position = Vector3.new(0, 3, 0)
+		tBody.Parent = mockNpc
+		local tHead = Instance.new("Part")
+		tHead.Name = "Talya_Head"
+		tHead.Size = Vector3.new(1.2, 1.2, 1.2)
+		tHead.Position = Vector3.new(0, 4.6, 0)
+		tHead.Parent = mockNpc
+		local tFoot = Instance.new("Part")
+		tFoot.Name = "Talya_LeftFoot"
+		tFoot.Size = Vector3.new(0.8, 0.6, 1)
+		tFoot.Position = Vector3.new(-0.5, 0.3, 0)
+		tFoot.Parent = mockNpc
+		mockNpc.Parent = npcsFolder
+
+		local overrideParent = Instance.new("Folder")
+		overrideParent.Name = "__SelfTestOverride"
+		local builtModel, builtBody, builtHead = CharacterModelBuilder.BuildNpcModel("talia", "Талья", "Test", CFrame.new(0, 0.12, 0), overrideParent)
+		local bbCf, bbSize = builtModel:GetBoundingBox()
+		local bottomY = bbCf.Position.Y - bbSize.Y * 0.5
+		check(
+			"stage_b_custom_npc_override_talya",
+			builtModel.Name == "Npc_talia"
+				and builtBody.Name == "Talya_UpperTorso"
+				and builtHead.Name == "Talya_Head"
+				and math.abs(bottomY - 0.12) < 0.05
+		)
+		overrideParent:Destroy()
+		mockNpc:Destroy()
+	end
+	if createdNpcs then
+		npcsFolder:Destroy()
+	end
+	if createdModels then
+		modelsFolder:Destroy()
+	end
+	if createdAssets then
+		assetsFolder:Destroy()
+	end
 end
 
 print(string.format("[SpellCompilerSelfTest] Passed %d, Failed %d", passed, failed))

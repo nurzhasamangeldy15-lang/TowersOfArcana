@@ -125,23 +125,146 @@ local function buildPlaceholder(staffId: string): Model
 	return model
 end
 
-local function buildModel(staffId: string): Model
+local MODEL_ALIASES: { [string]: { string } } = {
+	starter_staff = { "starter_staff", "starter_magic_staff", "StarterMagicStaff", "Starter_Magic_Staff", "beginner_magic_staff" },
+}
+
+local function findCustomAsset(staffId: string): Instance?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local staves = if assets then assets:FindFirstChild("Staves") else nil
-	local custom = if staves then staves:FindFirstChild(staffId) else nil
-	if custom and custom:IsA("Model") and custom.PrimaryPart then
-		local clone = custom:Clone()
-		clone.Name = MODEL_NAME
-		for _, descendant in clone:GetDescendants() do
-			if descendant:IsA("BasePart") then
-				descendant.CanCollide = false
-				descendant.CanQuery = false
-				descendant.CanTouch = false
-				descendant.Massless = true
-				descendant.Anchored = false
+	if not assets then
+		return nil
+	end
+	local containers: { Instance } = {}
+	local staves = assets:FindFirstChild("Staves")
+	if staves then
+		table.insert(containers, staves)
+	end
+	local models = assets:FindFirstChild("Models")
+	if models then
+		local modelStaves = models:FindFirstChild("Staves")
+		if modelStaves then
+			table.insert(containers, modelStaves)
+		end
+		table.insert(containers, models)
+	end
+
+	local names = MODEL_ALIASES[staffId] or { staffId }
+	for _, container in containers do
+		for _, candidateName in names do
+			local found = container:FindFirstChild(candidateName)
+			if found and (found:IsA("Model") or found:IsA("BasePart")) then
+				return found
 			end
 		end
-		return clone
+	end
+	return nil
+end
+
+local function pickPrimaryHandle(model: Model): BasePart?
+	if model.PrimaryPart then
+		return model.PrimaryPart
+	end
+	for _, preferred in { "Handle", "leather_grip", "LeatherGrip", "Grip", "shaft", "Shaft" } do
+		local found = model:FindFirstChild(preferred, true)
+		if found and found:IsA("BasePart") then
+			return found
+		end
+	end
+	local biggest: BasePart? = nil
+	local biggestVol = -1
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local vol = d.Size.Magnitude
+			if vol > biggestVol then
+				biggest = d
+				biggestVol = vol
+			end
+		end
+	end
+	return biggest
+end
+
+function StaffService.PrepareCustomModel(rawTemplate: Instance, staffId: string): Model?
+	local cloneModel: Model
+	if rawTemplate:IsA("Model") then
+		cloneModel = rawTemplate:Clone()
+	elseif rawTemplate:IsA("BasePart") then
+		cloneModel = Instance.new("Model")
+		local clonedPart = rawTemplate:Clone()
+		clonedPart.Name = "Handle"
+		clonedPart.Parent = cloneModel
+		cloneModel.PrimaryPart = clonedPart
+	else
+		return nil
+	end
+
+	cloneModel.Name = MODEL_NAME
+	local handle = pickPrimaryHandle(cloneModel)
+	if not handle then
+		cloneModel:Destroy()
+		return nil
+	end
+	cloneModel.PrimaryPart = handle
+
+	local look = StaffLooks.defs[staffId] or StaffLooks.defs[StaffLooks.fallbackId]
+	local crystalAnchor: BasePart? = nil
+
+	for _, descendant in cloneModel:GetDescendants() do
+		if descendant:IsA("BasePart") then
+			descendant.CanCollide = false
+			descendant.CanQuery = false
+			descendant.CanTouch = false
+			descendant.Massless = true
+			descendant.Anchored = false
+			if descendant ~= handle then
+				local alreadyWelded = false
+				for _, child in descendant:GetChildren() do
+					if child:IsA("WeldConstraint") and (child.Part0 == handle or child.Part1 == handle) then
+						alreadyWelded = true
+						break
+					end
+				end
+				if not alreadyWelded then
+					local w = Instance.new("WeldConstraint")
+					w.Name = "StaffPartWeld"
+					w.Part0 = handle
+					w.Part1 = descendant
+					w.Parent = descendant
+				end
+			end
+
+			local lowerName = string.lower(descendant.Name)
+			if string.find(lowerName, "crystal", 1, true) or string.find(lowerName, "mana_ring", 1, true) then
+				crystalAnchor = crystalAnchor or descendant
+				if descendant:IsA("MeshPart") and descendant.TextureID == "" then
+					descendant.Material = Enum.Material.Neon
+				end
+			end
+		end
+	end
+
+	if not cloneModel:FindFirstChildOfClass("PointLight") and not (handle:FindFirstChildOfClass("PointLight")) then
+		local lightTarget = crystalAnchor or handle
+		if not lightTarget:FindFirstChildOfClass("PointLight") then
+			local light = Instance.new("PointLight")
+			light.Color = look.crystalColor
+			light.Range = look.glowRange
+			light.Brightness = look.glowBrightness
+			light.Shadows = false
+			light.Parent = lightTarget
+		end
+	end
+
+	return cloneModel
+end
+
+local function buildModel(staffId: string): Model
+	local custom = findCustomAsset(staffId)
+	if custom then
+		local prepared = StaffService.PrepareCustomModel(custom, staffId)
+		if prepared then
+			return prepared
+		end
 	end
 	return buildPlaceholder(staffId)
 end
@@ -183,14 +306,28 @@ local function place(character: Model, model: Model, isStowed: boolean)
 	if not anchorPart then
 		return
 	end
-	local length = handle.Size.Y
+
+	local bbCf, bbSize = model:GetBoundingBox()
+	local bbCenterInHandle = handle.CFrame:PointToObjectSpace(bbCf.Position)
+	local length = math.max(bbSize.Y, handle.Size.Y)
+	local gripOffsetFromCenter: number
 	local grip: CFrame
 	if isStowed then
-		grip = CFrame.new(StaffLooks.back.offset) * CFrame.Angles(0, 0, math.rad(StaffLooks.back.tiltDegrees))
+		gripOffsetFromCenter = bbCenterInHandle.Y
+		grip = CFrame.new(StaffLooks.back.offset)
+			* CFrame.Angles(0, 0, math.rad(StaffLooks.back.tiltDegrees))
+			* CFrame.new(0, -gripOffsetFromCenter, 0)
 	else
+		local gripPart = model:FindFirstChild("leather_grip", true)
+		if gripPart and gripPart:IsA("BasePart") then
+			gripOffsetFromCenter = handle.CFrame:PointToObjectSpace(gripPart.Position).Y
+		else
+			local distFromBottom = math.min(StaffLooks.gripFromBottom, length * 0.45)
+			gripOffsetFromCenter = bbCenterInHandle.Y - length / 2 + distFromBottom
+		end
 		grip = CFrame.new(0, -0.3, 0)
 			* CFrame.Angles(math.rad(-StaffLooks.gripTiltDegrees), 0, 0)
-			* CFrame.new(0, length / 2 - StaffLooks.gripFromBottom, 0)
+			* CFrame.new(0, -gripOffsetFromCenter, 0)
 	end
 	model:PivotTo(anchorPart.CFrame * grip)
 	local weld = Instance.new("WeldConstraint")

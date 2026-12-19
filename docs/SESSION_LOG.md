@@ -709,9 +709,14 @@ Spellbook показывает три состояния (usable, owned but pend
   - Обновлена проверка `stage_b_npc_model_talia` под оба допустимых формата (`r15_npc` с `Humanoid`/`UpperTorso` и запасной `npc`).
 
 **Следующий шаг (по одному по порядку):**
-1. **Талья v2 (`feat/live-detailed-characters-1`):** увеличен масштаб R15 (`HeightScale = 1.18`, `WidthScale = 1.08`, `BodyTypeScale = 0.12`) и добавлены мелкие детали по референсу (заплетённая корона-ободок вокруг головы, брови, V-вырез со шнуровкой на груди, отвороты плаща, 3-слойные кожаные наплечники с заклёпками, полуперчатки, наколенники, шнуровка и подошва сапог, потёртый край полы, вынесенные наружу сумки и флаконы зелий, высокий сучковатый посох с металлическим наконечником).
-2. Запустить `Play` в Studio: проверить рост и детализацию Тальи, после одобрения перейти к **Архивариусу Ирвену** (`archivist`) и далее по одному.
-3. После готовности всех персонажей и построек на ветке `feat/live-detailed-characters-1` зальём всё одним чистым PR (или squash-коммитом) в `main`.
+1. **Талья v2 (`feat/live-detailed-characters-1`):** увеличен масштаб R15 (`HeightScale = 1.18`, `WidthScale = 1.08`, `BodyTypeScale = 0.12`) и добавлены мелкие детали по референсу.
+2. **Подготовка 3D-моделей из `TowersOfArcana_3DModels` (Талья, Ирвен, Миро и базовый посох `starter_magic_staff`):**
+   - Скопированы в репозиторий: [assets/models/npcs/](file:///Users/nurhas/Documents/RobloxProjects/TowersOfArcana/assets/models/npcs) (`Talya_R15.fbx`, `Irven_R15.fbx`, `Miro_R15.fbx` + палитры `*_Palette.png`) и [assets/models/staves/](file:///Users/nurhas/Documents/RobloxProjects/TowersOfArcana/assets/models/staves) (`starter_magic_staff.glb`).
+   - Обновлены `StaffService.lua`, `CharacterModelBuilder.lua` и `CharacterLifeController.lua`: автоподхват по алиасам (`Talya_R15`, `Irven_R15`, `Miro_R15`, `starter_magic_staff`), автоматическая сварка многосоставных мешей, `PointLight` на кристаллах/фонаре, точная посадка ног на пол через `GetBoundingBox()`, поддержка `Motor6D`-анимаций с префиксами, а также исправлена посадка запасного R15-рига Тальи на рост `1.0` по `HipHeight`.
+   - Добавлены 2 автотеста `stage_b_custom_staff_prep` и `stage_b_custom_npc_override_talya`.
+3. Импортировать эти 4 файла через Studio `Import 3D` в `ReplicatedStorage/Assets/Models/Npcs` и `ReplicatedStorage/Assets/Staves`, затем проверить в `Play` и перейти к врагам / Мал'Казару / представителям Орденов.
+4. После готовности всех персонажей и построек на ветке `feat/live-detailed-characters-1` зальём всё одним чистым PR (или squash-коммитом) в `main`.
+
 
 
 

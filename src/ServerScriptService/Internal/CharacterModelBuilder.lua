@@ -112,22 +112,140 @@ local function addParticleFx(parent: Instance, color: Color3, rate: number, size
 	pe.Parent = parent
 end
 
-local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targetCf: CFrame): Model?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local models = if assets then assets:FindFirstChild("Models") else nil
-	local group = if models then models:FindFirstChild(category) else nil
-	local custom = if group then group:FindFirstChild(id) else nil
-	if custom and custom:IsA("Model") and custom.PrimaryPart then
-		local clone = custom:Clone()
-		for _, d in clone:GetDescendants() do
-			if d:IsA("BasePart") then
-				d.Anchored = true
+local NPC_ALIASES: { [string]: { string } } = {
+	talia = { "talia", "talya", "Talya", "Talya_R15", "Talia_R15" },
+	archivist = { "archivist", "irven", "Irven", "Irven_R15", "Archivist_Irven" },
+	miro = { "miro", "Miro", "Miro_R15" },
+	kai_ember = { "kai_ember", "kai", "Kai", "Kai_R15" },
+	laris_veil = { "laris_veil", "laris", "Laris", "Laris_R15" },
+	orm_dolmen = { "orm_dolmen", "orm", "Orm", "Orm_R15" },
+}
+
+local function findImportedPart(model: Model, suffixNames: { string }): BasePart?
+	for _, exact in suffixNames do
+		local direct = model:FindFirstChild(exact, true)
+		if direct and direct:IsA("BasePart") then
+			return direct
+		end
+	end
+	for _, desc in model:GetDescendants() do
+		if desc:IsA("BasePart") then
+			local lower = string.lower(desc.Name)
+			for _, sfx in suffixNames do
+				local needle = "_" .. string.lower(sfx)
+				if string.sub(lower, -#needle) == needle then
+					return desc
+				end
 			end
 		end
-		clone:PivotTo(targetCf)
-		return clone
 	end
 	return nil
+end
+
+local function hasActiveRigMotors(model: Model): boolean
+	return model:FindFirstChildWhichIsA("Motor6D", true) ~= nil
+end
+
+local function findCustomAssetTemplate(category: "Npcs" | "Enemies", id: string): Instance?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	if not assets then
+		return nil
+	end
+	local containers: { Instance } = {}
+	local models = assets:FindFirstChild("Models")
+	if models then
+		local group = models:FindFirstChild(category)
+		if group then
+			table.insert(containers, group)
+		end
+	end
+	local directGroup = assets:FindFirstChild(category)
+	if directGroup then
+		table.insert(containers, directGroup)
+	end
+	if models then
+		table.insert(containers, models)
+	end
+
+	local candidates = if category == "Npcs" then (NPC_ALIASES[id] or { id }) else { id }
+	for _, container in containers do
+		for _, candidateName in candidates do
+			local found = container:FindFirstChild(candidateName)
+			if found and found:IsA("Model") then
+				return found
+			end
+		end
+	end
+	return nil
+end
+
+local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targetCf: CFrame): Model?
+	local custom = findCustomAssetTemplate(category, id)
+	if not custom or not custom:IsA("Model") then
+		return nil
+	end
+
+	local clone = custom:Clone()
+	local humanoid = clone:FindFirstChildOfClass("Humanoid")
+	local hrp = findImportedPart(clone, { "HumanoidRootPart" })
+	local torso = findImportedPart(clone, { "UpperTorso", "Torso", "LowerTorso", "Body" })
+	local head = findImportedPart(clone, { "Head" })
+	local primary = clone.PrimaryPart or torso or hrp or clone:FindFirstChildWhichIsA("BasePart", true)
+	if not primary then
+		clone:Destroy()
+		return nil
+	end
+
+	local isRiggedR15 = humanoid ~= nil and hasActiveRigMotors(clone)
+	if isRiggedR15 and humanoid then
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		humanoid.NameDisplayDistance = 0
+		humanoid.BreakJointsOnDeath = false
+		humanoid.RequiresNeck = false
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+		clone:SetAttribute("AnimatedRig", if category == "Npcs" then "r15_npc" else "enemy")
+	else
+		clone:SetAttribute("AnimatedRig", if category == "Npcs" then "static_npc" else "static_enemy")
+	end
+
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") then
+			if isRiggedR15 and hrp then
+				d.Anchored = (d == hrp)
+			else
+				d.Anchored = true
+			end
+			if category == "Npcs" then
+				d.CanCollide = (d == primary or d == torso)
+			end
+			local lowerName = string.lower(d.Name)
+			if (string.find(lowerName, "_glow", 1, true) or string.find(lowerName, "_lantern", 1, true)) and not d:FindFirstChildOfClass("PointLight") then
+				local l = Instance.new("PointLight")
+				l.Color = if string.find(lowerName, "lantern", 1, true) then Color3.fromRGB(255, 200, 118) else Color3.fromRGB(110, 210, 255)
+				l.Range = 14
+				l.Brightness = 1.15
+				l.Shadows = false
+				l.Parent = d
+			end
+		end
+	end
+
+	clone.PrimaryPart = primary
+	clone:PivotTo(targetCf)
+
+	-- Seat bounding-box bottom cleanly onto targetCf.Position.Y so no imported mesh sinks into or floats above floor
+	local bbCf, bbSize = clone:GetBoundingBox()
+	local bbBottomY = bbCf.Position.Y - bbSize.Y * 0.5
+	clone:PivotTo(clone:GetPivot() + Vector3.new(0, targetCf.Position.Y - bbBottomY, 0))
+
+	if head and head.Name ~= "Head" then
+		-- Tag actual head reference via attribute for NpcService & CharacterLifeController lookups
+		clone:SetAttribute("HeadPartName", head.Name)
+	end
+	return clone
 end
 
 type HumanoidSpec = {
@@ -397,12 +515,12 @@ local function buildR15Talia(facing: CFrame, parent: Instance): (Model?, BasePar
 	desc.RightArmColor = skin
 	desc.LeftLegColor = trousers
 	desc.RightLegColor = trousers
-	desc.BodyTypeScale = 0.12
-	desc.ProportionScale = 0.25
-	desc.WidthScale = 1.08
-	desc.DepthScale = 1.06
-	desc.HeightScale = 1.18
-	desc.HeadScale = 1.08
+	desc.BodyTypeScale = 0
+	desc.ProportionScale = 0
+	desc.WidthScale = 1.0
+	desc.DepthScale = 1.0
+	desc.HeightScale = 1.0
+	desc.HeadScale = 1.0
 
 	local ok, rig = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
@@ -458,22 +576,11 @@ local function buildR15Talia(facing: CFrame, parent: Instance): (Model?, BasePar
 	hrp.Anchored = true
 	hrp.CanCollide = false
 
-	-- Seat feet cleanly onto facing.Position.Y
+	-- Seat feet cleanly onto facing.Position.Y using exact R15 HipHeight instead of unsimulated limb coordinates
 	rig.Name = "Npc_talia"
 	rig.PrimaryPart = hrp
-	rig:PivotTo(facing * CFrame.new(0, 3.3, 0))
-	local minFootY: number? = nil
-	for _, fInst in { leftFoot, rightFoot } do
-		if fInst and fInst:IsA("BasePart") then
-			local bY = fInst.Position.Y - fInst.Size.Y * 0.5
-			if minFootY == nil or bY < minFootY then
-				minFootY = bY
-			end
-		end
-	end
-	if minFootY then
-		rig:PivotTo(rig:GetPivot() + Vector3.new(0, facing.Position.Y - minFootY, 0))
-	end
+	local rootOffsetY = humanoid.HipHeight + hrp.Size.Y * 0.5
+	rig:PivotTo(facing * CFrame.new(0, rootOffsetY, 0))
 
 	local equip = Instance.new("Folder")
 	equip.Name = "TaliaOutfit"
@@ -666,7 +773,11 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		custom.Name = "Npc_" .. npcId
 		custom.Parent = parent
 		local body = custom.PrimaryPart :: BasePart
-		local head = (custom:FindFirstChild("Head") or body) :: BasePart
+		local headTag = custom:GetAttribute("HeadPartName")
+		local foundHead = if typeof(headTag) == "string"
+			then custom:FindFirstChild(headTag, true)
+			else custom:FindFirstChild("Head", true)
+		local head = if foundHead and foundHead:IsA("BasePart") then foundHead else body
 		return custom, body, head
 	end
 
