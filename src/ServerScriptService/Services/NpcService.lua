@@ -95,9 +95,24 @@ local function attachNameplate(head: BasePart, npcId: string, name: string, titl
 	titleLabel.Parent = gui
 end
 
+-- Resolve exact standing floor surface under NPC (e.g. InteriorFloor at Y=0.26 vs ground at Y=0.12).
+local function resolveFloorTop(pos: Vector3): number
+	local refuge = Workspace:FindFirstChild("TheRefuge")
+	if refuge then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { refuge }
+		local hit = Workspace:Raycast(Vector3.new(pos.X, 8, pos.Z), Vector3.new(0, -16, 0), params)
+		if hit then
+			return hit.Position.Y
+		end
+	end
+	return 0.12
+end
+
 -- Stylized R15-proportioned character model (automatically replaced if Studio Asset model exists).
 local function buildFigure(def: Npcs.NpcDef, parent: Instance): BasePart
-	local floorTop = 0.12
+	local floorTop = resolveFloorTop(def.position)
 	local facing = CFrame.lookAt(
 		Vector3.new(def.position.X, floorTop, def.position.Z),
 		Vector3.new(def.lookAt.X, floorTop, def.lookAt.Z)

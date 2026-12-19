@@ -715,6 +715,10 @@ Spellbook показывает три состояния (usable, owned but pend
    - Обновлены `StaffService.lua`, `CharacterModelBuilder.lua` и `CharacterLifeController.lua`: автоподхват по алиасам (`Talya_R15`, `Irven_R15`, `Miro_R15`, `starter_magic_staff`), автоматическая сварка многосоставных мешей, `PointLight` на кристаллах/фонаре, точная посадка ног на пол через `GetBoundingBox()`, поддержка `Motor6D`-анимаций с префиксами, а также исправлена посадка запасного R15-рига Тальи на рост `1.0` по `HipHeight`.
    - Добавлены 2 автотеста `stage_b_custom_staff_prep` и `stage_b_custom_npc_override_talya`.
   - В `src/ReplicatedStorage/Assets/` добавлены `init.meta.json` с `"ignoreUnknownInstances": true`: Rojo теперь сам создаёт папки `Assets/Models/Npcs`, `Assets/Models/Enemies` и `Assets/Staves` в Studio и не удаляет импортированные через Import 3D модели.
+  - **Фикс проваливания импортированных NPC в пол и серого посоха (`CharacterModelBuilder`, `NpcService`, `StaffService`):**
+    - В `tryStudioOverride` убран разворот модели через `PrimaryPart = Torso` (меши из Blender FBX несут поворот `[90,0,180]`, из-за чего `PivotTo` ронял NPC на бок в пол); добавлен ровный `NpcRoot` с `PivotOffset` у подошв стоп и точным расчётом нижней точки повернутых `LeftFoot`/`RightFoot`.
+    - `NpcService:resolveFloorTop` пускает луч вниз по `Workspace.TheRefuge`, чтобы NPC стояли точно на досках пола внутри зданий (`Y = 0.26`), а не на грунте под ними (`Y = 0.12`).
+    - `StaffService.PrepareCustomModel` удаляет пустые `SurfaceAppearance` без `ColorMap` (экспортированные из GLB без текстур) и автоматически красит части `starter_magic_staff` (`crystal`/`mana_ring` — светящийся неон, `shaft` — дерево, `leather_grip` — кожа, `holder`/`ferrule`/`band`/`neck_collar` — металл).
 3. Импортировать эти 4 файла через Studio `Import 3D` в `ReplicatedStorage/Assets/Models/Npcs` и `ReplicatedStorage/Assets/Staves`, затем проверить в `Play` и перейти к врагам / Мал'Казару / представителям Орденов.
 4. После готовности всех персонажей и построек на ветке `feat/live-detailed-characters-1` зальём всё одним чистым PR (или squash-коммитом) в `main`.
 

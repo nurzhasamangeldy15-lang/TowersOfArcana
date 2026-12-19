@@ -179,6 +179,24 @@ local function findCustomAssetTemplate(category: "Npcs" | "Enemies", id: string)
 	return nil
 end
 
+local function lowestFootBottomY(model: Model): number?
+	local leftFoot = findImportedPart(model, { "LeftFoot" })
+	local rightFoot = findImportedPart(model, { "RightFoot" })
+	local minY: number? = nil
+	for _, foot in { leftFoot, rightFoot } do
+		if foot then
+			local cf = foot.CFrame
+			local sz = foot.Size
+			local halfH = (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z) * 0.5
+			local y = foot.Position.Y - halfH
+			if minY == nil or y < minY then
+				minY = y
+			end
+		end
+	end
+	return minY
+end
+
 local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targetCf: CFrame): Model?
 	local custom = findCustomAssetTemplate(category, id)
 	if not custom or not custom:IsA("Model") then
@@ -190,8 +208,7 @@ local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targe
 	local hrp = findImportedPart(clone, { "HumanoidRootPart" })
 	local torso = findImportedPart(clone, { "UpperTorso", "Torso", "LowerTorso", "Body" })
 	local head = findImportedPart(clone, { "Head" })
-	local primary = clone.PrimaryPart or torso or hrp or clone:FindFirstChildWhichIsA("BasePart", true)
-	if not primary then
+	if not (torso or hrp or clone:FindFirstChildWhichIsA("BasePart", true)) then
 		clone:Destroy()
 		return nil
 	end
@@ -219,7 +236,7 @@ local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targe
 				d.Anchored = true
 			end
 			if category == "Npcs" then
-				d.CanCollide = (d == primary or d == torso)
+				d.CanCollide = (d == torso)
 			end
 			local lowerName = string.lower(d.Name)
 			if (string.find(lowerName, "_glow", 1, true) or string.find(lowerName, "_lantern", 1, true)) and not d:FindFirstChildOfClass("PointLight") then
@@ -233,13 +250,41 @@ local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targe
 		end
 	end
 
-	clone.PrimaryPart = primary
+	-- Measure model upright in its original Studio-imported pose BEFORE assigning PrimaryPart/PivotTo,
+	-- because Blender FBX child meshes inherit [90,0,180] local rotation and setting PrimaryPart = torso would tilt them 90°.
+	local origBbCf, origBbSize = clone:GetBoundingBox()
+	local origBottomY = lowestFootBottomY(clone) or (origBbCf.Position.Y - origBbSize.Y * 0.5)
+
+	local rootAnchor: BasePart
+	if isRiggedR15 and hrp and hrp.CFrame.UpVector.Y > 0.85 then
+		rootAnchor = hrp
+	else
+		local chestHeight = math.min(3.0, origBbSize.Y * 0.48)
+		local anchor = Instance.new("Part")
+		anchor.Name = "NpcRoot"
+		anchor.Size = Vector3.new(2.0, 2.2, 1.2)
+		anchor.CFrame = CFrame.new(origBbCf.Position.X, origBottomY + chestHeight, origBbCf.Position.Z)
+		-- Put pivot at the soles (Y = origBottomY) while keeping the prompt/collision part at chest height
+		anchor.PivotOffset = CFrame.new(0, -chestHeight, 0)
+		anchor.Transparency = 1
+		anchor.Anchored = true
+		anchor.CanCollide = (category == "Npcs")
+		anchor.CanQuery = true
+		anchor.CanTouch = false
+		anchor.Parent = clone
+		rootAnchor = anchor
+	end
+
+	-- Pivot stays strictly at the soles (Y = origBottomY) with upright (0, 0, 0) rotation
+	clone.PrimaryPart = rootAnchor
 	clone:PivotTo(targetCf)
 
-	-- Seat bounding-box bottom cleanly onto targetCf.Position.Y so no imported mesh sinks into or floats above floor
-	local bbCf, bbSize = clone:GetBoundingBox()
-	local bbBottomY = bbCf.Position.Y - bbSize.Y * 0.5
-	clone:PivotTo(clone:GetPivot() + Vector3.new(0, targetCf.Position.Y - bbBottomY, 0))
+	-- Final floor clamp: ensure soles / bottom rest exactly on targetCf.Position.Y
+	local postBbCf, postBbSize = clone:GetBoundingBox()
+	local postBottomY = lowestFootBottomY(clone) or (postBbCf.Position.Y - postBbSize.Y * 0.5)
+	if math.abs(targetCf.Position.Y - postBottomY) > 0.005 then
+		clone:PivotTo(clone:GetPivot() + Vector3.new(0, targetCf.Position.Y - postBottomY, 0))
+	end
 
 	if head and head.Name ~= "Head" then
 		-- Tag actual head reference via attribute for NpcService & CharacterLifeController lookups

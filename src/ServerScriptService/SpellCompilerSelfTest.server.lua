@@ -3952,7 +3952,7 @@ do
 		check(
 			"stage_b_custom_npc_override_talya",
 			builtModel.Name == "Npc_talia"
-				and builtBody.Name == "Talya_UpperTorso"
+				and builtModel.PrimaryPart == builtBody
 				and builtHead.Name == "Talya_Head"
 				and math.abs(bottomY - 0.12) < 0.05
 		)

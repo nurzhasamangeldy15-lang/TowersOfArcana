@@ -184,6 +184,48 @@ local function pickPrimaryHandle(model: Model): BasePart?
 	return biggest
 end
 
+local function stripEmptySurfaceAppearance(part: BasePart): boolean
+	local hasImageTexture = part:IsA("MeshPart") and part.TextureID ~= ""
+	for _, child in part:GetChildren() do
+		if child:IsA("SurfaceAppearance") then
+			if child.ColorMap ~= "" then
+				hasImageTexture = true
+			else
+				-- Blank SurfaceAppearance exported from GLB materials hides BasePart.Color as flat grey
+				child:Destroy()
+			end
+		end
+	end
+	return hasImageTexture
+end
+
+local function applyUntexturedPartLook(part: BasePart, look: StaffLooks.Look)
+	if stripEmptySurfaceAppearance(part) then
+		return
+	end
+	local lowerName = string.lower(part.Name)
+	if string.find(lowerName, "crystal", 1, true) or string.find(lowerName, "mana_ring", 1, true) or string.find(lowerName, "orb", 1, true) or string.find(lowerName, "gem", 1, true) then
+		part.Color = look.crystalColor
+		part.Material = Enum.Material.Neon
+	elseif string.find(lowerName, "leather", 1, true) or string.find(lowerName, "grip", 1, true) or string.find(lowerName, "wrap", 1, true) then
+		part.Color = Color3.fromRGB(54, 34, 24)
+		part.Material = Enum.Material.Leather
+	elseif string.find(lowerName, "shaft", 1, true) or string.find(lowerName, "wood", 1, true) or string.find(lowerName, "handle", 1, true) then
+		part.Color = look.shaftColor
+		part.Material = Enum.Material.Wood
+	elseif
+		string.find(lowerName, "holder", 1, true)
+		or string.find(lowerName, "ferrule", 1, true)
+		or string.find(lowerName, "band", 1, true)
+		or string.find(lowerName, "collar", 1, true)
+		or string.find(lowerName, "metal", 1, true)
+		or string.find(lowerName, "cap", 1, true)
+	then
+		part.Color = Color3.fromRGB(70, 78, 92)
+		part.Material = Enum.Material.Metal
+	end
+end
+
 function StaffService.PrepareCustomModel(rawTemplate: Instance, staffId: string): Model?
 	local cloneModel: Model
 	if rawTemplate:IsA("Model") then
@@ -233,12 +275,11 @@ function StaffService.PrepareCustomModel(rawTemplate: Instance, staffId: string)
 				end
 			end
 
+			applyUntexturedPartLook(descendant, look)
+
 			local lowerName = string.lower(descendant.Name)
 			if string.find(lowerName, "crystal", 1, true) or string.find(lowerName, "mana_ring", 1, true) then
 				crystalAnchor = crystalAnchor or descendant
-				if descendant:IsA("MeshPart") and descendant.TextureID == "" then
-					descendant.Material = Enum.Material.Neon
-				end
 			end
 		end
 	end
