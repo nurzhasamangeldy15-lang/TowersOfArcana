@@ -179,7 +179,7 @@ local function findCustomAssetTemplate(category: "Npcs" | "Enemies", id: string)
 	return nil
 end
 
-local TARGET_NPC_HEAD_HEIGHT = 5.55
+local TARGET_NPC_HEAD_HEIGHT = 6.15
 
 local function partWorldHalfY(part: BasePart): number
 	local cf = part.CFrame
@@ -209,6 +209,17 @@ local function highestHeadTopY(model: Model, head: BasePart?): number?
 	return nil
 end
 
+function CharacterModelBuilder.GetNpcHeightBounds(model: Model): (number, number, number)
+	local bbCf, bbSize = model:GetBoundingBox()
+	local headTag = model:GetAttribute("HeadPartName")
+	local head = if typeof(headTag) == "string"
+		then findImportedPart(model, { headTag })
+		else findImportedPart(model, { "Head" })
+	local bottomY = lowestFootBottomY(model) or (bbCf.Position.Y - bbSize.Y * 0.5)
+	local headTopY = highestHeadTopY(model, head) or (bbCf.Position.Y + bbSize.Y * 0.5)
+	return bottomY, headTopY, headTopY - bottomY
+end
+
 local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targetCf: CFrame): Model?
 	local custom = findCustomAssetTemplate(category, id)
 	if not custom or not custom:IsA("Model") then
@@ -225,13 +236,10 @@ local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targe
 		return nil
 	end
 
-	-- Auto-scale imported NPCs whose Import 3D unit scale came in smaller/larger than R15 player height (~5.55 studs)
+	-- Auto-scale imported NPCs whose Import 3D unit scale came in smaller/larger than player height (~6.15 studs)
 	if category == "Npcs" then
-		local preBbCf, preBbSize = clone:GetBoundingBox()
-		local preBottomY = lowestFootBottomY(clone) or (preBbCf.Position.Y - preBbSize.Y * 0.5)
-		local preHeadTopY = highestHeadTopY(clone, head) or (preBbCf.Position.Y + preBbSize.Y * 0.5)
-		local currentHeight = preHeadTopY - preBottomY
-		if currentHeight > 0.1 and (currentHeight < 4.8 or currentHeight > 6.3) then
+		local _, _, currentHeight = CharacterModelBuilder.GetNpcHeightBounds(clone)
+		if currentHeight > 0.1 and (currentHeight < 5.75 or currentHeight > 6.55) then
 			clone:ScaleTo(clone:GetScale() * (TARGET_NPC_HEAD_HEIGHT / currentHeight))
 		end
 	end
@@ -883,7 +891,7 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		}, "npc")
 	elseif npcId == "archivist" then
 		body, head = buildSculptedHumanoid(model, facing, {
-			scale = 1.0,
+			scale = 1.12,
 			skin = skin,
 			tunic = Color3.fromRGB(46, 58, 88),
 			tunicTrim = Color3.fromRGB(178, 188, 204),
@@ -904,7 +912,7 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		}, "npc")
 	elseif npcId == "miro" then
 		body, head = buildSculptedHumanoid(model, facing, {
-			scale = 0.94,
+			scale = 1.06,
 			skin = skin,
 			tunic = Color3.fromRGB(108, 82, 58),
 			tunicTrim = Color3.fromRGB(154, 126, 88),
@@ -922,7 +930,7 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		}, "npc")
 	elseif npcId == "kai_ember" then
 		body, head = buildSculptedHumanoid(model, facing, {
-			scale = 1.02,
+			scale = 1.14,
 			skin = skin,
 			tunic = Color3.fromRGB(142, 38, 32),
 			tunicTrim = Color3.fromRGB(218, 154, 72),
@@ -943,7 +951,7 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		}, "npc")
 	elseif npcId == "laris_veil" then
 		body, head = buildSculptedHumanoid(model, facing, {
-			scale = 1.0,
+			scale = 1.12,
 			skin = skin,
 			tunic = Color3.fromRGB(224, 230, 242),
 			tunicTrim = Color3.fromRGB(148, 188, 224),
@@ -963,7 +971,7 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		}, "npc")
 	elseif npcId == "orm_dolmen" then
 		body, head = buildSculptedHumanoid(model, facing, {
-			scale = 1.08,
+			scale = 1.18,
 			skin = skin,
 			tunic = Color3.fromRGB(98, 76, 54),
 			tunicTrim = Color3.fromRGB(176, 146, 92),
@@ -983,7 +991,7 @@ function CharacterModelBuilder.BuildNpcModel(npcId: string, _name: string, _titl
 		}, "npc")
 	else
 		body, head = buildSculptedHumanoid(model, facing, {
-			scale = 1.0,
+			scale = 1.12,
 			skin = skin,
 			tunic = Color3.fromRGB(66, 84, 112),
 			tunicTrim = Color3.fromRGB(178, 184, 198),

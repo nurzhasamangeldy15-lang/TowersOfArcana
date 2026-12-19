@@ -122,6 +122,71 @@ local function buildFigure(def: Npcs.NpcDef, parent: Instance): BasePart
 	return body
 end
 
+local function partHalfY(part: BasePart): number
+	local cf = part.CFrame
+	local sz = part.Size
+	return (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z) * 0.5
+end
+
+local function measureCharacterHeight(character: Model): number?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local head = character:FindFirstChild("Head")
+	if not humanoid or not (head and head:IsA("BasePart")) then
+		return nil
+	end
+	local soleY: number? = nil
+	for _, footName in { "LeftFoot", "RightFoot", "Left Leg", "Right Leg" } do
+		local limb = character:FindFirstChild(footName)
+		if limb and limb:IsA("BasePart") then
+			local y = limb.Position.Y - partHalfY(limb)
+			if soleY == nil or y < soleY then
+				soleY = y
+			end
+		end
+	end
+	if not soleY then
+		local hrp = character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			soleY = hrp.Position.Y - (hrp.Size.Y * 0.5 + humanoid.HipHeight)
+		end
+	end
+	if not soleY then
+		return nil
+	end
+	local h = (head.Position.Y + partHalfY(head)) - soleY
+	if h < 4.0 or h > 9.0 then
+		return nil
+	end
+	return math.clamp(h, 5.4, 7.4)
+end
+
+local calibratedHeight = false
+
+local function calibrateNpcsToPlayerHeight(targetHeight: number)
+	if calibratedHeight then
+		return
+	end
+	local npcsFolder = Workspace:FindFirstChild("Npcs")
+	if not npcsFolder then
+		return
+	end
+	calibratedHeight = true
+	for _, npcModel in npcsFolder:GetChildren() do
+		if npcModel:IsA("Model") then
+			local floorY, _, curHeight = CharacterModelBuilder.GetNpcHeightBounds(npcModel)
+			if curHeight > 0.5 and math.abs(curHeight - targetHeight) > 0.08 then
+				local factor = targetHeight / curHeight
+				npcModel:ScaleTo(npcModel:GetScale() * factor)
+				local newBottomY = CharacterModelBuilder.GetNpcHeightBounds(npcModel)
+				if math.abs(floorY - newBottomY) > 0.005 then
+					npcModel:PivotTo(npcModel:GetPivot() + Vector3.new(0, floorY - newBottomY, 0))
+				end
+				npcModel:SetAttribute("RigCalibrated", (npcModel:GetAttribute("RigCalibrated") or 0) + 1)
+			end
+		end
+	end
+end
+
 local function findAnchor(path: { string }): BasePart?
 	local node: Instance? = Workspace:FindFirstChild("CinderSanctum")
 	for _, name in path do
@@ -317,6 +382,35 @@ function NpcService:Start()
 	OrderService:SetNpcChecker(function(player: Player, npcId: string): boolean
 		return NpcService:IsNear(player, npcId)
 	end)
+
+	local function watchAppearance(player: Player)
+		local function tryCalibrate(character: Model?)
+			if calibratedHeight or not character or not character.Parent then
+				return
+			end
+			task.delay(0.2, function()
+				if not calibratedHeight and character.Parent then
+					local h = measureCharacterHeight(character)
+					if h then
+						calibrateNpcsToPlayerHeight(h)
+					end
+				end
+			end)
+		end
+		player.CharacterAppearanceLoaded:Connect(tryCalibrate)
+		player.CharacterAdded:Connect(function(char: Model)
+			task.delay(0.75, function()
+				tryCalibrate(char)
+			end)
+		end)
+		if player.Character then
+			tryCalibrate(player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(watchAppearance)
+	for _, player in Players:GetPlayers() do
+		watchAppearance(player)
+	end
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		lastRequestAt[player] = nil

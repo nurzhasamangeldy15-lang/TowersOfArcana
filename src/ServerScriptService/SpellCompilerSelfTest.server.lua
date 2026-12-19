@@ -3986,7 +3986,7 @@ do
 		local sBottomY = sBbCf.Position.Y - sBbSize.Y * 0.5
 		check(
 			"stage_b_custom_npc_autoscale_r15",
-			math.abs(sBbSize.Y - 5.55) < 0.25 and math.abs(sBottomY - 0.12) < 0.05
+			math.abs(sBbSize.Y - 6.15) < 0.25 and math.abs(sBottomY - 0.12) < 0.05
 		)
 		scaledParent:Destroy()
 		tinyNpc:Destroy()

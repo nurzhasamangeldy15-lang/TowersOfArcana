@@ -161,6 +161,10 @@ function CharacterLifeController.Start(_remotes: Folder)
 			desc:GetAttributeChangedSignal("AnimatedRig"):Connect(function()
 				registerModel(desc)
 			end)
+			desc:GetAttributeChangedSignal("RigCalibrated"):Connect(function()
+				tracked[desc] = nil
+				registerModel(desc)
+			end)
 		end
 	end)
 
