@@ -4062,6 +4062,46 @@ do
 		testParentModel:Destroy()
 		mockTower:Destroy()
 	end
+
+	-- Also verify GLB Scene wrapper promotion (Scene -> { Building01_Shell, Building01_Roof, Building01_Door }) keeps roof & door together
+	local hadHouseTemplate = bBuildingsFolder:FindFirstChild("Building01_Shell", true) ~= nil
+		or bBuildingsFolder:FindFirstChild("Building01_AwakeningHouse_Full", true) ~= nil
+	if not hadHouseTemplate then
+		local sceneWrap = Instance.new("Model")
+		sceneWrap.Name = "Scene"
+		local mockShell = Instance.new("Part")
+		mockShell.Name = "Building01_Shell"
+		mockShell.Size = Vector3.new(11.5, 6.6, 11.0)
+		mockShell.Position = Vector3.new(0, 3.3, 0)
+		mockShell.Anchored = true
+		mockShell.Parent = sceneWrap
+		local mockRoof = Instance.new("Part")
+		mockRoof.Name = "Building01_Roof"
+		mockRoof.Size = Vector3.new(12.5, 3.0, 11.6)
+		mockRoof.Position = Vector3.new(0, 7.0, 0)
+		mockRoof.Anchored = true
+		mockRoof.Parent = sceneWrap
+		local mockDoor = Instance.new("Part")
+		mockDoor.Name = "Building01_Door"
+		mockDoor.Size = Vector3.new(2.2, 2.8, 0.4)
+		mockDoor.Position = Vector3.new(0, 1.4, 5.5)
+		mockDoor.Anchored = true
+		mockDoor.Parent = sceneWrap
+		sceneWrap.Parent = bBuildingsFolder
+
+		local houseTestModel = Instance.new("Model")
+		houseTestModel.Name = "__SelfTestSceneHouse"
+		local placedHouse = RefugeModelBuilder.TryPlaceImportedBuilding(houseTestModel, { "Building01_AwakeningHouse_Full", "Building01_Shell" }, Vector3.new(0, 0, 0), 0, 30.3, { openDoors = true })
+		check(
+			"stage_b_scene_wrapper_keeps_roof_and_door",
+			placedHouse ~= nil
+				and placedHouse:FindFirstChild("Building01_Shell") ~= nil
+				and placedHouse:FindFirstChild("Building01_Roof") ~= nil
+				and placedHouse:FindFirstChild("Building01_Door") ~= nil
+		)
+		houseTestModel:Destroy()
+		sceneWrap:Destroy()
+	end
 	if createdBBuildings then
 		bBuildingsFolder:Destroy()
 	end

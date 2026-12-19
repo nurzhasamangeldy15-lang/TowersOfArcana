@@ -145,18 +145,52 @@ local function logBuildingsInventoryOnce()
 	loggedBuildingsInventory = true
 	local containers = collectBuildingContainers()
 	local names: { string } = {}
-	local seenNames: { [string]: boolean } = {}
+	local seenRoots: { [Instance]: boolean } = {}
 	for _, c in containers do
 		if c.Name == "Buildings" then
 			for _, child in c:GetChildren() do
-				if not seenNames[child.Name] then
-					seenNames[child.Name] = true
-					table.insert(names, child.Name .. " (" .. child.ClassName .. ")")
+				if not seenRoots[child] then
+					seenRoots[child] = true
+					local subNames: { string } = {}
+					if child:IsA("Model") then
+						for _, sub in child:GetChildren() do
+							if #subNames < 6 then
+								table.insert(subNames, sub.Name)
+							end
+						end
+					end
+					if #subNames > 0 then
+						table.insert(names, string.format("%s (%s -> [%s])", child.Name, child.ClassName, table.concat(subNames, ", ")))
+					else
+						table.insert(names, string.format("%s (%s)", child.Name, child.ClassName))
+					end
 				end
 			end
 		end
 	end
-	print(string.format("[RefugeModelBuilder] Assets/Models/Buildings templates (%d): %s", #names, if #names > 0 then table.concat(names, ", ") else "<none>"))
+	print(string.format("[RefugeModelBuilder] Assets/Models/Buildings templates (%d): %s", #names, if #names > 0 then table.concat(names, "; ") else "<none>"))
+end
+
+local function isWrapperSceneModel(inst: Instance?): boolean
+	if not inst or not inst:IsA("Model") then
+		return false
+	end
+	local lower = string.lower(inst.Name)
+	return lower == "scene" or string.sub(lower, 1, 5) == "scene"
+end
+
+local function resolveImportedRoot(match: Instance, container: Instance): Instance
+	-- Roblox Studio Import 3D names the root of every .glb "Scene" and puts child MeshParts inside it
+	-- (e.g. Scene -> { Building01_Shell, Building01_Roof, Building01_Door }). Return the enclosing Scene Model
+	-- so roofs, doors and sigils stay attached together.
+	local cur: Instance? = match.Parent
+	while cur and cur ~= container do
+		if isWrapperSceneModel(cur) then
+			return cur
+		end
+		cur = cur.Parent
+	end
+	return match
 end
 
 local function findBuildingAsset(aliases: { string }): Instance?
@@ -171,7 +205,7 @@ local function findBuildingAsset(aliases: { string }): Instance?
 		for _, alias in aliases do
 			local exact = container:FindFirstChild(alias, true)
 			if exact and (exact:IsA("Model") or exact:IsA("BasePart")) then
-				return exact
+				return resolveImportedRoot(exact, container)
 			end
 		end
 	end
@@ -186,7 +220,7 @@ local function findBuildingAsset(aliases: { string }): Instance?
 			if desc:IsA("Model") or desc:IsA("BasePart") then
 				local key = normalizeAssetKey(desc.Name)
 				if wanted[key] then
-					return desc
+					return resolveImportedRoot(desc, container)
 				end
 			end
 		end
@@ -324,7 +358,32 @@ end
 -- Modular Building-03 Sub-unit: Arcane Ward Crystal on Stone Pedestal
 function RefugeModelBuilder.BuildWardCrystal(model: Model, baseCenter: Vector3, scaleFactor: number?)
 	local s = scaleFactor or 1
-	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_WardCrystal", "WardCrystal", "Building03_D_Pedestal" }, baseCenter, 0, 10.4 * s) then
+	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_WardCrystal", "WardCrystal" }, baseCenter, 0, 10.4 * s) then
+		local lAnchor = Instance.new("Part")
+		lAnchor.Name = "WardCrystalLightAnchor"
+		lAnchor.Size = Vector3.new(0.5, 0.5, 0.5)
+		lAnchor.Position = baseCenter + Vector3.new(0, 7 * s, 0)
+		lAnchor.Anchored = true
+		lAnchor.CanCollide = false
+		lAnchor.Transparency = 1
+		lAnchor.Parent = model
+		addLight(lAnchor, PALETTE.crystal, 28 * s, 1.5)
+		return
+	end
+	-- If pedestal was imported inside a combined Scene (with Building03_D_Crystal) or separately, scale accurately
+	local placedPed = RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_Pedestal" }, baseCenter, 0, 4.64 * s)
+	if placedPed then
+		local _, pedSize = placedPed:GetBoundingBox()
+		if placedPed:FindFirstChild("Building03_D_Crystal", true) or placedPed:FindFirstChild("Crystal", true) then
+			if pedSize.Y > 0.1 then
+				placedPed:ScaleTo(placedPed:GetScale() * ((10.4 * s) / pedSize.Y))
+				local bbCf, newSize = placedPed:GetBoundingBox()
+				placedPed.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - newSize.Y * 0.5, bbCf.Position.Z)
+				placedPed:PivotTo(CFrame.new(baseCenter))
+			end
+		else
+			RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_D_Crystal" }, baseCenter + Vector3.new(0, pedSize.Y - 0.15 * s, 0), 0, 6.0 * s)
+		end
 		local lAnchor = Instance.new("Part")
 		lAnchor.Name = "WardCrystalLightAnchor"
 		lAnchor.Size = Vector3.new(0.5, 0.5, 0.5)
