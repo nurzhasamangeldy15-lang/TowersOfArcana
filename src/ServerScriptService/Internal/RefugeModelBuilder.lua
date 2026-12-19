@@ -147,28 +147,28 @@ local function logBuildingsInventoryOnce()
 	local names: { string } = {}
 	local seenRoots: { [Instance]: boolean } = {}
 	for _, c in containers do
-		if c.Name == "Buildings" then
+		if c.Name == "Buildings" or c.Name == "Models" or c.Name == "Assets" then
 			for _, child in c:GetChildren() do
-				if not seenRoots[child] then
+				if not seenRoots[child] and not child:IsA("Folder") then
 					seenRoots[child] = true
 					local subNames: { string } = {}
 					if child:IsA("Model") then
 						for _, sub in child:GetChildren() do
-							if #subNames < 6 then
+							if #subNames < 8 then
 								table.insert(subNames, sub.Name)
 							end
 						end
 					end
 					if #subNames > 0 then
-						table.insert(names, string.format("%s (%s -> [%s])", child.Name, child.ClassName, table.concat(subNames, ", ")))
+						table.insert(names, string.format("%s.%s (%s -> [%s])", c.Name, child.Name, child.ClassName, table.concat(subNames, ", ")))
 					else
-						table.insert(names, string.format("%s (%s)", child.Name, child.ClassName))
+						table.insert(names, string.format("%s.%s (%s)", c.Name, child.Name, child.ClassName))
 					end
 				end
 			end
 		end
 	end
-	print(string.format("[RefugeModelBuilder] Assets/Models/Buildings templates (%d): %s", #names, if #names > 0 then table.concat(names, "; ") else "<none>"))
+	print(string.format("[RefugeModelBuilder] Imported building templates (%d): %s", #names, if #names > 0 then table.concat(names, "; ") else "<none>"))
 end
 
 local function isWrapperSceneModel(inst: Instance?): boolean
@@ -179,18 +179,64 @@ local function isWrapperSceneModel(inst: Instance?): boolean
 	return lower == "scene" or string.sub(lower, 1, 5) == "scene"
 end
 
+local function buildingGroupTag(name: string): string?
+	local lower = string.lower(name)
+	local bNum = string.match(lower, "^building(%d+)")
+	if bNum == "03" then
+		local sub = string.match(lower, "^building03_([a-e])")
+		return if sub then "b03_" .. sub else "b03"
+	elseif bNum then
+		return "b" .. bNum
+	end
+	if string.find(lower, "awakening", 1, true) then
+		return "b01"
+	elseif string.find(lower, "archive", 1, true) then
+		return "b02"
+	elseif string.find(lower, "ruinedtower", 1, true) then
+		return "b04"
+	end
+	return nil
+end
+
 local function resolveImportedRoot(match: Instance, container: Instance): Instance
 	-- Roblox Studio Import 3D names the root of every .glb "Scene" and puts child MeshParts inside it
-	-- (e.g. Scene -> { Building01_Shell, Building01_Roof, Building01_Door }). Return the enclosing Scene Model
-	-- so roofs, doors and sigils stay attached together.
+	-- (e.g. Scene -> { Building01_Shell, Building01_Roof, Building01_Door }).
+	local sceneRoot: Model? = nil
 	local cur: Instance? = match.Parent
 	while cur and cur ~= container do
-		if isWrapperSceneModel(cur) then
-			return cur
+		if isWrapperSceneModel(cur) and cur:IsA("Model") then
+			sceneRoot = cur
 		end
 		cur = cur.Parent
 	end
-	return match
+	if not sceneRoot then
+		return match
+	end
+
+	-- If multiple buildings were dropped inside one Scene Model, extract only the children belonging to the matched building
+	local matchTag = buildingGroupTag(match.Name)
+	if matchTag then
+		local otherTagsExist = false
+		for _, child in sceneRoot:GetChildren() do
+			local childTag = buildingGroupTag(child.Name)
+			if childTag and childTag ~= matchTag then
+				otherTagsExist = true
+				break
+			end
+		end
+		if otherTagsExist then
+			local extracted = Instance.new("Model")
+			extracted.Name = match.Name .. "_Group"
+			for _, child in sceneRoot:GetChildren() do
+				local childTag = buildingGroupTag(child.Name)
+				if childTag == matchTag or child == match then
+					child:Clone().Parent = extracted
+				end
+			end
+			return extracted
+		end
+	end
+	return sceneRoot
 end
 
 local function findBuildingAsset(aliases: { string }): Instance?
@@ -235,6 +281,96 @@ local function swingDoorOpen(doorPart: BasePart, swingDegrees: number, hingeSign
 	doorPart.CanCollide = false
 end
 
+type HollowDoorwaySpec = {
+	kind: "house" | "archway" | "ruined_tower",
+	wallHeight: number?,
+	doorWidth: number,
+	doorHeight: number,
+}
+
+local function isPreciseMeshCollision(part: BasePart): boolean
+	if not part:IsA("MeshPart") then
+		return true
+	end
+	local ok, fidelity = pcall(function()
+		return (part :: MeshPart).CollisionFidelity
+	end)
+	return ok and fidelity == Enum.CollisionFidelity.PreciseConvexDecomposition
+end
+
+local function addInvisibleCollider(parent: Instance, name: string, size: Vector3, cf: CFrame)
+	if size.X <= 0.1 or size.Y <= 0.1 or size.Z <= 0.1 then
+		return
+	end
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Anchored = true
+	p.CanCollide = true
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Transparency = 1
+	p.Parent = parent
+end
+
+local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDegrees: number, bbSize: Vector3, spec: HollowDoorwaySpec)
+	local colFolder = Instance.new("Folder")
+	colFolder.Name = "AutoDoorwayColliders"
+	colFolder.Parent = clone
+
+	local rot = CFrame.Angles(0, math.rad(yawDegrees), 0)
+	local baseCf = CFrame.new(bottomPos) * rot
+	local w, d = bbSize.X, bbSize.Z
+	local doorW = math.min(spec.doorWidth, w - 3)
+	local doorH = spec.doorHeight
+
+	if spec.kind == "archway" then
+		local pillarW = math.max(2, (w - doorW) * 0.5)
+		local totalH = bbSize.Y
+		for _, side in { -1, 1 } do
+			addInvisibleCollider(colFolder, "ArchCol_Pillar_" .. tostring(side), Vector3.new(pillarW, doorH, d * 0.88), baseCf * CFrame.new(side * (doorW * 0.5 + pillarW * 0.5), doorH * 0.5, 0))
+		end
+		if totalH > doorH + 1 then
+			addInvisibleCollider(colFolder, "ArchCol_Lintel", Vector3.new(w, totalH - doorH, d * 0.88), baseCf * CFrame.new(0, doorH + (totalH - doorH) * 0.5, 0))
+		end
+		return
+	elseif spec.kind == "ruined_tower" then
+		local radius = math.min(w, d) * 0.43
+		addInvisibleCollider(colFolder, "TowerCol_Floor", Vector3.new(radius * 1.9, 0.5, radius * 1.9), baseCf * CFrame.new(0, 0.25, 0))
+		local wallH = 18
+		for i = 0, 11 do
+			local ang = (i / 12) * math.pi * 2
+			local lx = math.sin(ang) * radius
+			local lz = math.cos(ang) * radius
+			if math.abs(lx) < doorW * 0.55 and lz > 0 then
+				continue
+			end
+			local segCf = baseCf * CFrame.lookAt(Vector3.new(lx, wallH * 0.5, lz), Vector3.new(0, wallH * 0.5, 0))
+			addInvisibleCollider(colFolder, "TowerCol_Seg_" .. tostring(i), Vector3.new(radius * 0.56, wallH, 2.6), segCf)
+		end
+		return
+	end
+
+	-- "house": solid floor + 4 perimeter walls with open doorway on +Z south face
+	local wallH = math.min(spec.wallHeight or (bbSize.Y * 0.55), bbSize.Y)
+	local t = 2.0
+	local innerW = math.max(8, w - 3.0)
+	local innerD = math.max(8, d - 4.0)
+	addInvisibleCollider(colFolder, "HouseCol_Floor", Vector3.new(innerW, 0.5, innerD), baseCf * CFrame.new(0, 0.25, 0))
+	addInvisibleCollider(colFolder, "HouseCol_Roof", Vector3.new(innerW, 1.2, innerD), baseCf * CFrame.new(0, wallH + 0.6, 0))
+	addInvisibleCollider(colFolder, "HouseCol_North", Vector3.new(innerW, wallH, t), baseCf * CFrame.new(0, wallH * 0.5, -innerD * 0.5))
+	addInvisibleCollider(colFolder, "HouseCol_West", Vector3.new(t, wallH, innerD), baseCf * CFrame.new(-innerW * 0.5, wallH * 0.5, 0))
+	addInvisibleCollider(colFolder, "HouseCol_East", Vector3.new(t, wallH, innerD), baseCf * CFrame.new(innerW * 0.5, wallH * 0.5, 0))
+	local sideW = math.max(1, (innerW - doorW) * 0.5)
+	for _, side in { -1, 1 } do
+		addInvisibleCollider(colFolder, "HouseCol_South_" .. tostring(side), Vector3.new(sideW, wallH, t), baseCf * CFrame.new(side * (doorW * 0.5 + sideW * 0.5), wallH * 0.5, innerD * 0.5))
+	end
+	if wallH > doorH + 0.5 then
+		addInvisibleCollider(colFolder, "HouseCol_Header", Vector3.new(doorW, wallH - doorH, t), baseCf * CFrame.new(0, doorH + (wallH - doorH) * 0.5, innerD * 0.5))
+	end
+end
+
 local function cloneAndNormalizeBuilding(
 	template: Instance,
 	targetBottomPos: Vector3,
@@ -245,6 +381,7 @@ local function cloneAndNormalizeBuilding(
 		disableCollide: boolean?,
 		nonCollideDoorsOnly: boolean?,
 		scaleMultiplier: number?,
+		hollowDoorway: HollowDoorwaySpec?,
 	}?
 ): Model
 	local clone: Model
@@ -304,10 +441,31 @@ local function cloneAndNormalizeBuilding(
 		clone:ScaleTo(clone:GetScale() * options.scaleMultiplier)
 	end
 
+	local needsDoorwayColliders = false
+	if options and options.hollowDoorway then
+		for _, d in clone:GetDescendants() do
+			if d:IsA("MeshPart") and d.CanCollide and not isPreciseMeshCollision(d) then
+				needsDoorwayColliders = true
+				break
+			end
+		end
+		if needsDoorwayColliders then
+			for _, d in clone:GetDescendants() do
+				if d:IsA("BasePart") then
+					d.CanCollide = false
+				end
+			end
+		end
+	end
+
 	-- Recompute bottom-center WorldPivot after scaling and seat cleanly on targetBottomPos
 	local bbCf, finalSize = clone:GetBoundingBox()
 	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - finalSize.Y * 0.5, bbCf.Position.Z)
 	clone:PivotTo(CFrame.new(targetBottomPos) * CFrame.Angles(0, math.rad(yawDegrees), 0))
+
+	if needsDoorwayColliders and options and options.hollowDoorway then
+		addHollowDoorwayColliders(clone, targetBottomPos, yawDegrees, finalSize, options.hollowDoorway)
+	end
 
 	if options and options.openDoors then
 		for _, d in clone:GetDescendants() do
@@ -336,6 +494,7 @@ function RefugeModelBuilder.TryPlaceImportedBuilding(
 		disableCollide: boolean?,
 		nonCollideDoorsOnly: boolean?,
 		scaleMultiplier: number?,
+		hollowDoorway: HollowDoorwaySpec?,
 	}?
 ): Model?
 	local template = findBuildingAsset(aliases)
@@ -344,6 +503,9 @@ function RefugeModelBuilder.TryPlaceImportedBuilding(
 	end
 	local placed = cloneAndNormalizeBuilding(template, targetBottomPos, yawDegrees, expectedHeightY, options)
 	placed.Parent = parentModel
+	if template.Parent == nil then
+		template:Destroy()
+	end
 	return placed
 end
 
@@ -539,7 +701,10 @@ end
 -- Modular Building-03 Sub-unit: Main / North Gate Archway + Twin Doors + Flanking Ward Crystals
 function RefugeModelBuilder.BuildGateArchComplex(model: Model, centerWorld: Vector3, groundY: number, gateWidth: number, outwardZSign: number)
 	local yawDeg = if outwardZSign < 0 then 180 else 0
-	local placedArch = RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_A_StoneArchway", "GateArchway" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), yawDeg, 31.6, { disableCollide = false })
+	local placedArch = RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_A_StoneArchway", "GateArchway" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), yawDeg, 31.6, {
+		disableCollide = false,
+		hollowDoorway = { kind = "archway", doorWidth = gateWidth, doorHeight = 22 },
+	})
 	if placedArch then
 		local leafOffset = gateWidth * 0.56
 		for _, side in { -1, 1 } do
@@ -612,7 +777,10 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 		Vector3.new(c.X, groundY - 0.1, c.Z),
 		0,
 		30.3,
-		{ openDoors = true }
+		{
+			openDoors = true,
+			hollowDoorway = { kind = "house", wallHeight = 16, doorWidth = 10, doorHeight = 11 },
+		}
 	)
 	if placed then
 		-- Optional interior furniture props exported alongside Building01
@@ -739,7 +907,10 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 		Vector3.new(c.X, groundY - 0.1, c.Z),
 		0,
 		46.4,
-		{ openDoors = true }
+		{
+			openDoors = true,
+			hollowDoorway = { kind = "house", wallHeight = 30, doorWidth = 11, doorHeight = 14 },
+		}
 	)
 	if placed then
 		for _, sx in { -18, -9, 9, 18 } do
@@ -820,7 +991,9 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		Vector3.new(c.X, groundY - 0.1, c.Z),
 		0,
 		73.2,
-		{}
+		{
+			hollowDoorway = { kind = "ruined_tower", doorWidth = tower.doorWidth, doorHeight = 16 },
+		}
 	)
 	if placed then
 		-- Ensure interactive Sigil visuals/glow sit at exact center even if Building04_Tower was imported without Building04_Sigil

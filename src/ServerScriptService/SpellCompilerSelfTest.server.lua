@@ -4091,7 +4091,10 @@ do
 
 		local houseTestModel = Instance.new("Model")
 		houseTestModel.Name = "__SelfTestSceneHouse"
-		local placedHouse = RefugeModelBuilder.TryPlaceImportedBuilding(houseTestModel, { "Building01_AwakeningHouse_Full", "Building01_Shell" }, Vector3.new(0, 0, 0), 0, 30.3, { openDoors = true })
+		local placedHouse = RefugeModelBuilder.TryPlaceImportedBuilding(houseTestModel, { "Building01_AwakeningHouse_Full", "Building01_Shell" }, Vector3.new(0, 0, 0), 0, 30.3, {
+			openDoors = true,
+			hollowDoorway = { kind = "house", wallHeight = 16, doorWidth = 10, doorHeight = 11 },
+		})
 		check(
 			"stage_b_scene_wrapper_keeps_roof_and_door",
 			placedHouse ~= nil
