@@ -241,14 +241,18 @@ function StaffService.PrepareCustomModel(rawTemplate: Instance, staffId: string)
 	end
 
 	cloneModel.Name = MODEL_NAME
+	local look = StaffLooks.defs[staffId] or StaffLooks.defs[StaffLooks.fallbackId]
+	local _, preBbSize = cloneModel:GetBoundingBox()
+	if preBbSize.Y > 0.1 and (preBbSize.Y < look.length * 0.65 or preBbSize.Y > look.length * 1.35) then
+		cloneModel:ScaleTo(cloneModel:GetScale() * (look.length / preBbSize.Y))
+	end
+
 	local handle = pickPrimaryHandle(cloneModel)
 	if not handle then
 		cloneModel:Destroy()
 		return nil
 	end
 	cloneModel.PrimaryPart = handle
-
-	local look = StaffLooks.defs[staffId] or StaffLooks.defs[StaffLooks.fallbackId]
 	local crystalAnchor: BasePart? = nil
 
 	for _, descendant in cloneModel:GetDescendants() do

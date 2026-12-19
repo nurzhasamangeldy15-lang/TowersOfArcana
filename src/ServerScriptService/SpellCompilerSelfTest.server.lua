@@ -3958,6 +3958,38 @@ do
 		)
 		overrideParent:Destroy()
 		mockNpc:Destroy()
+
+		-- Also verify tiny Import 3D meshes (~1.67 studs) auto-scale to player R15 height (~5.55 studs)
+		local tinyNpc = Instance.new("Model")
+		tinyNpc.Name = "Talya_R15"
+		local tBody2 = Instance.new("Part")
+		tBody2.Name = "Talya_UpperTorso"
+		tBody2.Size = Vector3.new(0.6, 0.6, 0.3)
+		tBody2.Position = Vector3.new(0, 1.0, 0)
+		tBody2.Parent = tinyNpc
+		local tHead2 = Instance.new("Part")
+		tHead2.Name = "Talya_Head"
+		tHead2.Size = Vector3.new(0.35, 0.35, 0.35)
+		tHead2.Position = Vector3.new(0, 1.5, 0)
+		tHead2.Parent = tinyNpc
+		local tFoot2 = Instance.new("Part")
+		tFoot2.Name = "Talya_LeftFoot"
+		tFoot2.Size = Vector3.new(0.25, 0.18, 0.3)
+		tFoot2.Position = Vector3.new(-0.15, 0.09, 0)
+		tFoot2.Parent = tinyNpc
+		tinyNpc.Parent = npcsFolder
+
+		local scaledParent = Instance.new("Folder")
+		scaledParent.Name = "__SelfTestScaled"
+		local scaledModel = CharacterModelBuilder.BuildNpcModel("talia", "Талья", "Test", CFrame.new(0, 0.12, 0), scaledParent)
+		local sBbCf, sBbSize = scaledModel:GetBoundingBox()
+		local sBottomY = sBbCf.Position.Y - sBbSize.Y * 0.5
+		check(
+			"stage_b_custom_npc_autoscale_r15",
+			math.abs(sBbSize.Y - 5.55) < 0.25 and math.abs(sBottomY - 0.12) < 0.05
+		)
+		scaledParent:Destroy()
+		tinyNpc:Destroy()
 	end
 	if createdNpcs then
 		npcsFolder:Destroy()

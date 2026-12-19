@@ -179,22 +179,34 @@ local function findCustomAssetTemplate(category: "Npcs" | "Enemies", id: string)
 	return nil
 end
 
+local TARGET_NPC_HEAD_HEIGHT = 5.55
+
+local function partWorldHalfY(part: BasePart): number
+	local cf = part.CFrame
+	local sz = part.Size
+	return (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z) * 0.5
+end
+
 local function lowestFootBottomY(model: Model): number?
 	local leftFoot = findImportedPart(model, { "LeftFoot" })
 	local rightFoot = findImportedPart(model, { "RightFoot" })
 	local minY: number? = nil
 	for _, foot in { leftFoot, rightFoot } do
 		if foot then
-			local cf = foot.CFrame
-			local sz = foot.Size
-			local halfH = (math.abs(cf.XVector.Y) * sz.X + math.abs(cf.YVector.Y) * sz.Y + math.abs(cf.ZVector.Y) * sz.Z) * 0.5
-			local y = foot.Position.Y - halfH
+			local y = foot.Position.Y - partWorldHalfY(foot)
 			if minY == nil or y < minY then
 				minY = y
 			end
 		end
 	end
 	return minY
+end
+
+local function highestHeadTopY(model: Model, head: BasePart?): number?
+	if head then
+		return head.Position.Y + partWorldHalfY(head)
+	end
+	return nil
 end
 
 local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targetCf: CFrame): Model?
@@ -211,6 +223,17 @@ local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targe
 	if not (torso or hrp or clone:FindFirstChildWhichIsA("BasePart", true)) then
 		clone:Destroy()
 		return nil
+	end
+
+	-- Auto-scale imported NPCs whose Import 3D unit scale came in smaller/larger than R15 player height (~5.55 studs)
+	if category == "Npcs" then
+		local preBbCf, preBbSize = clone:GetBoundingBox()
+		local preBottomY = lowestFootBottomY(clone) or (preBbCf.Position.Y - preBbSize.Y * 0.5)
+		local preHeadTopY = highestHeadTopY(clone, head) or (preBbCf.Position.Y + preBbSize.Y * 0.5)
+		local currentHeight = preHeadTopY - preBottomY
+		if currentHeight > 0.1 and (currentHeight < 4.8 or currentHeight > 6.3) then
+			clone:ScaleTo(clone:GetScale() * (TARGET_NPC_HEAD_HEIGHT / currentHeight))
+		end
 	end
 
 	local isRiggedR15 = humanoid ~= nil and hasActiveRigMotors(clone)
