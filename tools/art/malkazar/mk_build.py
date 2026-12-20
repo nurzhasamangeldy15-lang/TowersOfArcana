@@ -18,14 +18,14 @@ ARMOR, CHAIN, LEATHER, CLOTH, HORN, GLOW, CRYSTAL, CRACK = range(8)
 
 def J(s):
     return {
-        "shoulder": V((0.72 * s, 0.0, 1.90)),
-        "elbow": V((0.80 * s, -0.02, 1.44)),
-        "wrist": V((0.82 * s, -0.08, 1.02)),
-        "fingers": V((0.82 * s, -0.10, 0.72)),
-        "hip": V((0.24 * s, 0.0, 1.25)),
-        "knee": V((0.26 * s, -0.02, 0.80)),
-        "ankle": V((0.26 * s, 0.0, 0.32)),
-        "toe": V((0.26 * s, -0.46, 0.12)),
+        "shoulder": V((0.64 * s, 0.0, 1.90)),
+        "elbow": V((0.70 * s, -0.04, 1.45)),
+        "wrist": V((0.72 * s, -0.12, 1.04)),
+        "fingers": V((0.72 * s, -0.14, 0.74)),
+        "hip": V((0.23 * s, 0.0, 1.25)),
+        "knee": V((0.25 * s, -0.03, 0.80)),
+        "ankle": V((0.25 * s, 0.0, 0.32)),
+        "toe": V((0.25 * s, -0.46, 0.12)),
     }
 
 
@@ -38,6 +38,19 @@ def vbox(b, c, wx, wy, h, seg=8, tx=1.0, ty=1.0, tile=ARMOR, smooth=False):
 
 def plate(b, c, n, hw, hh, th, seg=8, tx=0.85, ty=0.8, tile=ARMOR):
     return b.solid(V(c), n, hw, hh, th, seg, tx, ty, tile, False)
+
+
+def chain(b, p0, p1, sag, links, r=0.014, tile=ARMOR):
+    p0, p1 = V(p0), V(p1)
+    pts = []
+    for i in range(links + 1):
+        t = i / links
+        p = p0 + (p1 - p0) * t
+        p.z -= sag * 4 * t * (1 - t)
+        pts.append(p)
+    for i in range(links):
+        d = pts[i + 1] - pts[i]
+        b.solid(pts[i], d, r * (1.7 if i % 2 else 1.0), r * (1.0 if i % 2 else 1.7), d.length * 1.12, 6, 0.9, 0.9, tile)
 
 
 def rivet(b, c, n, r=0.02):
@@ -78,6 +91,21 @@ def build_lower_torso(rng):
             plate(b, (x + 0.05 * s * k, -0.235 - 0.02 * k, 0.94), (0.3 * s, -0.9, -0.2), 0.03, 0.035, 0.022, 5, 0.7, 0.7, ARMOR)
     for x in (-0.06, 0.06):
         plate(b, (x, -0.31, 1.2), (0, -1, 0), 0.02, 0.17, 0.015, 4, 1, 1, LEATHER)
+    for sgn in (-1, 1):
+        chain(b, (0.4 * sgn, -0.2, 1.22), (0.47 * sgn, -0.12, 0.93), 0.07, 8, 0.014)
+        chain(b, (0.22 * sgn, -0.3, 1.22), (0.31 * sgn, -0.27, 1.0), 0.05, 6, 0.012)
+        for k in range(2):  # torn cloth strips beside the loincloth
+            x0 = (0.2 + 0.1 * k) * sgn
+            grid = []
+            for j in range(3):
+                t = j / 2
+                row = []
+                for i in range(2):
+                    xx = x0 + (i - 0.5) * 0.07 * sgn
+                    z = 1.24 - 0.42 * t - (rng.uniform(0.0, 0.14) if j == 2 else 0)
+                    row.append(V((xx, -0.285 - 0.02 * t - 0.01 * k, z)))
+                grid.append(row)
+            b.cloth(grid, CLOTH)
     rows, cols = 5, 5
     grid = []
     for j in range(rows):
@@ -109,15 +137,21 @@ def build_lower_torso(rng):
 
 def build_upper_torso(rng):
     b = B(rng)
-    vbox(b, (0, 0, 1.45), 0.5, 0.3, 0.58, 8, 1.1, 1.0, ARMOR)
+    vbox(b, (0, 0, 1.34), 0.37, 0.26, 0.24, 8, 1.32, 1.12, ARMOR)  # waist
+    vbox(b, (0, 0, 1.54), 0.47, 0.29, 0.5, 8, 1.17, 1.02, ARMOR)  # chest
     plate(b, (0, -0.29, 1.62), (0, -1, 0.1), 0.43, 0.27, 0.1, 8, 0.8, 0.6, CRACK)  # breastplate
     for s in (-1, 1):
         plate(b, (0.24 * s, -0.33, 1.84), (0.25 * s, -1, 0.35), 0.2, 0.17, 0.08, 6, 0.8, 0.75, CRACK)
         rivet_line(b, (0.12 * s, -0.4, 1.99), (0.4 * s, -0.37, 1.97), (0, -1, 0.3), 4, 0.02)
     plate(b, (0, -0.38, 1.75), (0, -1, 0.2), 0.035, 0.22, 0.04, 4, 1, 0.5, ARMOR)  # sternum ridge
-    for k, hw in enumerate((0.36, 0.34, 0.31)):
-        plate(b, (0, -0.27, 1.55 - 0.08 * k), (0, -1, 0.05), hw, 0.055, 0.07, 8, 0.9, 0.6, ARMOR)
-        rivet_line(b, (-hw * 0.8, -0.34, 1.55 - 0.08 * k), (hw * 0.8, -0.34, 1.55 - 0.08 * k), (0, -1, 0), 4, 0.016)
+    for sg in (-1, 1):
+        plate(b, (0.52 * sg, 0.0, 1.78), (sg, 0, 0.05), 0.24, 0.3, 0.07, 8, 0.85, 0.8, ARMOR)  # side flares close the armpit gap
+        plate(b, (0.36 * sg, 0.0, 2.0), (0.45 * sg, 0, 1), 0.22, 0.24, 0.09, 8, 0.8, 0.75, ARMOR)  # trapezius yoke
+        plate(b, (0.5 * sg, 0.1, 2.0), (0.6 * sg, 0.5, 1), 0.16, 0.2, 0.07, 6, 0.8, 0.7, ARMOR)
+        chain(b, (0.52 * sg, -0.2, 2.02), (0.18 * sg, -0.36, 1.86), 0.09, 8, 0.012)
+    for k, hw in enumerate((0.34, 0.31, 0.28)):
+        plate(b, (0, -0.255, 1.5 - 0.08 * k), (0, -1, 0.05), hw, 0.055, 0.07, 8, 0.9, 0.6, ARMOR)
+        rivet_line(b, (-hw * 0.8, -0.32, 1.5 - 0.08 * k), (hw * 0.8, -0.32, 1.5 - 0.08 * k), (0, -1, 0), 4, 0.016)
     for s_ in (-1, 1):  # crossing straps over the breastplate
         for k in range(4):
             plate(b, (0.1 * s_ + 0.07 * s_ * k * 0.0 + (0.11 * k - 0.16) * s_, -0.385, 1.95 - 0.115 * k), (0, -1, 0.25), 0.07, 0.03, 0.02, 4, 1, 1, LEATHER)
@@ -149,8 +183,12 @@ def build_head(rng):
         plate(b, (0.22 * s, -0.19, 2.09), (0.7 * s, -0.7, 0), 0.08, 0.12, 0.055, 6, 0.8, 0.7)
         b.spike(V(0.22 * s, -0.21, 2.02), (0.4 * s, -0.4, -1), 0.13, 0.033, 5, ARMOR)
         plate(b, (0.295 * s, 0.0, 2.2), (s, 0, 0), 0.15, 0.13, 0.045, 8, 0.85, 0.8)
-        pts = [V(0.22 * s, 0.02, 2.27), V(0.39 * s, 0.02, 2.30), V(0.55 * s, 0.03, 2.40), V(0.63 * s, 0.03, 2.55), V(0.6 * s, 0.02, 2.69), V(0.5 * s, 0.01, 2.82)]
-        b.tube(pts, [0.095, 0.09, 0.078, 0.06, 0.039, 0.012], 8, HORN, False, ridges=0.1)
+        plate(b, (0.1 * s, -0.31, 2.225), (0.1 * s, -1, 0), 0.085, 0.045, 0.02, 6, 0.9, 0.8, ARMOR)  # eye socket frame
+        plate(b, (0.31 * s, 0.05, 2.12), (s, 0.3, -0.1), 0.1, 0.16, 0.04, 6, 0.4, 0.8, ARMOR)  # ear fin
+        for k in range(3):
+            b.spike(V(0.3 * s, -0.05 + 0.08 * k, 2.3), (s, 0.1, 0.6), 0.1 - 0.015 * k, 0.025, 4, ARMOR)
+        pts = [V(0.22 * s, 0.02, 2.27), V(0.42 * s, 0.02, 2.28), V(0.6 * s, 0.03, 2.35), V(0.72 * s, 0.04, 2.5), V(0.72 * s, 0.04, 2.68), V(0.6 * s, 0.02, 2.82), V(0.5 * s, 0.01, 2.9)]
+        b.tube(pts, [0.1, 0.095, 0.085, 0.07, 0.052, 0.03, 0.01], 10, HORN, False, ridges=0.12)
         b.solid(V(0.21 * s, 0.02, 2.27), (s, 0, 0.12), 0.115, 0.115, 0.055, 8, 1.05, 1.05, ARMOR)
         rivet_line(b, (0.26 * s, -0.09, 2.3), (0.26 * s, 0.1, 2.3), (s, 0, 0.3), 3, 0.016)
     b.spike(V(0, -0.22, 2.44), (0, -0.35, 1), 0.19, 0.045, 5, ARMOR)
@@ -166,7 +204,8 @@ def build_upper_arm(rng, s):
     S, E = j["shoulder"], j["elbow"]
     b = B(rng)
     b.tube([S + V(0.0, 0, -0.02), (S + E) / 2, E + V(0, 0, 0.03)], [0.13, 0.125, 0.12], 8, CHAIN, True)
-    plate(b, S + V(0.05 * s, 0, 0.07), (0.5 * s, 0, 0.85), 0.29, 0.34, 0.12, 8, 0.8, 0.75)
+    b.sphere(S + V(0.04 * s, 0, 0.09), (0.32, 0.34, 0.21), 1, ARMOR, False, zmin=S.z + 0.09)  # domed top
+    plate(b, S + V(0.05 * s, 0, 0.07), (0.5 * s, 0, 0.85), 0.29, 0.34, 0.1, 8, 0.8, 0.75)
     plate(b, S + V(0.14 * s, 0, -0.03), (0.8 * s, 0, 0.5), 0.28, 0.34, 0.1, 8, 0.85, 0.8)
     plate(b, S + V(0.19 * s, 0, -0.15), (0.95 * s, 0, 0.2), 0.26, 0.32, 0.09, 8, 0.85, 0.8, CRACK)
     plate(b, S + V(0.22 * s, 0, -0.28), (s, 0, -0.05), 0.22, 0.26, 0.07, 8, 0.85, 0.8, CRACK)
@@ -181,6 +220,7 @@ def build_upper_arm(rng, s):
     b.spike(S + V(0.12 * s, -0.12, 0.22), (0.45 * s, -0.35, 1), 0.2, 0.042, 5, ARMOR)
     b.spike(S + V(0.12 * s, 0.12, 0.22), (0.45 * s, 0.35, 1), 0.2, 0.042, 5, ARMOR)
     plate(b, S + V(0.14 * s, 0, -0.5), (s, 0, 0), 0.13, 0.19, 0.045, 6, 0.9, 0.8)
+    chain(b, S + V(0.1 * s, -0.16, -0.2), S + V(0.12 * s, -0.16, -0.62), 0.05, 6, 0.011)
     b.solid(E + V(0.03 * s, 0.09, 0.0), (0.2 * s, 1, 0), 0.13, 0.12, 0.08, 6, 0.6, 0.6, ARMOR)
     b.spike(E + V(0.04 * s, 0.16, 0.0), (0.2 * s, 1, 0), 0.2, 0.06, 5, ARMOR)
     return b

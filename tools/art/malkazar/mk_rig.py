@@ -132,20 +132,23 @@ def merge(*dicts):
 def build_animations(arm):
     A = {}
 
-    # ---- Idle: heavy breathing, staff hand steady, cape settles
+    # ---- Idle: relaxed combat stance (weight on the left leg, knees bent, torso turned), breathing on top
     def idle(tz, tx, yaw, arm_x, c):
         return merge(
-            {"UpperTorso": {"rot": [("X", tx), ("Z", yaw)], "move": (0, 0, tz)}, "LowerTorso": {"move": (0, 0, tz * 0.6)},
-             "Head": {"rot": [("X", -tx * 1.2), ("Z", -yaw * 0.8)]},
-             "LeftUpperArm": {"rot": [("X", arm_x)]}, "LeftLowerArm": {"rot": [("X", -arm_x * 1.5)]},
-             "RightUpperArm": {"rot": [("X", -3 + arm_x * 0.3)]}, "RightLowerArm": {"rot": [("X", -6)]}},
+            {"HumanoidRootPart": {"move": (0, 0, -0.05 + tz)}, "LowerTorso": {"rot": [("Z", 5), ("X", 2)]},
+             "UpperTorso": {"rot": [("X", 6 + tx), ("Z", -9 + yaw)]}, "Head": {"rot": [("X", 3 - tx * 1.2), ("Z", 10 - yaw * 0.8)]},
+             "LeftUpperArm": {"rot": [("X", -20 + arm_x), ("Z", 6)]}, "LeftLowerArm": {"rot": [("X", -28 - arm_x * 1.5)]},
+             "RightUpperArm": {"rot": [("X", -14 + arm_x * 0.3)]}, "RightLowerArm": {"rot": [("X", -22)]},
+             "LeftUpperLeg": {"rot": [("X", -12)]}, "LeftLowerLeg": {"rot": [("X", 20)]},
+             "RightUpperLeg": {"rot": [("X", 8), ("Z", -4)]}, "RightLowerLeg": {"rot": [("X", 16)]},
+             "LeftFoot": {"rot": [("X", -8)]}, "RightFoot": {"rot": [("X", -8)]}},
             cape(*c))
     A["Idle"] = make_action(arm, "MalKazar_Idle", [
-        (1, idle(0.0, 0.0, 0.0, 0.0, (0, 0, 0))),
-        (19, idle(0.02, 1.5, 1.2, -2.5, (3, 4, 5))),
-        (37, idle(0.035, 2.5, 0.0, -3.5, (4, 6, 8))),
-        (55, idle(0.02, 1.5, -1.2, -2.5, (3, 4, 5))),
-        (73, idle(0.0, 0.0, 0.0, 0.0, (0, 0, 0))),
+        (1, idle(0.0, 0.0, 0.0, 0.0, (4, 6, 8))),
+        (19, idle(0.02, 1.5, 1.2, -2.5, (6, 9, 12))),
+        (37, idle(0.035, 2.5, 0.0, -3.5, (8, 12, 15))),
+        (55, idle(0.02, 1.5, -1.2, -2.5, (6, 9, 12))),
+        (73, idle(0.0, 0.0, 0.0, 0.0, (4, 6, 8))),
     ], loop=True)
 
     # ---- Walk (1 s loop)
