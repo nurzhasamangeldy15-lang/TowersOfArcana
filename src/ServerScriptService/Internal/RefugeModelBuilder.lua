@@ -315,14 +315,15 @@ type HollowDoorwaySpec = {
 	centerOffsetX: number?,
 }
 
-local function isPreciseMeshCollision(part: BasePart): boolean
-	if not part:IsA("MeshPart") then
-		return true
+local function hasNameInHierarchy(inst: Instance, stopAt: Instance, substr: string): boolean
+	local cur: Instance? = inst
+	while cur and cur ~= stopAt do
+		if string.find(string.lower(cur.Name), substr, 1, true) then
+			return true
+		end
+		cur = cur.Parent
 	end
-	local ok, fidelity = pcall(function()
-		return (part :: MeshPart).CollisionFidelity
-	end)
-	return ok and fidelity == Enum.CollisionFidelity.PreciseConvexDecomposition
+	return false
 end
 
 local function addInvisibleCollider(parent: Instance, name: string, size: Vector3, cf: CFrame)
@@ -344,13 +345,10 @@ end
 local function computeDoorYawAdjustment(clone: Model, bbCenter: Vector3): number
 	local sumX, sumZ, count = 0, 0, 0
 	for _, d in clone:GetDescendants() do
-		if d:IsA("BasePart") then
-			local lname = string.lower(d.Name)
-			if string.find(lname, "door", 1, true) then
-				sumX += d.Position.X - bbCenter.X
-				sumZ += d.Position.Z - bbCenter.Z
-				count += 1
-			end
+		if d:IsA("BasePart") and hasNameInHierarchy(d, clone, "door") then
+			sumX += d.Position.X - bbCenter.X
+			sumZ += d.Position.Z - bbCenter.Z
+			count += 1
 		end
 	end
 	if count == 0 then
@@ -376,15 +374,16 @@ local function computeShellExtents(clone: Model, baseCf: CFrame, fallbackSize: V
 	local found = false
 	for _, d in clone:GetDescendants() do
 		if d:IsA("BasePart") then
-			local lname = string.lower(d.Name)
-			local isRoofOrDoor = string.find(lname, "roof", 1, true) ~= nil or string.find(lname, "door", 1, true) ~= nil
+			local isRoofOrDoor = hasNameInHierarchy(d, clone, "roof") or hasNameInHierarchy(d, clone, "door")
 			if not isRoofOrDoor then
-				local rel = baseCf:PointToObjectSpace(d.Position)
-				local hx, hz = d.Size.X * 0.5, d.Size.Z * 0.5
-				minX = math.min(minX, rel.X - hx)
-				maxX = math.max(maxX, rel.X + hx)
-				minZ = math.min(minZ, rel.Z - hz)
-				maxZ = math.max(maxZ, rel.Z + hz)
+				local relCf = baseCf:ToObjectSpace(d.CFrame)
+				local hs = d.Size * 0.5
+				local hx = math.abs(relCf.XVector.X) * hs.X + math.abs(relCf.YVector.X) * hs.Y + math.abs(relCf.ZVector.X) * hs.Z
+				local hz = math.abs(relCf.XVector.Z) * hs.X + math.abs(relCf.YVector.Z) * hs.Y + math.abs(relCf.ZVector.Z) * hs.Z
+				minX = math.min(minX, relCf.Position.X - hx)
+				maxX = math.max(maxX, relCf.Position.X + hx)
+				minZ = math.min(minZ, relCf.Position.Z - hz)
+				maxZ = math.max(maxZ, relCf.Position.Z + hz)
 				found = true
 			end
 		end
@@ -399,12 +398,13 @@ end
 local function findPlacedDoorMetrics(clone: Model, baseCf: CFrame): (number?, number?, number?)
 	local minX, maxX, sumZ, count = math.huge, -math.huge, 0, 0
 	for _, d in clone:GetDescendants() do
-		if d:IsA("BasePart") and string.find(string.lower(d.Name), "door", 1, true) then
-			local rel = baseCf:PointToObjectSpace(d.Position)
-			local halfW = math.max(d.Size.X, d.Size.Z) * 0.5
-			minX = math.min(minX, rel.X - halfW)
-			maxX = math.max(maxX, rel.X + halfW)
-			sumZ += rel.Z
+		if d:IsA("BasePart") and hasNameInHierarchy(d, clone, "door") then
+			local relCf = baseCf:ToObjectSpace(d.CFrame)
+			local hs = d.Size * 0.5
+			local halfW = math.abs(relCf.XVector.X) * hs.X + math.abs(relCf.YVector.X) * hs.Y + math.abs(relCf.ZVector.X) * hs.Z
+			minX = math.min(minX, relCf.Position.X - halfW)
+			maxX = math.max(maxX, relCf.Position.X + halfW)
+			sumZ += relCf.Position.Z
 			count += 1
 		end
 	end
@@ -587,19 +587,12 @@ local function cloneAndNormalizeBuilding(
 		effectiveYaw += computeDoorYawAdjustment(clone, bbCf.Position)
 	end
 
-	local needsDoorwayColliders = false
-	if options and options.hollowDoorway then
+	-- Always replace V-HACD/Box mesh collision on hollow shells/archways/towers with exact doorway colliders
+	local needsDoorwayColliders = (options ~= nil and options.hollowDoorway ~= nil)
+	if needsDoorwayColliders then
 		for _, d in clone:GetDescendants() do
-			if d:IsA("MeshPart") and d.CanCollide and not isPreciseMeshCollision(d) then
-				needsDoorwayColliders = true
-				break
-			end
-		end
-		if needsDoorwayColliders then
-			for _, d in clone:GetDescendants() do
-				if d:IsA("BasePart") then
-					d.CanCollide = false
-				end
+			if d:IsA("BasePart") then
+				d.CanCollide = false
 			end
 		end
 	end
@@ -616,10 +609,9 @@ local function cloneAndNormalizeBuilding(
 	if options and options.openDoors then
 		for _, d in clone:GetDescendants() do
 			if d:IsA("BasePart") then
-				local lname = string.lower(d.Name)
-				if string.find(lname, "doorright", 1, true) then
+				if hasNameInHierarchy(d, clone, "doorright") then
 					swingDoorOpen(d, 78, 1)
-				elseif string.find(lname, "doorleft", 1, true) or string.find(lname, "door", 1, true) then
+				elseif hasNameInHierarchy(d, clone, "doorleft") or hasNameInHierarchy(d, clone, "door") then
 					swingDoorOpen(d, -78, -1)
 				end
 			end
@@ -945,14 +937,7 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 		}
 	)
 	if placed then
-		-- Optional interior furniture props exported alongside Building01
-		for _, bx in { -14, -7, 0 } do
-			placeOptionalProp(model, { "Prop_A_RecoveryCot", "RecoveryCot" }, Vector3.new(c.X + bx, groundY + 0.15, c.Z - 9), 0, 3.7)
-		end
-		placeOptionalProp(model, { "Prop_B_HealingCrystal", "HealingCrystal" }, Vector3.new(c.X + 13, groundY + 0.15, c.Z - 9), 0, 7.6)
-		placeOptionalProp(model, { "Prop_C_ApothecaryShelf", "ApothecaryShelf" }, Vector3.new(c.X - 15, groundY + 0.15, c.Z - 1), 90, 7.2)
-		placeOptionalProp(model, { "Prop_D_MageWorktable", "MageWorktable" }, Vector3.new(c.X + 9, groundY + 0.15, c.Z + 4), 180, 3.9)
-
+		-- Building01_Shell already contains interior beds, screens, fireplace, rug, crystal and shelves
 		local warmAnchor = Instance.new("Part")
 		warmAnchor.Name = "AwakeningHouseLight"
 		warmAnchor.Size = Vector3.new(1, 1, 1)
@@ -1085,13 +1070,7 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 		}
 	)
 	if placed then
-		for _, sx in { -18, -9, 9, 18 } do
-			placeOptionalProp(model, { "Prop_A_ArchiveBookshelf", "ArchiveBookshelf" }, Vector3.new(c.X + sx, groundY + 0.15, c.Z - 17), 0, 10.9)
-		end
-		placeOptionalProp(model, { "Prop_B_ResearchDesk", "ResearchDesk" }, Vector3.new(c.X + 10, groundY + 0.15, c.Z + 5), 180, 4.1)
-		placeOptionalProp(model, { "Prop_C_LecternSpellbook", "LecternSpellbook" }, Vector3.new(c.X - 9, groundY + 0.15, c.Z + 5), 180, 4.8)
-		placeOptionalProp(model, { "Prop_D_ArcaneOrbStand", "ArcaneOrbStand" }, Vector3.new(c.X, groundY + 0.15, c.Z - 4), 0, 7.0)
-
+		-- Building02_Shell already contains interior bookshelves, mezzanine, lectern, desks and orb stand
 		local orbLight = Instance.new("Part")
 		orbLight.Name = "ArcaneArchiveLight"
 		orbLight.Size = Vector3.new(1, 1, 1)
