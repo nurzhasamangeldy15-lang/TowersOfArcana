@@ -40,8 +40,9 @@ local COLORS = {
 	plaster = Color3.fromRGB(190, 176, 150),
 	roof = Color3.fromRGB(43, 51, 61),
 	canvas = Color3.fromRGB(196, 182, 150),
-	crystal = Color3.fromRGB(40, 180, 255),
-	glow = Color3.fromRGB(100, 200, 255),
+	crystal = Color3.fromRGB(78, 152, 212),
+	glow = Color3.fromRGB(238, 190, 124),
+	windowGlass = Color3.fromRGB(136, 170, 206),
 	training = Color3.fromRGB(124, 100, 70),
 	foliage = Color3.fromRGB(70, 100, 58),
 	trunk = Color3.fromRGB(85, 62, 42),
@@ -173,11 +174,18 @@ local function buildRoads(root: Folder)
 	roadStrip(roads, "Road_ForestRoad", Vector3.new(0, 0, 120), Vector3.new(0, 0, Refuge.forest.roadEndZ), Refuge.forest.roadWidth)
 	roadStrip(roads, "Road_NorthGate", Vector3.new(0, 0, -36), Vector3.new(0, 0, -Refuge.wallHalf), 18)
 	-- The old stone road from the north gate to the door of the ruined tower (quest 6).
-	roadStrip(roads, "Road_TowerRoad", Vector3.new(0, 0, -Refuge.wallHalf), Vector3.new(0, 0, Refuge.RuinedTowerDoorZ()), Refuge.ruinedTower.roadWidth)
+	roadStrip(roads, "Road_TowerRoad", Vector3.new(0, 0, -Refuge.wallHalf), Vector3.new(0, 0, Refuge.RuinedTowerDoorZ() - 10), Refuge.ruinedTower.roadWidth)
+	-- Connect every main path right into the south entrance steps/doorway of each building
 	roadStrip(roads, "Road_Awakening", plaza, Vector3.new(-70, 0, -54), 12)
+	roadStrip(roads, "Road_Awakening_Door", Vector3.new(-70, 0, -57), Vector3.new(-70, 0, -45), 11)
 	roadStrip(roads, "Road_Archive", plaza, Vector3.new(75, 0, -53), 14)
+	roadStrip(roads, "Road_Archive_Door", Vector3.new(75, 0, -56), Vector3.new(75, 0, -43), 12)
 	roadStrip(roads, "Road_Training", plaza, Vector3.new(34, 0, 48), 12)
 	roadStrip(roads, "Road_Residential", plaza, Vector3.new(-70, 0, 50), 12)
+	roadStrip(roads, "Road_House_1", Vector3.new(-70, 0, 35), Vector3.new(-74, 0, 35), 7)
+	roadStrip(roads, "Road_House_2", Vector3.new(-70, 0, 75), Vector3.new(-74, 0, 75), 7)
+	roadStrip(roads, "Road_House_3", Vector3.new(-70, 0, 75), Vector3.new(-45, 0, 86), 8)
+	roadStrip(roads, "Road_House_4", Vector3.new(-70, 0, 50), Vector3.new(-48, 0, 50), 8)
 end
 
 -- ---------- walls and gate ----------
@@ -275,13 +283,14 @@ local function buildHouseLike(model: Model, def: BuildingDef)
 	-- Stepped dark roof
 	part(model, "Roof", Vector3.new(def.size.X + 4, 1.5, def.size.Z + 4), CFrame.new(c + Vector3.new(0, GROUND_TOP + height + 0.75, 0)), COLORS.roof, Enum.Material.Slate)
 	part(model, "RoofRidge", Vector3.new(def.size.X - 6, 3, def.size.Z - 6), CFrame.new(c + Vector3.new(0, GROUND_TOP + height + 3, 0)), COLORS.roof, Enum.Material.Slate)
-	-- Glowing windows on the door side
+	-- Glass windows on the door side (soft window tint, no blinding neon)
 	if def.door then
 		local normal, tangent, offset, length = sideFrame(def, def.door)
 		for index, along in { -length * 0.3, length * 0.3 } do
 			local pos = c + normal * (offset + 0.9) + tangent * along + Vector3.new(0, GROUND_TOP + height * 0.55, 0)
 			local size = if tangent.X ~= 0 then Vector3.new(3, 4.5, 0.3) else Vector3.new(0.3, 4.5, 3)
-			part(model, "Window_" .. tostring(index), size, CFrame.new(pos), COLORS.glow, nil, { neon = true, collide = false })
+			local win = part(model, "Window_" .. tostring(index), size, CFrame.new(pos), COLORS.windowGlass, Enum.Material.Glass, { collide = false, transparency = 0.2 })
+			win.Reflectance = 0.2
 		end
 	end
 end
@@ -338,7 +347,14 @@ local function lantern(parent: Instance, name: string, localPos: Vector3)
 	once(parent, name, function(model)
 		local base = world(Vector3.new(localPos.X, 0, localPos.Z)) + Vector3.new(0, GROUND_TOP, 0)
 		part(model, "Post", Vector3.new(0.8, 10, 0.8), CFrame.new(base + Vector3.new(0, 5, 0)), COLORS.timber, Enum.Material.Wood)
-		part(model, "Lamp", Vector3.new(1.8, 1.8, 1.8), CFrame.new(base + Vector3.new(0, 10.5, 0)), COLORS.glow, nil, { neon = true, collide = false })
+		part(model, "Cap", Vector3.new(1.7, 0.35, 1.7), CFrame.new(base + Vector3.new(0, 11.2, 0)), COLORS.timber, Enum.Material.Wood, { collide = false })
+		local lamp = part(model, "Lamp", Vector3.new(1.3, 1.3, 1.3), CFrame.new(base + Vector3.new(0, 10.4, 0)), COLORS.glow, Enum.Material.Glass, { collide = false, transparency = 0.16 })
+		local light = Instance.new("PointLight")
+		light.Color = COLORS.glow
+		light.Range = 20
+		light.Brightness = 0.55
+		light.Shadows = false
+		light.Parent = lamp
 	end)
 end
 
@@ -566,8 +582,13 @@ local lastTravelAt: { [Player]: number } = {}
 
 local function travelPad(parent: Instance, name: string, worldPos: Vector3, label: string, destination: () -> CFrame)
 	once(parent, name, function(model)
-		local pad = part(model, "Pad", Vector3.new(0.4, 8, 8), CFrame.new(worldPos + Vector3.new(0, GROUND_TOP + 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), COLORS.crystal, nil, { shape = Enum.PartType.Cylinder, neon = true, collide = false })
-		pad.Transparency = 0.45
+		local pad = part(model, "Pad", Vector3.new(0.4, 8, 8), CFrame.new(worldPos + Vector3.new(0, GROUND_TOP + 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), COLORS.crystal, Enum.Material.Glass, { shape = Enum.PartType.Cylinder, collide = false, transparency = 0.45 })
+		local pLight = Instance.new("PointLight")
+		pLight.Color = COLORS.crystal
+		pLight.Range = 10
+		pLight.Brightness = 0.4
+		pLight.Shadows = false
+		pLight.Parent = pad
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "TravelPrompt"
 		prompt.ActionText = "Идти"

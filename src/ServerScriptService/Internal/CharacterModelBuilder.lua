@@ -270,11 +270,21 @@ local function tryStudioOverride(category: "Npcs" | "Enemies", id: string, targe
 				d.CanCollide = (d == torso)
 			end
 			local lowerName = string.lower(d.Name)
-			if (string.find(lowerName, "_glow", 1, true) or string.find(lowerName, "_lantern", 1, true)) and not d:FindFirstChildOfClass("PointLight") then
+			-- Remove blinding Neon glare on NPC staves/gems/potions
+			if category == "Npcs" and d.Material == Enum.Material.Neon then
+				d.Material = if string.find(lowerName, "glow", 1, true) or string.find(lowerName, "lantern", 1, true) or string.find(lowerName, "crystal", 1, true)
+					then Enum.Material.Glass
+					else Enum.Material.SmoothPlastic
+				if d.Material == Enum.Material.Glass then
+					d.Reflectance = 0.2
+					d.Transparency = 0.15
+				end
+			end
+			if string.find(lowerName, "_lantern", 1, true) and not d:FindFirstChildOfClass("PointLight") then
 				local l = Instance.new("PointLight")
-				l.Color = if string.find(lowerName, "lantern", 1, true) then Color3.fromRGB(255, 200, 118) else Color3.fromRGB(110, 210, 255)
-				l.Range = 14
-				l.Brightness = 1.15
+				l.Color = Color3.fromRGB(255, 200, 118)
+				l.Range = 9
+				l.Brightness = 0.45
 				l.Shadows = false
 				l.Parent = d
 			end
@@ -397,7 +407,7 @@ local function buildSculptedHumanoid(model: Model, baseCf: CFrame, spec: Humanoi
 
 	if spec.potionBottles then
 		for i, bx in { -0.72, -0.45 } do
-			part(torsoRig, "Potion_" .. tostring(i), Vector3.new(0.24 * s, 0.42 * s, 0.24 * s), torsoPivotCf * CFrame.new(bx * s, -1.05 * s, -0.68 * s), spec.potionBottles, Enum.Material.Glass, { neon = true, meshType = Enum.MeshType.Cylinder })
+			part(torsoRig, "Potion_" .. tostring(i), Vector3.new(0.24 * s, 0.42 * s, 0.24 * s), torsoPivotCf * CFrame.new(bx * s, -1.05 * s, -0.68 * s), spec.potionBottles, Enum.Material.Glass, { transparency = 0.2, meshType = Enum.MeshType.Cylinder })
 		end
 	end
 	if spec.spellbookBelt then
@@ -460,7 +470,7 @@ local function buildSculptedHumanoid(model: Model, baseCf: CFrame, spec: Humanoi
 		end
 		if spec.circlet then
 			part(headRig, "Circlet", Vector3.new(1.58 * s, 0.16 * s, 1.60 * s), headPivot * CFrame.new(0, 0.38 * s, 0), spec.metal, Enum.Material.Metal)
-			part(headRig, "CircletGem", Vector3.new(0.22 * s, 0.28 * s, 0.18 * s), headPivot * CFrame.new(0, 0.4 * s, -0.78 * s), Color3.fromRGB(98, 212, 255), nil, { neon = true })
+			part(headRig, "CircletGem", Vector3.new(0.22 * s, 0.28 * s, 0.18 * s), headPivot * CFrame.new(0, 0.4 * s, -0.78 * s), Color3.fromRGB(82, 168, 224), Enum.Material.Glass, { transparency = 0.15 })
 		end
 		if spec.headband then
 			part(headRig, "Headband", Vector3.new(1.58 * s, 0.2 * s, 1.60 * s), headPivot * CFrame.new(0, 0.36 * s, 0), spec.headband, Enum.Material.Fabric)
@@ -510,8 +520,8 @@ local function buildSculptedHumanoid(model: Model, baseCf: CFrame, spec: Humanoi
 
 				local crystalPivot = headBase * CFrame.new(0, 0.65 * s, 0)
 				local crysRig, _ = makeSubRig(model, "RigCrystal", crystalPivot)
-				local crys = part(crysRig, "StaffCrystal", Vector3.new(0.46 * s, 0.96 * s, 0.46 * s), crystalPivot * CFrame.Angles(0, math.pi / 4, 0), spec.staffCrystal, nil, { neon = true })
-				addLight(crys, spec.staffCrystal, 16 * s, 1.25)
+				local crys = part(crysRig, "StaffCrystal", Vector3.new(0.46 * s, 0.96 * s, 0.46 * s), crystalPivot * CFrame.Angles(0, math.pi / 4, 0), spec.staffCrystal, Enum.Material.Glass, { transparency = 0.18 })
+				crys.Reflectance = 0.25
 			end
 		end
 
@@ -519,8 +529,8 @@ local function buildSculptedHumanoid(model: Model, baseCf: CFrame, spec: Humanoi
 			local lPos = armPivot * CFrame.new(0.18 * s, -2.25 * s, -0.35 * s)
 			part(armRig, "LanternFrame", Vector3.new(0.64 * s, 0.22 * s, 0.64 * s), lPos * CFrame.new(0, 0.4 * s, 0), spec.metal, Enum.Material.Metal)
 			part(armRig, "LanternBase", Vector3.new(0.62 * s, 0.16 * s, 0.62 * s), lPos * CFrame.new(0, -0.38 * s, 0), spec.metal, Enum.Material.Metal)
-			local flame = part(armRig, "LanternFlame", Vector3.new(0.48 * s, 0.68 * s, 0.48 * s), lPos, Color3.fromRGB(255, 204, 112), nil, { neon = true })
-			addLight(flame, Color3.fromRGB(255, 194, 102), 20, 1.5)
+			local flame = part(armRig, "LanternFlame", Vector3.new(0.48 * s, 0.68 * s, 0.48 * s), lPos, Color3.fromRGB(248, 194, 108), Enum.Material.Glass, { transparency = 0.2 })
+			addLight(flame, Color3.fromRGB(255, 194, 102), 12, 0.55)
 		end
 	end
 

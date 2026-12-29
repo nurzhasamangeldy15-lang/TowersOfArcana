@@ -95,15 +95,15 @@ local function attachNameplate(head: BasePart, npcId: string, name: string, titl
 	titleLabel.Parent = gui
 end
 
--- Resolve exact standing floor surface under NPC (e.g. InteriorFloor at Y=0.26 vs ground at Y=0.12).
+-- Resolve exact standing ground/floor surface under NPC (ignoring upper floors, stairs, tables or convex hulls).
 local function resolveFloorTop(pos: Vector3): number
 	local refuge = Workspace:FindFirstChild("TheRefuge")
 	if refuge then
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
 		params.FilterDescendantsInstances = { refuge }
-		local hit = Workspace:Raycast(Vector3.new(pos.X, 8, pos.Z), Vector3.new(0, -16, 0), params)
-		if hit then
+		local hit = Workspace:Raycast(Vector3.new(pos.X, 3.2, pos.Z), Vector3.new(0, -10, 0), params)
+		if hit and hit.Position.Y <= 0.85 then
 			return hit.Position.Y
 		end
 	end

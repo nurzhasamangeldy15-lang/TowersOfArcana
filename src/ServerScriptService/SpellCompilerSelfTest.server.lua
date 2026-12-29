@@ -4087,12 +4087,21 @@ do
 		mockDoor.Position = Vector3.new(0, 1.4, 5.5)
 		mockDoor.Anchored = true
 		mockDoor.Parent = sceneWrap
+		local mockCrystal = Instance.new("Part")
+		mockCrystal.Name = "Building01_Crystal"
+		mockCrystal.Material = Enum.Material.Neon
+		mockCrystal.Color = Color3.fromRGB(0, 200, 255)
+		mockCrystal.Size = Vector3.new(0.8, 1.4, 0.8)
+		mockCrystal.Position = Vector3.new(2, 1.2, 5.0)
+		mockCrystal.Anchored = true
+		mockCrystal.Parent = sceneWrap
 		sceneWrap.Parent = bBuildingsFolder
 
 		local houseTestModel = Instance.new("Model")
 		houseTestModel.Name = "__SelfTestSceneHouse"
 		local placedHouse = RefugeModelBuilder.TryPlaceImportedBuilding(houseTestModel, { "Building01_AwakeningHouse_Full", "Building01_Shell" }, Vector3.new(0, 0, 0), 0, 30.3, {
 			openDoors = true,
+			faceDoorSouth = true,
 			hollowDoorway = { kind = "house", wallHeight = 16, doorWidth = 10, doorHeight = 11 },
 		})
 		check(
@@ -4101,6 +4110,19 @@ do
 				and placedHouse:FindFirstChild("Building01_Shell") ~= nil
 				and placedHouse:FindFirstChild("Building01_Roof") ~= nil
 				and placedHouse:FindFirstChild("Building01_Door") ~= nil
+		)
+		local colFolder = if placedHouse then placedHouse:FindFirstChild("AutoDoorwayColliders") else nil
+		local placedCrystal = if placedHouse then placedHouse:FindFirstChild("Building01_Crystal") else nil
+		check(
+			"stage_b_house_perimeter_colliders_and_no_neon",
+			colFolder ~= nil
+				and colFolder:FindFirstChild("HouseCol_North") ~= nil
+				and colFolder:FindFirstChild("HouseCol_West") ~= nil
+				and colFolder:FindFirstChild("HouseCol_East") ~= nil
+				and colFolder:FindFirstChild("HouseCol_South_Left") ~= nil
+				and colFolder:FindFirstChild("HouseCol_South_Right") ~= nil
+				and placedCrystal ~= nil
+				and (placedCrystal :: BasePart).Material ~= Enum.Material.Neon
 		)
 		houseTestModel:Destroy()
 		sceneWrap:Destroy()

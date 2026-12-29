@@ -27,8 +27,8 @@ local PALETTE = {
 	plaster = Color3.fromRGB(204, 192, 166),
 	roof = Color3.fromRGB(54, 62, 74),
 	iron = Color3.fromRGB(56, 60, 68),
-	crystal = Color3.fromRGB(62, 198, 255),
-	crystalCore = Color3.fromRGB(170, 238, 255),
+	crystal = Color3.fromRGB(78, 152, 212),
+	crystalCore = Color3.fromRGB(132, 192, 236),
 	lanternWarm = Color3.fromRGB(255, 196, 108),
 	emberFire = Color3.fromRGB(255, 134, 48),
 	sigilViolet = Color3.fromRGB(154, 102, 245),
@@ -281,6 +281,27 @@ local function swingDoorOpen(doorPart: BasePart, swingDegrees: number, hingeSign
 	doorPart.CanCollide = false
 end
 
+local PALETTE_LIGHT_BLUE = Color3.fromRGB(108, 176, 230)
+local detectedImportFlipYaw: number = 0
+
+local function makeGlassy(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	transparency: number?,
+	options: { shape: Enum.PartType?, collide: boolean? }?
+): Part
+	local p = makePart(parent, name, size, cframe, color, Enum.Material.Glass, {
+		shape = if options then options.shape else nil,
+		transparency = transparency or 0.16,
+		collide = if options then options.collide else false,
+	})
+	p.Reflectance = 0.22
+	return p
+end
+
 type HollowDoorwaySpec = {
 	kind: "house" | "archway" | "ruined_tower",
 	wallHeight: number?,
@@ -314,6 +335,79 @@ local function addInvisibleCollider(parent: Instance, name: string, size: Vector
 	p.Parent = parent
 end
 
+local function computeDoorYawAdjustment(clone: Model, bbCenter: Vector3): number
+	local sumX, sumZ, count = 0, 0, 0
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") then
+			local lname = string.lower(d.Name)
+			if string.find(lname, "door", 1, true) then
+				sumX += d.Position.X - bbCenter.X
+				sumZ += d.Position.Z - bbCenter.Z
+				count += 1
+			end
+		end
+	end
+	if count == 0 then
+		return 0
+	end
+	local avgX, avgZ = sumX / count, sumZ / count
+	if math.abs(avgZ) >= math.abs(avgX) then
+		if avgZ < 0 then
+			detectedImportFlipYaw = 180
+			return 180
+		end
+		return 0
+	elseif avgX > 0 then
+		return -90
+	else
+		return 90
+	end
+end
+
+local function computeShellExtents(clone: Model, baseCf: CFrame, fallbackSize: Vector3): (number, number, number, number)
+	local minX, maxX = math.huge, -math.huge
+	local minZ, maxZ = math.huge, -math.huge
+	local found = false
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") then
+			local lname = string.lower(d.Name)
+			local isRoofOrDoor = string.find(lname, "roof", 1, true) ~= nil or string.find(lname, "door", 1, true) ~= nil
+			if not isRoofOrDoor then
+				local rel = baseCf:PointToObjectSpace(d.Position)
+				local hx, hz = d.Size.X * 0.5, d.Size.Z * 0.5
+				minX = math.min(minX, rel.X - hx)
+				maxX = math.max(maxX, rel.X + hx)
+				minZ = math.min(minZ, rel.Z - hz)
+				maxZ = math.max(maxZ, rel.Z + hz)
+				found = true
+			end
+		end
+	end
+	if found and (maxX - minX) > 6 and (maxZ - minZ) > 6 then
+		return minX, maxX, minZ, maxZ
+	end
+	local hw, hd = math.max(6, fallbackSize.X * 0.44), math.max(6, fallbackSize.Z * 0.44)
+	return -hw, hw, -hd, hd
+end
+
+local function findPlacedDoorMetrics(clone: Model, baseCf: CFrame): (number?, number?, number?)
+	local minX, maxX, sumZ, count = math.huge, -math.huge, 0, 0
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") and string.find(string.lower(d.Name), "door", 1, true) then
+			local rel = baseCf:PointToObjectSpace(d.Position)
+			local halfW = math.max(d.Size.X, d.Size.Z) * 0.5
+			minX = math.min(minX, rel.X - halfW)
+			maxX = math.max(maxX, rel.X + halfW)
+			sumZ += rel.Z
+			count += 1
+		end
+	end
+	if count == 0 then
+		return nil, nil, nil
+	end
+	return (minX + maxX) * 0.5, sumZ / count, math.max(4, maxX - minX)
+end
+
 local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDegrees: number, bbSize: Vector3, spec: HollowDoorwaySpec)
 	local colFolder = Instance.new("Folder")
 	colFolder.Name = "AutoDoorwayColliders"
@@ -322,52 +416,69 @@ local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDe
 	local rot = CFrame.Angles(0, math.rad(yawDegrees), 0)
 	local baseCf = CFrame.new(bottomPos) * rot
 	local w, d = bbSize.X, bbSize.Z
-	local doorW = math.min(spec.doorWidth, w - 3)
 	local doorH = spec.doorHeight
 
 	if spec.kind == "archway" then
-		local pillarW = math.max(2, (w - doorW) * 0.5)
+		local openW = math.min(spec.doorWidth * 0.72, w * 0.42)
+		local pillarW = math.max(2, (w - openW) * 0.5)
 		local totalH = bbSize.Y
 		for _, side in { -1, 1 } do
-			addInvisibleCollider(colFolder, "ArchCol_Pillar_" .. tostring(side), Vector3.new(pillarW, doorH, d * 0.88), baseCf * CFrame.new(side * (doorW * 0.5 + pillarW * 0.5), doorH * 0.5, 0))
+			addInvisibleCollider(colFolder, "ArchCol_Pillar_" .. tostring(side), Vector3.new(pillarW, doorH, math.max(4, d * 0.92)), baseCf * CFrame.new(side * (openW * 0.5 + pillarW * 0.5), doorH * 0.5, 0))
 		end
 		if totalH > doorH + 1 then
-			addInvisibleCollider(colFolder, "ArchCol_Lintel", Vector3.new(w, totalH - doorH, d * 0.88), baseCf * CFrame.new(0, doorH + (totalH - doorH) * 0.5, 0))
+			addInvisibleCollider(colFolder, "ArchCol_Lintel", Vector3.new(w, totalH - doorH, math.max(4, d * 0.92)), baseCf * CFrame.new(0, doorH + (totalH - doorH) * 0.5, 0))
 		end
 		return
 	elseif spec.kind == "ruined_tower" then
 		local radius = math.min(w, d) * 0.43
+		local openW = math.max(8, spec.doorWidth)
 		addInvisibleCollider(colFolder, "TowerCol_Floor", Vector3.new(radius * 1.9, 0.5, radius * 1.9), baseCf * CFrame.new(0, 0.25, 0))
-		local wallH = 18
+		local wallH = 20
 		for i = 0, 11 do
 			local ang = (i / 12) * math.pi * 2
 			local lx = math.sin(ang) * radius
 			local lz = math.cos(ang) * radius
-			if math.abs(lx) < doorW * 0.55 and lz > 0 then
+			if math.abs(lx) < openW * 0.58 and lz > 0 then
 				continue
 			end
 			local segCf = baseCf * CFrame.lookAt(Vector3.new(lx, wallH * 0.5, lz), Vector3.new(0, wallH * 0.5, 0))
-			addInvisibleCollider(colFolder, "TowerCol_Seg_" .. tostring(i), Vector3.new(radius * 0.56, wallH, 2.6), segCf)
+			addInvisibleCollider(colFolder, "TowerCol_Seg_" .. tostring(i), Vector3.new(radius * 0.62, wallH, 3.0), segCf)
 		end
 		return
 	end
 
-	-- "house": solid floor + 4 perimeter walls with open doorway on +Z south face
+	-- "house": measure real shell walls & actual door plane so walls never leak and doorway is always aligned
+	local minX, maxX, minZ, maxZ = computeShellExtents(clone, baseCf, bbSize)
+	local doorCx, doorZ, measuredDoorW = findPlacedDoorMetrics(clone, baseCf)
+	local frontZ = doorZ or (maxZ - 0.5)
+	local openCx = doorCx or ((minX + maxX) * 0.5)
+	local doorW = math.clamp(if measuredDoorW then measuredDoorW + 2.2 else spec.doorWidth, 7, (maxX - minX) * 0.45)
+
 	local wallH = math.min(spec.wallHeight or (bbSize.Y * 0.55), bbSize.Y)
-	local t = 2.0
-	local innerW = math.max(8, w - 3.0)
-	local innerD = math.max(8, d - 4.0)
-	addInvisibleCollider(colFolder, "HouseCol_Floor", Vector3.new(innerW, 0.5, innerD), baseCf * CFrame.new(0, 0.25, 0))
-	addInvisibleCollider(colFolder, "HouseCol_Roof", Vector3.new(innerW, 1.2, innerD), baseCf * CFrame.new(0, wallH + 0.6, 0))
-	addInvisibleCollider(colFolder, "HouseCol_North", Vector3.new(innerW, wallH, t), baseCf * CFrame.new(0, wallH * 0.5, -innerD * 0.5))
-	addInvisibleCollider(colFolder, "HouseCol_West", Vector3.new(t, wallH, innerD), baseCf * CFrame.new(-innerW * 0.5, wallH * 0.5, 0))
-	addInvisibleCollider(colFolder, "HouseCol_East", Vector3.new(t, wallH, innerD), baseCf * CFrame.new(innerW * 0.5, wallH * 0.5, 0))
-	local sideW = math.max(1, (innerW - doorW) * 0.5)
-	for _, side in { -1, 1 } do
-		addInvisibleCollider(colFolder, "HouseCol_South_" .. tostring(side), Vector3.new(sideW, wallH, t), baseCf * CFrame.new(side * (doorW * 0.5 + sideW * 0.5), wallH * 0.5, innerD * 0.5))
+	local t = 2.8
+	local shellW = maxX - minX
+	local shellD = frontZ - minZ
+	local centerX = (minX + maxX) * 0.5
+	local centerZ = (minZ + frontZ) * 0.5
+
+	addInvisibleCollider(colFolder, "HouseCol_Floor", Vector3.new(shellW + 1.0, 0.5, shellD + 1.0), baseCf * CFrame.new(centerX, 0.25, centerZ))
+	addInvisibleCollider(colFolder, "HouseCol_Roof", Vector3.new(shellW + 1.0, 1.4, shellD + 1.0), baseCf * CFrame.new(centerX, wallH + 0.7, centerZ))
+	addInvisibleCollider(colFolder, "HouseCol_North", Vector3.new(shellW + t, wallH, t), baseCf * CFrame.new(centerX, wallH * 0.5, minZ))
+	addInvisibleCollider(colFolder, "HouseCol_West", Vector3.new(t, wallH, shellD + t), baseCf * CFrame.new(minX, wallH * 0.5, centerZ))
+	addInvisibleCollider(colFolder, "HouseCol_East", Vector3.new(t, wallH, shellD + t), baseCf * CFrame.new(maxX, wallH * 0.5, centerZ))
+
+	local gapLeft = openCx - doorW * 0.5
+	local gapRight = openCx + doorW * 0.5
+	local leftW = gapLeft - (minX - t * 0.5)
+	if leftW > 0.5 then
+		addInvisibleCollider(colFolder, "HouseCol_South_L", Vector3.new(leftW, wallH, t), baseCf * CFrame.new((minX - t * 0.5 + gapLeft) * 0.5, wallH * 0.5, frontZ))
+	end
+	local rightW = (maxX + t * 0.5) - gapRight
+	if rightW > 0.5 then
+		addInvisibleCollider(colFolder, "HouseCol_South_R", Vector3.new(rightW, wallH, t), baseCf * CFrame.new((gapRight + maxX + t * 0.5) * 0.5, wallH * 0.5, frontZ))
 	end
 	if wallH > doorH + 0.5 then
-		addInvisibleCollider(colFolder, "HouseCol_Header", Vector3.new(doorW, wallH - doorH, t), baseCf * CFrame.new(0, doorH + (wallH - doorH) * 0.5, innerD * 0.5))
+		addInvisibleCollider(colFolder, "HouseCol_Header", Vector3.new(doorW, wallH - doorH, t), baseCf * CFrame.new(openCx, doorH + (wallH - doorH) * 0.5, frontZ))
 	end
 end
 
@@ -382,6 +493,7 @@ local function cloneAndNormalizeBuilding(
 		nonCollideDoorsOnly: boolean?,
 		scaleMultiplier: number?,
 		hollowDoorway: HollowDoorwaySpec?,
+		faceDoorSouth: boolean?,
 	}?
 ): Model
 	local clone: Model
@@ -402,6 +514,16 @@ local function cloneAndNormalizeBuilding(
 		if d:IsA("BasePart") then
 			d.Anchored = true
 			local lname = string.lower(d.Name)
+			local isFire = string.find(lname, "fire", 1, true) ~= nil or string.find(lname, "flame", 1, true) ~= nil or string.find(lname, "brazier", 1, true) ~= nil
+			-- Tone down glaring Roblox Neon blooms on imported Emissive/Crystal meshes into crisp Glass
+			if d.Material == Enum.Material.Neon and not isFire then
+				d.Material = Enum.Material.Glass
+				d.Reflectance = 0.2
+				if d.Color.B > 0.75 and d.Color.R < 0.5 then
+					d.Color = PALETTE.crystal
+				end
+			end
+
 			local isFxOnly = string.find(lname, "glow", 1, true) ~= nil
 				or string.find(lname, "emissive", 1, true) ~= nil
 				or string.find(lname, "crystal", 1, true) ~= nil
@@ -417,14 +539,14 @@ local function cloneAndNormalizeBuilding(
 				d.CanCollide = not isFxOnly
 			end
 
-			if totalLights < 4 and (string.find(lname, "emissive", 1, true) or string.find(lname, "crystal", 1, true) or string.find(lname, "runeglow", 1, true) or string.find(lname, "orb", 1, true) or string.find(lname, "sigil", 1, true)) then
+			if totalLights < 2 and (string.find(lname, "emissive", 1, true) or string.find(lname, "crystal", 1, true) or string.find(lname, "runeglow", 1, true) or string.find(lname, "orb", 1, true) or string.find(lname, "sigil", 1, true)) then
 				if not d:FindFirstChildOfClass("PointLight") then
 					totalLights += 1
 					local lCol = if string.find(lname, "rune", 1, true) or string.find(lname, "sigil", 1, true)
 						then PALETTE.sigilViolet
-						elseif string.find(lname, "b01_emissive", 1, true) then PALETTE.lanternWarm
-						else PALETTE.crystal
-					addLight(d, lCol, 28, 1.35)
+						elseif string.find(lname, "b01_emissive", 1, true) or string.find(lname, "b02_emissive", 1, true) then PALETTE.lanternWarm
+						else PALETTE_LIGHT_BLUE
+					addLight(d, lCol, 18, 0.55)
 				end
 			end
 		end
@@ -439,6 +561,12 @@ local function cloneAndNormalizeBuilding(
 	end
 	if options and options.scaleMultiplier and math.abs(options.scaleMultiplier - 1) > 0.02 then
 		clone:ScaleTo(clone:GetScale() * options.scaleMultiplier)
+	end
+
+	local bbCf, finalSize = clone:GetBoundingBox()
+	local effectiveYaw = yawDegrees
+	if options and options.faceDoorSouth then
+		effectiveYaw += computeDoorYawAdjustment(clone, bbCf.Position)
 	end
 
 	local needsDoorwayColliders = false
@@ -459,12 +587,12 @@ local function cloneAndNormalizeBuilding(
 	end
 
 	-- Recompute bottom-center WorldPivot after scaling and seat cleanly on targetBottomPos
-	local bbCf, finalSize = clone:GetBoundingBox()
 	clone.WorldPivot = CFrame.new(bbCf.Position.X, bbCf.Position.Y - finalSize.Y * 0.5, bbCf.Position.Z)
-	clone:PivotTo(CFrame.new(targetBottomPos) * CFrame.Angles(0, math.rad(yawDegrees), 0))
+	clone:PivotTo(CFrame.new(targetBottomPos) * CFrame.Angles(0, math.rad(effectiveYaw), 0))
 
 	if needsDoorwayColliders and options and options.hollowDoorway then
-		addHollowDoorwayColliders(clone, targetBottomPos, yawDegrees, finalSize, options.hollowDoorway)
+		local _, postSize = clone:GetBoundingBox()
+		addHollowDoorwayColliders(clone, targetBottomPos, effectiveYaw, postSize, options.hollowDoorway)
 	end
 
 	if options and options.openDoors then
@@ -472,9 +600,9 @@ local function cloneAndNormalizeBuilding(
 			if d:IsA("BasePart") then
 				local lname = string.lower(d.Name)
 				if string.find(lname, "doorright", 1, true) then
-					swingDoorOpen(d, 72, 1)
+					swingDoorOpen(d, 78, 1)
 				elseif string.find(lname, "doorleft", 1, true) or string.find(lname, "door", 1, true) then
-					swingDoorOpen(d, -72, -1)
+					swingDoorOpen(d, -78, -1)
 				end
 			end
 		end
@@ -495,6 +623,7 @@ function RefugeModelBuilder.TryPlaceImportedBuilding(
 		nonCollideDoorsOnly: boolean?,
 		scaleMultiplier: number?,
 		hollowDoorway: HollowDoorwaySpec?,
+		faceDoorSouth: boolean?,
 	}?
 ): Model?
 	local template = findBuildingAsset(aliases)
@@ -561,14 +690,13 @@ function RefugeModelBuilder.BuildWardCrystal(model: Model, baseCenter: Vector3, 
 	makePart(model, "PedestalBase", Vector3.new(6.2 * s, 1.4 * s, 6.2 * s), CFrame.new(baseCenter + Vector3.new(0, 0.7 * s, 0)), PALETTE.stoneDark, Enum.Material.Slate)
 	makePart(model, "PedestalCore", Vector3.new(4.8 * s, 2.4 * s, 4.8 * s), CFrame.new(baseCenter + Vector3.new(0, 2.6 * s, 0)), PALETTE.stone, Enum.Material.Cobblestone)
 	makePart(model, "PedestalCap", Vector3.new(5.4 * s, 0.7 * s, 5.4 * s), CFrame.new(baseCenter + Vector3.new(0, 4.15 * s, 0)), PALETTE.stoneTrim, Enum.Material.Slate)
-	-- Glowing rune ring
-	makePart(model, "RuneRing", Vector3.new(0.25 * s, 4.6 * s, 4.6 * s), CFrame.new(baseCenter + Vector3.new(0, 4.55 * s, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.crystal, nil, { shape = Enum.PartType.Cylinder, neon = true, collide = false })
-	-- Main faceted blue crystal cluster
-	local mainCrystal = makePart(model, "CrystalMain", Vector3.new(2.2 * s, 5.6 * s, 2.2 * s), CFrame.new(baseCenter + Vector3.new(0, 7.6 * s, 0)) * CFrame.Angles(0, math.pi / 4, 0), PALETTE.crystal, Enum.Material.Glass, { neon = true, transparency = 0.12, collide = false })
-	makePart(model, "CrystalTip", Vector3.new(1.3 * s, 1.8 * s, 1.3 * s), CFrame.new(baseCenter + Vector3.new(0, 10.6 * s, 0)) * CFrame.Angles(math.rad(45), math.pi / 4, math.rad(45)), PALETTE.crystalCore, nil, { neon = true, collide = false })
-	makePart(model, "CrystalSideA", Vector3.new(1.1 * s, 3.2 * s, 1.1 * s), CFrame.new(baseCenter + Vector3.new(-1.1 * s, 6.3 * s, 0.4 * s)) * CFrame.Angles(0.15, 0, 0.3), PALETTE.crystal, nil, { neon = true, transparency = 0.18, collide = false })
-	makePart(model, "CrystalSideB", Vector3.new(1.0 * s, 2.8 * s, 1.0 * s), CFrame.new(baseCenter + Vector3.new(1.0 * s, 6.0 * s, -0.5 * s)) * CFrame.Angles(-0.2, 0.4, -0.25), PALETTE.crystal, nil, { neon = true, transparency = 0.18, collide = false })
-	addLight(mainCrystal, PALETTE.crystal, 28 * s, 1.6)
+	-- Soft crystalline rune ring & crystal cluster (Glass instead of blinding Neon)
+	makeGlassy(model, "RuneRing", Vector3.new(0.25 * s, 4.6 * s, 4.6 * s), CFrame.new(baseCenter + Vector3.new(0, 4.55 * s, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.crystal, 0.14, { shape = Enum.PartType.Cylinder })
+	local mainCrystal = makeGlassy(model, "CrystalMain", Vector3.new(2.2 * s, 5.6 * s, 2.2 * s), CFrame.new(baseCenter + Vector3.new(0, 7.6 * s, 0)) * CFrame.Angles(0, math.pi / 4, 0), PALETTE.crystal, 0.18)
+	makeGlassy(model, "CrystalTip", Vector3.new(1.3 * s, 1.8 * s, 1.3 * s), CFrame.new(baseCenter + Vector3.new(0, 10.6 * s, 0)) * CFrame.Angles(math.rad(45), math.pi / 4, math.rad(45)), PALETTE.crystalCore, 0.15)
+	makeGlassy(model, "CrystalSideA", Vector3.new(1.1 * s, 3.2 * s, 1.1 * s), CFrame.new(baseCenter + Vector3.new(-1.1 * s, 6.3 * s, 0.4 * s)) * CFrame.Angles(0.15, 0, 0.3), PALETTE.crystal, 0.2)
+	makeGlassy(model, "CrystalSideB", Vector3.new(1.0 * s, 2.8 * s, 1.0 * s), CFrame.new(baseCenter + Vector3.new(1.0 * s, 6.0 * s, -0.5 * s)) * CFrame.Angles(-0.2, 0.4, -0.25), PALETTE.crystal, 0.2)
+	addLight(mainCrystal, PALETTE_LIGHT_BLUE, 20 * s, 0.65)
 end
 
 -- Modular Building-03 Sub-unit: Watchtower with Ladder & Brazier
@@ -582,7 +710,7 @@ function RefugeModelBuilder.BuildWatchtower(model: Model, centerWorld: Vector3, 
 		lAnchor.CanCollide = false
 		lAnchor.Transparency = 1
 		lAnchor.Parent = model
-		addLight(lAnchor, PALETTE.lanternWarm, 36, 1.5)
+		addLight(lAnchor, PALETTE.lanternWarm, 28, 0.85)
 		addFireFx(lAnchor, PALETTE.emberFire, 1.4)
 		return
 	end
@@ -664,9 +792,11 @@ function RefugeModelBuilder.BuildPalisadeSegment(model: Model, centerWorld: Vect
 				scaleMultiplier = math.clamp(scaleXRatio, 0.82, 1.22),
 			})
 		end
-		-- Seamless collision core along the palisade line
-		local coreSize = if alongX then Vector3.new(length, height, thickness * 0.6) else Vector3.new(thickness * 0.6, height, length)
-		local core = makePart(model, "WallCore", coreSize, CFrame.new(centerWorld + Vector3.new(0, groundY + height / 2, 0)), PALETTE.woodDark, Enum.Material.Wood, { transparency = 1 })
+		-- Seamless collision core along the palisade line (overlaps slightly at ends to seal corners)
+		local coreSize = if alongX
+			then Vector3.new(length + 2.5, height + 4, math.max(thickness, 5.5))
+			else Vector3.new(math.max(thickness, 5.5), height + 4, length + 2.5)
+		local core = makePart(model, "WallCore", coreSize, CFrame.new(centerWorld + Vector3.new(0, groundY + (height + 4) / 2, 0)), PALETTE.woodDark, Enum.Material.Wood, { transparency = 1 })
 		core.CanQuery = false
 		return
 	end
@@ -732,16 +862,16 @@ function RefugeModelBuilder.BuildGateArchComplex(model: Model, centerWorld: Vect
 		local px = centerWorld.X + side * pillarOffset
 		makePart(model, "ArchPillar_" .. tostring(side), Vector3.new(7, 28, 9), CFrame.new(px, groundY + 14, centerWorld.Z), PALETTE.stone, Enum.Material.Cobblestone)
 		makePart(model, "PillarBase_" .. tostring(side), Vector3.new(8.5, 4, 10.5), CFrame.new(px, groundY + 2, centerWorld.Z), PALETTE.stoneDark, Enum.Material.Slate)
-		-- Glowing arcane runes carved on front face of pillar
+		-- Carved runes on front face of pillar (soft crystal inlay, not glaring neon)
 		for _, ry in { 10, 17 } do
-			makePart(model, "PillarRune", Vector3.new(2.2, 2.2, 0.3), CFrame.new(px, groundY + ry, centerWorld.Z + outwardZSign * 4.55), PALETTE.crystal, nil, { neon = true, collide = false })
+			makeGlassy(model, "PillarRune", Vector3.new(2.2, 2.2, 0.3), CFrame.new(px, groundY + ry, centerWorld.Z + outwardZSign * 4.55), PALETTE.crystal, 0.14)
 		end
 	end
 
 	-- Carved runic stone archway lintel & keystone
 	makePart(model, "ArchLintel", Vector3.new(gateWidth + 14, 7.5, 9), CFrame.new(centerWorld.X, groundY + 27.5, centerWorld.Z), PALETTE.stone, Enum.Material.Cobblestone)
 	makePart(model, "ArchKeystone", Vector3.new(6, 9, 10), CFrame.new(centerWorld.X, groundY + 28, centerWorld.Z), PALETTE.stoneTrim, Enum.Material.Slate)
-	makePart(model, "KeystoneRune", Vector3.new(2.4, 3.8, 0.35), CFrame.new(centerWorld.X, groundY + 28, centerWorld.Z + outwardZSign * 5.05), PALETTE.crystal, nil, { neon = true, collide = false })
+	makeGlassy(model, "KeystoneRune", Vector3.new(2.4, 3.8, 0.35), CFrame.new(centerWorld.X, groundY + 28, centerWorld.Z + outwardZSign * 5.05), PALETTE.crystal, 0.14)
 
 	-- Banners
 	for idx, bx in { -pillarOffset, pillarOffset } do
@@ -779,6 +909,7 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 		30.3,
 		{
 			openDoors = true,
+			faceDoorSouth = true,
 			hollowDoorway = { kind = "house", wallHeight = 16, doorWidth = 10, doorHeight = 11 },
 		}
 	)
@@ -799,7 +930,7 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 		warmAnchor.CanCollide = false
 		warmAnchor.Transparency = 1
 		warmAnchor.Parent = model
-		addLight(warmAnchor, PALETTE.lanternWarm, 42, 1.35)
+		addLight(warmAnchor, PALETTE.lanternWarm, 36, 0.9)
 		return
 	end
 
@@ -850,12 +981,12 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 	makePart(model, "Roof_Ridge", Vector3.new(w + 5.5, 1.8, 2.6), CFrame.new(c + Vector3.new(0, groundY + h + 6.4, 0)), PALETTE.woodDark, Enum.Material.Wood)
 	makePart(model, "Chimney", Vector3.new(4, 12, 4), CFrame.new(c + Vector3.new(w * 0.35, groundY + h + 5, -d * 0.25)), PALETTE.stone, Enum.Material.Cobblestone)
 
-	-- Porch canopy & glowing front crystals + crates
+	-- Porch canopy & crystalline front lanterns + crates
 	makePart(model, "PorchRoof", Vector3.new(doorW + 6, 1.0, 7), CFrame.new(c + Vector3.new(0, groundY + doorH + 1.2, d / 2 + 3.5)), PALETTE.roof, Enum.Material.Slate)
 	for _, px in { -(doorW / 2 + 2), doorW / 2 + 2 } do
 		makePart(model, "PorchPost", Vector3.new(1.1, doorH + 1, 1.1), CFrame.new(c + Vector3.new(px, groundY + (doorH + 1) / 2, d / 2 + 6)), PALETTE.wood, Enum.Material.Wood)
-		local lamp = makePart(model, "PorchCrystal", Vector3.new(1.0, 1.8, 1.0), CFrame.new(c + Vector3.new(px, groundY + 6.5, d / 2 + 1.2)), PALETTE.crystal, nil, { neon = true, collide = false })
-		addLight(lamp, PALETTE.crystal, 22, 1.2)
+		local lamp = makeGlassy(model, "PorchCrystal", Vector3.new(1.0, 1.8, 1.0), CFrame.new(c + Vector3.new(px, groundY + 6.5, d / 2 + 1.2)), PALETTE.lanternWarm, 0.18)
+		addLight(lamp, PALETTE.lanternWarm, 18, 0.65)
 	end
 	makePart(model, "Crate_1", Vector3.new(3.2, 3.2, 3.2), CFrame.new(c + Vector3.new(-11, groundY + 1.6, d / 2 + 2.5)), PALETTE.woodLight, Enum.Material.WoodPlanks)
 	makePart(model, "Crate_2", Vector3.new(2.8, 2.8, 2.8), CFrame.new(c + Vector3.new(12, groundY + 1.4, d / 2 + 2.5)), PALETTE.woodLight, Enum.Material.WoodPlanks)
@@ -885,13 +1016,13 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 		end
 	end
 	makePart(model, "TableParchment", Vector3.new(2.2, 0.1, 1.6), CFrame.new(tblPos + Vector3.new(-1.2, 3.1, 0)) * CFrame.Angles(0, 0.25, 0), PALETTE.cloth, Enum.Material.Fabric)
-	makePart(model, "TablePotion", Vector3.new(0.5, 0.9, 0.5), CFrame.new(tblPos + Vector3.new(2.1, 3.5, 0.4)), Color3.fromRGB(84, 196, 255), Enum.Material.Glass, { neon = true })
+	makeGlassy(model, "TablePotion", Vector3.new(0.5, 0.9, 0.5), CFrame.new(tblPos + Vector3.new(2.1, 3.5, 0.4)), Color3.fromRGB(78, 156, 214), 0.22)
 
 	-- Apothecary Shelf on West wall
 	local shelfPos = c + Vector3.new(-w / 2 + 2.2, groundY, -2)
 	makePart(model, "ApothecaryShelf", Vector3.new(2.4, 8.5, 6.5), CFrame.new(shelfPos + Vector3.new(0, 4.25, 0)), PALETTE.woodDark, Enum.Material.Wood)
 	for row = 1, 3 do
-		makePart(model, "PotionRow_" .. tostring(row), Vector3.new(0.6, 0.9, 4.4), CFrame.new(shelfPos + Vector3.new(0.7, row * 2.2, 0)), if row == 2 then PALETTE.crystal else PALETTE.emberFire, Enum.Material.Glass, { neon = true })
+		makeGlassy(model, "PotionRow_" .. tostring(row), Vector3.new(0.6, 0.9, 4.4), CFrame.new(shelfPos + Vector3.new(0.7, row * 2.2, 0)), if row == 2 then PALETTE.crystal else PALETTE.emberFire, 0.22)
 	end
 
 	-- Healing Crystal Stand
@@ -909,6 +1040,7 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 		46.4,
 		{
 			openDoors = true,
+			faceDoorSouth = true,
 			hollowDoorway = { kind = "house", wallHeight = 30, doorWidth = 11, doorHeight = 14 },
 		}
 	)
@@ -928,7 +1060,7 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 		orbLight.CanCollide = false
 		orbLight.Transparency = 1
 		orbLight.Parent = model
-		addLight(orbLight, PALETTE.crystal, 48, 1.45)
+		addLight(orbLight, PALETTE.lanternWarm, 40, 0.85)
 		return
 	end
 
@@ -959,15 +1091,15 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 	makePart(model, "Roof_N", Vector3.new(w + 6, 1.8, d * 0.64), CFrame.new(c + Vector3.new(0, groundY + h + 5, -d * 0.25)) * CFrame.Angles(-0.38, 0, 0), PALETTE.roof, Enum.Material.Slate)
 	makePart(model, "Roof_S", Vector3.new(w + 6, 1.8, d * 0.64), CFrame.new(c + Vector3.new(0, groundY + h + 5, d * 0.25)) * CFrame.Angles(0.38, 0, 0), PALETTE.roof, Enum.Material.Slate)
 
-	-- Arched glowing blue windows on front facade
+	-- Arched glass windows on front facade (no blinding neon)
 	for _, wx in { -18, 18 } do
 		for _, wy in { 8, 19 } do
-			makePart(model, "FrontWin", Vector3.new(4, 6, 0.4), CFrame.new(c + Vector3.new(wx, groundY + wy, d / 2 + 1.0)), PALETTE.crystal, nil, { neon = true, collide = false })
+			makeGlassy(model, "FrontWin", Vector3.new(4, 6, 0.4), CFrame.new(c + Vector3.new(wx, groundY + wy, d / 2 + 1.0)), Color3.fromRGB(132, 168, 204), 0.24)
 		end
 	end
 	for _, px in { -(doorW / 2 + 2.5), doorW / 2 + 2.5 } do
-		local lamp = makePart(model, "ArchiveLamp", Vector3.new(1.4, 2.4, 1.4), CFrame.new(c + Vector3.new(px, groundY + 7.5, d / 2 + 1.5)), PALETTE.crystal, nil, { neon = true, collide = false })
-		addLight(lamp, PALETTE.crystal, 26, 1.4)
+		local lamp = makeGlassy(model, "ArchiveLamp", Vector3.new(1.4, 2.4, 1.4), CFrame.new(c + Vector3.new(px, groundY + 7.5, d / 2 + 1.5)), PALETTE.lanternWarm, 0.18)
+		addLight(lamp, PALETTE.lanternWarm, 20, 0.65)
 	end
 
 	-- Interior: Central Arcane Orb Crystal Stand + Bookshelves + Lectern
@@ -989,7 +1121,7 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		model,
 		{ "RuinedTower", "Building04_RuinedTower_Full", "Building04_Tower", "Building04_RuinedTower" },
 		Vector3.new(c.X, groundY - 0.1, c.Z),
-		0,
+		detectedImportFlipYaw,
 		73.2,
 		{
 			hollowDoorway = { kind = "ruined_tower", doorWidth = tower.doorWidth, doorHeight = 16 },
@@ -1012,7 +1144,7 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		sigilLight.CanCollide = false
 		sigilLight.Transparency = 1
 		sigilLight.Parent = model
-		addLight(sigilLight, PALETTE.sigilViolet, 32, 1.45)
+		addLight(sigilLight, PALETTE.sigilViolet, 24, 0.7)
 		return
 	end
 
@@ -1037,7 +1169,7 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		makePart(model, "TowerSeg_" .. tostring(i), Vector3.new(10.5, wallH, 3.4), segCf, if i % 2 == 0 then PALETTE.stone else PALETTE.stoneDark, Enum.Material.Cobblestone)
 		-- Faint violet magical residue crack on inner stones
 		if i % 3 == 0 then
-			makePart(model, "ResidueGlow_" .. tostring(i), Vector3.new(1.2, 5, 0.25), segCf * CFrame.new(0, -wallH * 0.2, 1.8), PALETTE.sigilViolet, nil, { neon = true, transparency = 0.45, collide = false })
+			makeGlassy(model, "ResidueGlow_" .. tostring(i), Vector3.new(1.2, 5, 0.25), segCf * CFrame.new(0, -wallH * 0.2, 1.8), PALETTE.sigilViolet, 0.3)
 		end
 	end
 
@@ -1060,9 +1192,9 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 
 	-- Interactive Ancient Magic Sigil centerpiece on floor
 	local sigilBase = makePart(model, "AncientSigilStone", Vector3.new(0.35, 14, 14), CFrame.new(c + Vector3.new(0, groundY + 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.stoneDark, Enum.Material.Slate, { shape = Enum.PartType.Cylinder, collide = false })
-	makePart(model, "SigilOuterGlow", Vector3.new(0.2, 12.5, 12.5), CFrame.new(c + Vector3.new(0, groundY + 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.sigilViolet, nil, { shape = Enum.PartType.Cylinder, neon = true, transparency = 0.45, collide = false })
-	makePart(model, "SigilInnerCore", Vector3.new(0.22, 6.2, 6.2), CFrame.new(c + Vector3.new(0, groundY + 0.34, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.crystal, nil, { shape = Enum.PartType.Cylinder, neon = true, transparency = 0.3, collide = false })
-	addLight(sigilBase, PALETTE.sigilViolet, 24, 1.3)
+	makeGlassy(model, "SigilOuterGlow", Vector3.new(0.2, 12.5, 12.5), CFrame.new(c + Vector3.new(0, groundY + 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.sigilViolet, 0.28, { shape = Enum.PartType.Cylinder })
+	makeGlassy(model, "SigilInnerCore", Vector3.new(0.22, 6.2, 6.2), CFrame.new(c + Vector3.new(0, groundY + 0.34, 0)) * CFrame.Angles(0, 0, math.pi / 2), PALETTE.crystal, 0.22, { shape = Enum.PartType.Cylinder })
+	addLight(sigilBase, PALETTE.sigilViolet, 20, 0.7)
 end
 
 return RefugeModelBuilder

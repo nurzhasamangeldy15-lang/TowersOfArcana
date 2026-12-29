@@ -112,7 +112,9 @@ local function buildPlaceholder(staffId: string): Model
 	attach(makePart(model, "ProngL", Vector3.new(0.2, 0.9, 0.2), look.capColor, Enum.Material.Metal), CFrame.new(-0.34, top + 0.58, 0) * CFrame.Angles(0, 0, -0.28))
 	attach(makePart(model, "ProngR", Vector3.new(0.2, 0.9, 0.2), look.capColor, Enum.Material.Metal), CFrame.new(0.34, top + 0.58, 0) * CFrame.Angles(0, 0, 0.28))
 	attach(makePart(model, "Claw", Vector3.new(0.68, 0.18, 0.68), look.capColor, Enum.Material.Metal), CFrame.new(0, top + 0.32, 0))
-	local crystal = makePart(model, "Crystal", Vector3.new(0.46, 1.0, 0.46), look.crystalColor, Enum.Material.Neon)
+	local crystal = makePart(model, "Crystal", Vector3.new(0.46, 1.0, 0.46), look.crystalColor, Enum.Material.Glass)
+	crystal.Transparency = 0.18
+	crystal.Reflectance = 0.25
 	attach(crystal, CFrame.new(0, top + 0.86, 0) * CFrame.Angles(0, math.pi / 4, 0))
 	attach(makePart(model, "Foot", Vector3.new(0.42, 0.35, 0.42), look.capColor, Enum.Material.Metal), CFrame.new(0, -top - 0.05, 0))
 
@@ -206,7 +208,9 @@ local function applyUntexturedPartLook(part: BasePart, look: StaffLooks.Look)
 	local lowerName = string.lower(part.Name)
 	if string.find(lowerName, "crystal", 1, true) or string.find(lowerName, "mana_ring", 1, true) or string.find(lowerName, "orb", 1, true) or string.find(lowerName, "gem", 1, true) then
 		part.Color = look.crystalColor
-		part.Material = Enum.Material.Neon
+		part.Material = Enum.Material.Glass
+		part.Transparency = 0.18
+		part.Reflectance = 0.25
 	elseif string.find(lowerName, "leather", 1, true) or string.find(lowerName, "grip", 1, true) or string.find(lowerName, "wrap", 1, true) then
 		part.Color = Color3.fromRGB(54, 34, 24)
 		part.Material = Enum.Material.Leather

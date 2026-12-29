@@ -43,9 +43,9 @@ StaffLooks.defs = {
 		length = 6,
 		shaftColor = Color3.fromRGB(102, 70, 44),
 		capColor = Color3.fromRGB(150, 152, 158),
-		crystalColor = Color3.fromRGB(110, 190, 255),
+		crystalColor = Color3.fromRGB(78, 152, 218),
 		glowRange = 7,
-		glowBrightness = 0.8,
+		glowBrightness = 0.4,
 	},
 } :: { [string]: Look }
 
