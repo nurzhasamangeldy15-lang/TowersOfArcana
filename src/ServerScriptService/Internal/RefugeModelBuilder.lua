@@ -100,6 +100,7 @@ local function normalizeAssetKey(name: string): string
 	local s = string.lower(name)
 	s = string.gsub(s, "%.glb$", "")
 	s = string.gsub(s, "%.fbx$", "")
+	s = string.gsub(s, "_node$", "")
 	s = string.gsub(s, "[%s_%-%.]+", "")
 	return s
 end
@@ -303,10 +304,15 @@ local function makeGlassy(
 end
 
 type HollowDoorwaySpec = {
-	kind: "house" | "archway" | "ruined_tower",
+	kind: "house" | "archway" | "ruined_tower" | "watchtower",
 	wallHeight: number?,
 	doorWidth: number,
 	doorHeight: number,
+	insetLeftFrac: number?,
+	insetRightFrac: number?,
+	insetBackFrac: number?,
+	insetFrontStuds: number?,
+	centerOffsetX: number?,
 }
 
 local function isPreciseMeshCollision(part: BasePart): boolean
@@ -419,66 +425,78 @@ local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDe
 	local doorH = spec.doorHeight
 
 	if spec.kind == "archway" then
-		local openW = math.min(spec.doorWidth * 0.72, w * 0.42)
+		local openW = math.max(20.0, w * 0.48)
 		local pillarW = math.max(2, (w - openW) * 0.5)
+		local pillarD = math.min(7.2, math.max(4, d * 0.68))
 		local totalH = bbSize.Y
 		for _, side in { -1, 1 } do
-			addInvisibleCollider(colFolder, "ArchCol_Pillar_" .. tostring(side), Vector3.new(pillarW, doorH, math.max(4, d * 0.92)), baseCf * CFrame.new(side * (openW * 0.5 + pillarW * 0.5), doorH * 0.5, 0))
+			addInvisibleCollider(colFolder, "ArchCol_Pillar_" .. tostring(side), Vector3.new(pillarW, doorH, pillarD), baseCf * CFrame.new(side * (openW * 0.5 + pillarW * 0.5), doorH * 0.5, 0))
 		end
 		if totalH > doorH + 1 then
-			addInvisibleCollider(colFolder, "ArchCol_Lintel", Vector3.new(w, totalH - doorH, math.max(4, d * 0.92)), baseCf * CFrame.new(0, doorH + (totalH - doorH) * 0.5, 0))
+			addInvisibleCollider(colFolder, "ArchCol_Lintel", Vector3.new(w * 0.94, totalH - doorH, pillarD), baseCf * CFrame.new(0, doorH + (totalH - doorH) * 0.5, 0))
 		end
 		return
+	elseif spec.kind == "watchtower" then
+		addInvisibleCollider(colFolder, "WatchtowerCol_Shaft", Vector3.new(w * 0.90, bbSize.Y, d * 0.90), baseCf * CFrame.new(0, bbSize.Y * 0.5, 0))
+		return
 	elseif spec.kind == "ruined_tower" then
-		local radius = math.min(w, d) * 0.43
-		local openW = math.max(8, spec.doorWidth)
-		addInvisibleCollider(colFolder, "TowerCol_Floor", Vector3.new(radius * 1.9, 0.5, radius * 1.9), baseCf * CFrame.new(0, 0.25, 0))
+		local radius = math.min(w, d) * 0.42
+		local cx = spec.centerOffsetX or 0
 		local wallH = 20
-		for i = 0, 11 do
+		local segW = radius * 0.48
+		for i = 2, 10 do
 			local ang = (i / 12) * math.pi * 2
 			local lx = math.sin(ang) * radius
 			local lz = math.cos(ang) * radius
-			if math.abs(lx) < openW * 0.58 and lz > 0 then
-				continue
-			end
-			local segCf = baseCf * CFrame.lookAt(Vector3.new(lx, wallH * 0.5, lz), Vector3.new(0, wallH * 0.5, 0))
-			addInvisibleCollider(colFolder, "TowerCol_Seg_" .. tostring(i), Vector3.new(radius * 0.62, wallH, 3.0), segCf)
+			local segCf = baseCf * CFrame.lookAt(Vector3.new(cx + lx, wallH * 0.5, lz), Vector3.new(cx, wallH * 0.5, 0))
+			addInvisibleCollider(colFolder, "TowerCol_Seg_" .. tostring(i), Vector3.new(segW, wallH, 2.2), segCf)
+		end
+		-- Flanking door jambs aligned precisely outside the arched doorway gap
+		local jambOffset = math.max(7.8, spec.doorWidth * 0.5 + 2.4)
+		for _, side in { -1, 1 } do
+			addInvisibleCollider(colFolder, "TowerCol_Jamb_" .. tostring(side), Vector3.new(5.6, wallH, 2.2), baseCf * CFrame.new(cx + side * jambOffset, wallH * 0.5, radius * 0.86))
 		end
 		return
 	end
 
-	-- "house": measure real shell walls & actual door plane so walls never leak and doorway is always aligned
+	-- "house": place tight colliders just inside real exterior wall planes so nothing protrudes past porches/trim
 	local minX, maxX, minZ, maxZ = computeShellExtents(clone, baseCf, bbSize)
 	local doorCx, doorZ, measuredDoorW = findPlacedDoorMetrics(clone, baseCf)
-	local frontZ = doorZ or (maxZ - 0.5)
-	local openCx = doorCx or ((minX + maxX) * 0.5)
-	local doorW = math.clamp(if measuredDoorW then measuredDoorW + 2.2 else spec.doorWidth, 7, (maxX - minX) * 0.45)
+	local rawW = maxX - minX
+	local rawFrontZ = doorZ or (maxZ - 0.5)
+	local rawD = rawFrontZ - minZ
 
+	local t = 2.0
+	local leftWallX = minX + rawW * (spec.insetLeftFrac or 0.04) + t * 0.5
+	local rightWallX = maxX - rawW * (spec.insetRightFrac or 0.04) - t * 0.5
+	local northWallZ = minZ + rawD * (spec.insetBackFrac or 0.04) + t * 0.5
+	local frontWallZ = rawFrontZ - (spec.insetFrontStuds or 0.4) - t * 0.35
+
+	local shellW = math.max(8, rightWallX - leftWallX)
+	local shellD = math.max(8, frontWallZ - northWallZ)
+	local centerX = (leftWallX + rightWallX) * 0.5
+	local centerZ = (northWallZ + frontWallZ) * 0.5
+	local openCx = math.clamp(doorCx or centerX, leftWallX + 5, rightWallX - 5)
+	local doorW = math.clamp(if measuredDoorW then measuredDoorW + 1.4 else spec.doorWidth, spec.doorWidth, shellW * 0.48)
 	local wallH = math.min(spec.wallHeight or (bbSize.Y * 0.55), bbSize.Y)
-	local t = 2.8
-	local shellW = maxX - minX
-	local shellD = frontZ - minZ
-	local centerX = (minX + maxX) * 0.5
-	local centerZ = (minZ + frontZ) * 0.5
 
-	addInvisibleCollider(colFolder, "HouseCol_Floor", Vector3.new(shellW + 1.0, 0.5, shellD + 1.0), baseCf * CFrame.new(centerX, 0.25, centerZ))
-	addInvisibleCollider(colFolder, "HouseCol_Roof", Vector3.new(shellW + 1.0, 1.4, shellD + 1.0), baseCf * CFrame.new(centerX, wallH + 0.7, centerZ))
-	addInvisibleCollider(colFolder, "HouseCol_North", Vector3.new(shellW + t, wallH, t), baseCf * CFrame.new(centerX, wallH * 0.5, minZ))
-	addInvisibleCollider(colFolder, "HouseCol_West", Vector3.new(t, wallH, shellD + t), baseCf * CFrame.new(minX, wallH * 0.5, centerZ))
-	addInvisibleCollider(colFolder, "HouseCol_East", Vector3.new(t, wallH, shellD + t), baseCf * CFrame.new(maxX, wallH * 0.5, centerZ))
+	addInvisibleCollider(colFolder, "HouseCol_Roof", Vector3.new(shellW, 1.4, shellD), baseCf * CFrame.new(centerX, wallH + 0.7, centerZ))
+	addInvisibleCollider(colFolder, "HouseCol_North", Vector3.new(shellW + t, wallH, t), baseCf * CFrame.new(centerX, wallH * 0.5, northWallZ))
+	addInvisibleCollider(colFolder, "HouseCol_West", Vector3.new(t, wallH, shellD + t), baseCf * CFrame.new(leftWallX, wallH * 0.5, centerZ))
+	addInvisibleCollider(colFolder, "HouseCol_East", Vector3.new(t, wallH, shellD + t), baseCf * CFrame.new(rightWallX, wallH * 0.5, centerZ))
 
 	local gapLeft = openCx - doorW * 0.5
 	local gapRight = openCx + doorW * 0.5
-	local leftW = gapLeft - (minX - t * 0.5)
+	local leftW = gapLeft - (leftWallX - t * 0.5)
 	if leftW > 0.5 then
-		addInvisibleCollider(colFolder, "HouseCol_South_L", Vector3.new(leftW, wallH, t), baseCf * CFrame.new((minX - t * 0.5 + gapLeft) * 0.5, wallH * 0.5, frontZ))
+		addInvisibleCollider(colFolder, "HouseCol_South_L", Vector3.new(leftW, wallH, t), baseCf * CFrame.new((leftWallX - t * 0.5 + gapLeft) * 0.5, wallH * 0.5, frontWallZ))
 	end
-	local rightW = (maxX + t * 0.5) - gapRight
+	local rightW = (rightWallX + t * 0.5) - gapRight
 	if rightW > 0.5 then
-		addInvisibleCollider(colFolder, "HouseCol_South_R", Vector3.new(rightW, wallH, t), baseCf * CFrame.new((gapRight + maxX + t * 0.5) * 0.5, wallH * 0.5, frontZ))
+		addInvisibleCollider(colFolder, "HouseCol_South_R", Vector3.new(rightW, wallH, t), baseCf * CFrame.new((gapRight + rightWallX + t * 0.5) * 0.5, wallH * 0.5, frontWallZ))
 	end
 	if wallH > doorH + 0.5 then
-		addInvisibleCollider(colFolder, "HouseCol_Header", Vector3.new(doorW, wallH - doorH, t), baseCf * CFrame.new(openCx, doorH + (wallH - doorH) * 0.5, frontZ))
+		addInvisibleCollider(colFolder, "HouseCol_Header", Vector3.new(doorW, wallH - doorH, t), baseCf * CFrame.new(openCx, doorH + (wallH - doorH) * 0.5, frontWallZ))
 	end
 end
 
@@ -701,7 +719,9 @@ end
 
 -- Modular Building-03 Sub-unit: Watchtower with Ladder & Brazier
 function RefugeModelBuilder.BuildWatchtower(model: Model, centerWorld: Vector3, groundY: number, footprint: Vector3)
-	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_C_Watchtower", "Watchtower", "GateTower" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), 0, 40) then
+	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_C_Watchtower", "Watchtower", "GateTower" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), 0, 40, {
+		hollowDoorway = { kind = "watchtower", doorWidth = 0, doorHeight = 40 },
+	}) then
 		local lAnchor = Instance.new("Part")
 		lAnchor.Name = "WatchtowerBrazierAnchor"
 		lAnchor.Size = Vector3.new(1, 1, 1)
@@ -789,14 +809,16 @@ function RefugeModelBuilder.BuildPalisadeSegment(model: Model, centerWorld: Vect
 				then Vector3.new(centerWorld.X + along, groundY, centerWorld.Z)
 				else Vector3.new(centerWorld.X, groundY, centerWorld.Z + along)
 			RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_E_Palisade", "PalisadeSection", "Palisade" }, pos, yaw, math.max(height, 24), {
+				disableCollide = true,
 				scaleMultiplier = math.clamp(scaleXRatio, 0.82, 1.22),
 			})
 		end
-		-- Seamless collision core along the palisade line (overlaps slightly at ends to seal corners)
+		-- Tight collision core strictly along stone base / log fence (no invisible Box protruding in front of catwalk)
+		local wallT = math.min(thickness, 3.8)
 		local coreSize = if alongX
-			then Vector3.new(length + 2.5, height + 4, math.max(thickness, 5.5))
-			else Vector3.new(math.max(thickness, 5.5), height + 4, length + 2.5)
-		local core = makePart(model, "WallCore", coreSize, CFrame.new(centerWorld + Vector3.new(0, groundY + (height + 4) / 2, 0)), PALETTE.woodDark, Enum.Material.Wood, { transparency = 1 })
+			then Vector3.new(length, height + 2, wallT)
+			else Vector3.new(wallT, height + 2, length + 2.5)
+		local core = makePart(model, "WallCore", coreSize, CFrame.new(centerWorld + Vector3.new(0, groundY + (height + 2) / 2, 0)), PALETTE.woodDark, Enum.Material.Wood, { transparency = 1 })
 		core.CanQuery = false
 		return
 	end
@@ -910,7 +932,16 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 		{
 			openDoors = true,
 			faceDoorSouth = true,
-			hollowDoorway = { kind = "house", wallHeight = 16, doorWidth = 10, doorHeight = 11 },
+			hollowDoorway = {
+				kind = "house",
+				wallHeight = 16,
+				doorWidth = 9,
+				doorHeight = 11,
+				insetLeftFrac = 0.045,
+				insetRightFrac = 0.065,
+				insetBackFrac = 0.045,
+				insetFrontStuds = 0.4,
+			},
 		}
 	)
 	if placed then
@@ -1041,7 +1072,16 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 		{
 			openDoors = true,
 			faceDoorSouth = true,
-			hollowDoorway = { kind = "house", wallHeight = 30, doorWidth = 11, doorHeight = 14 },
+			hollowDoorway = {
+				kind = "house",
+				wallHeight = 30,
+				doorWidth = 11,
+				doorHeight = 14,
+				insetLeftFrac = 0.04,
+				insetRightFrac = 0.165,
+				insetBackFrac = 0.045,
+				insetFrontStuds = 0.5,
+			},
 		}
 	)
 	if placed then
@@ -1121,10 +1161,10 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		model,
 		{ "RuinedTower", "Building04_RuinedTower_Full", "Building04_Tower", "Building04_RuinedTower" },
 		Vector3.new(c.X, groundY - 0.1, c.Z),
-		detectedImportFlipYaw,
+		0,
 		73.2,
 		{
-			hollowDoorway = { kind = "ruined_tower", doorWidth = tower.doorWidth, doorHeight = 16 },
+			hollowDoorway = { kind = "ruined_tower", doorWidth = math.max(tower.doorWidth, 10.8), doorHeight = 16, centerOffsetX = -1.2 },
 		}
 	)
 	if placed then

@@ -4119,8 +4119,8 @@ do
 				and colFolder:FindFirstChild("HouseCol_North") ~= nil
 				and colFolder:FindFirstChild("HouseCol_West") ~= nil
 				and colFolder:FindFirstChild("HouseCol_East") ~= nil
-				and colFolder:FindFirstChild("HouseCol_South_Left") ~= nil
-				and colFolder:FindFirstChild("HouseCol_South_Right") ~= nil
+				and colFolder:FindFirstChild("HouseCol_South_L") ~= nil
+				and colFolder:FindFirstChild("HouseCol_South_R") ~= nil
 				and placedCrystal ~= nil
 				and (placedCrystal :: BasePart).Material ~= Enum.Material.Neon
 		)

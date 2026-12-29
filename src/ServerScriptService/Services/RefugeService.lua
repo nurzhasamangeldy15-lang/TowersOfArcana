@@ -208,10 +208,11 @@ local function buildWalls(root: Folder)
 		RefugeModelBuilder.BuildPalisadeSegment(segModel, world(Vector3.new(centerLocal.X, 0, centerLocal.Z)), GROUND_TOP, length, height, thickness, alongX)
 	end
 
+	local gateWingStart = 21
 	once(walls, "Wall_North", function(m)
-		local len = half - gate
-		segment(m, "West", Vector3.new(-(gate + len / 2), 0, -half), Vector3.new(len + t / 2, height, t))
-		segment(m, "East", Vector3.new(gate + len / 2, 0, -half), Vector3.new(len + t / 2, height, t))
+		local len = half - gateWingStart
+		segment(m, "West", Vector3.new(-(gateWingStart + len / 2), 0, -half), Vector3.new(len + t / 2, height, t))
+		segment(m, "East", Vector3.new(gateWingStart + len / 2, 0, -half), Vector3.new(len + t / 2, height, t))
 	end)
 	once(walls, "Wall_West", function(m)
 		segment(m, "Segment", Vector3.new(-half, 0, 0), Vector3.new(t, height, half * 2))
@@ -220,9 +221,9 @@ local function buildWalls(root: Folder)
 		segment(m, "Segment", Vector3.new(half, 0, 0), Vector3.new(t, height, half * 2))
 	end)
 	once(walls, "Wall_South", function(m)
-		local len = half - gate
-		segment(m, "West", Vector3.new(-(gate + len / 2), 0, half), Vector3.new(len + t / 2, height, t))
-		segment(m, "East", Vector3.new(gate + len / 2, 0, half), Vector3.new(len + t / 2, height, t))
+		local len = half - gateWingStart
+		segment(m, "West", Vector3.new(-(gateWingStart + len / 2), 0, half), Vector3.new(len + t / 2, height, t))
+		segment(m, "East", Vector3.new(gateWingStart + len / 2, 0, half), Vector3.new(len + t / 2, height, t))
 	end)
 
 	once(walls, "GateArch", function(m)
