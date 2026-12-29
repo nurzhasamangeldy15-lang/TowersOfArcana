@@ -318,7 +318,11 @@ type HollowDoorwaySpec = {
 local function hasNameInHierarchy(inst: Instance, stopAt: Instance, substr: string): boolean
 	local cur: Instance? = inst
 	while cur and cur ~= stopAt do
-		if string.find(string.lower(cur.Name), substr, 1, true) then
+		local lname = string.lower(cur.Name)
+		if lname == "autodoorwaycolliders" then
+			return false
+		end
+		if string.find(lname, substr, 1, true) then
 			return true
 		end
 		cur = cur.Parent
@@ -451,10 +455,13 @@ local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDe
 			local segCf = baseCf * CFrame.lookAt(Vector3.new(cx + lx, wallH * 0.5, lz), Vector3.new(cx, wallH * 0.5, 0))
 			addInvisibleCollider(colFolder, "TowerCol_Seg_" .. tostring(i), Vector3.new(segW, wallH, 2.2), segCf)
 		end
-		-- Flanking door jambs aligned precisely outside the arched doorway gap
-		local jambOffset = math.max(7.8, spec.doorWidth * 0.5 + 2.4)
+		-- Flanking door jambs aligned seamlessly along the 32-deg arc so corners join seg 2 / seg 10 with no gap
 		for _, side in { -1, 1 } do
-			addInvisibleCollider(colFolder, "TowerCol_Jamb_" .. tostring(side), Vector3.new(5.6, wallH, 2.2), baseCf * CFrame.new(cx + side * jambOffset, wallH * 0.5, radius * 0.86))
+			local jAng = math.rad(side * 32)
+			local lx = math.sin(jAng) * radius
+			local lz = math.cos(jAng) * radius
+			local jCf = baseCf * CFrame.lookAt(Vector3.new(cx + lx, wallH * 0.5, lz), Vector3.new(cx, wallH * 0.5, 0))
+			addInvisibleCollider(colFolder, "TowerCol_Jamb_" .. tostring(side), Vector3.new(7.4, wallH, 2.2), jCf)
 		end
 		return
 	end
@@ -607,8 +614,9 @@ local function cloneAndNormalizeBuilding(
 	end
 
 	if options and options.openDoors then
+		local colFolder = clone:FindFirstChild("AutoDoorwayColliders")
 		for _, d in clone:GetDescendants() do
-			if d:IsA("BasePart") then
+			if d:IsA("BasePart") and (colFolder == nil or not d:IsDescendantOf(colFolder)) then
 				if hasNameInHierarchy(d, clone, "doorright") then
 					swingDoorOpen(d, 78, 1)
 				elseif hasNameInHierarchy(d, clone, "doorleft") or hasNameInHierarchy(d, clone, "door") then

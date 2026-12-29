@@ -4112,15 +4112,28 @@ do
 				and placedHouse:FindFirstChild("Building01_Door") ~= nil
 		)
 		local colFolder = if placedHouse then placedHouse:FindFirstChild("AutoDoorwayColliders") else nil
+		local northCol = if colFolder then colFolder:FindFirstChild("HouseCol_North") else nil
+		local westCol = if colFolder then colFolder:FindFirstChild("HouseCol_West") else nil
+		local eastCol = if colFolder then colFolder:FindFirstChild("HouseCol_East") else nil
+		local southLCol = if colFolder then colFolder:FindFirstChild("HouseCol_South_L") else nil
+		local southRCol = if colFolder then colFolder:FindFirstChild("HouseCol_South_R") else nil
 		local placedCrystal = if placedHouse then placedHouse:FindFirstChild("Building01_Crystal") else nil
+		local placedDoor = if placedHouse then placedHouse:FindFirstChild("Building01_Door") else nil
 		check(
 			"stage_b_house_perimeter_colliders_and_no_neon",
-			colFolder ~= nil
-				and colFolder:FindFirstChild("HouseCol_North") ~= nil
-				and colFolder:FindFirstChild("HouseCol_West") ~= nil
-				and colFolder:FindFirstChild("HouseCol_East") ~= nil
-				and colFolder:FindFirstChild("HouseCol_South_L") ~= nil
-				and colFolder:FindFirstChild("HouseCol_South_R") ~= nil
+			northCol ~= nil
+				and westCol ~= nil
+				and eastCol ~= nil
+				and southLCol ~= nil
+				and southRCol ~= nil
+				and (northCol :: BasePart).CanCollide == true
+				and (westCol :: BasePart).CanCollide == true
+				and (eastCol :: BasePart).CanCollide == true
+				and (southLCol :: BasePart).CanCollide == true
+				and (southRCol :: BasePart).CanCollide == true
+				and math.abs((northCol :: BasePart).CFrame.LookVector:Dot(Vector3.new(0, 0, -1)) - 1) < 0.01
+				and placedDoor ~= nil
+				and (placedDoor :: BasePart).CanCollide == false
 				and placedCrystal ~= nil
 				and (placedCrystal :: BasePart).Material ~= Enum.Material.Neon
 		)
