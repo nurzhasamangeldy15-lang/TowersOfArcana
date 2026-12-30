@@ -4102,7 +4102,7 @@ do
 		local placedHouse = RefugeModelBuilder.TryPlaceImportedBuilding(houseTestModel, { "Building01_AwakeningHouse_Full", "Building01_Shell" }, Vector3.new(0, 0, 0), 0, 30.3, {
 			openDoors = true,
 			faceDoorSouth = true,
-			hollowDoorway = { kind = "house", wallHeight = 16, doorWidth = 10, doorHeight = 11 },
+			hollowDoorway = { kind = "house", bakeKey = "b01", wallHeight = 16, doorWidth = 9, doorHeight = 11 },
 		})
 		check(
 			"stage_b_scene_wrapper_keeps_roof_and_door",
@@ -4112,26 +4112,34 @@ do
 				and placedHouse:FindFirstChild("Building01_Door") ~= nil
 		)
 		local colFolder = if placedHouse then placedHouse:FindFirstChild("AutoDoorwayColliders") else nil
-		local northCol = if colFolder then colFolder:FindFirstChild("HouseCol_North") else nil
-		local westCol = if colFolder then colFolder:FindFirstChild("HouseCol_West") else nil
-		local eastCol = if colFolder then colFolder:FindFirstChild("HouseCol_East") else nil
-		local southLCol = if colFolder then colFolder:FindFirstChild("HouseCol_South_L") else nil
-		local southRCol = if colFolder then colFolder:FindFirstChild("HouseCol_South_R") else nil
+		local colParts = if colFolder then colFolder:GetChildren() else {}
+		local allCollide = #colParts >= 20
+		local doorwayClear = true
+		local hitsNorthWall = false
+		for _, p in colParts do
+			if p:IsA("BasePart") then
+				if not p.CanCollide then
+					allCollide = false
+				end
+				-- Doorway passage in Building01_Shell mock (X in [-2.5..2.5], Y in [1.5..8.5], Z in [6..12]) must stay clear
+				local minB = p.Position - p.Size * 0.5
+				local maxB = p.Position + p.Size * 0.5
+				if maxB.X > -2.5 and minB.X < 2.5 and maxB.Y > 1.5 and minB.Y < 8.5 and maxB.Z > 6.5 and minB.Z < 12.0 then
+					doorwayClear = false
+				end
+				-- Back wall (Z around -12..-9) must have solid colliders
+				if minB.Z < -9.0 and maxB.Y > 3.0 and minB.Y < 7.0 then
+					hitsNorthWall = true
+				end
+			end
+		end
 		local placedCrystal = if placedHouse then placedHouse:FindFirstChild("Building01_Crystal") else nil
 		local placedDoor = if placedHouse then placedHouse:FindFirstChild("Building01_Door") else nil
 		check(
 			"stage_b_house_perimeter_colliders_and_no_neon",
-			northCol ~= nil
-				and westCol ~= nil
-				and eastCol ~= nil
-				and southLCol ~= nil
-				and southRCol ~= nil
-				and (northCol :: BasePart).CanCollide == true
-				and (westCol :: BasePart).CanCollide == true
-				and (eastCol :: BasePart).CanCollide == true
-				and (southLCol :: BasePart).CanCollide == true
-				and (southRCol :: BasePart).CanCollide == true
-				and math.abs((northCol :: BasePart).CFrame.LookVector:Dot(Vector3.new(0, 0, -1)) - 1) < 0.01
+			allCollide
+				and doorwayClear
+				and hitsNorthWall
 				and placedDoor ~= nil
 				and (placedDoor :: BasePart).CanCollide == false
 				and placedCrystal ~= nil

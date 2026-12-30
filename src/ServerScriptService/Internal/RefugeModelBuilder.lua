@@ -12,6 +12,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Refuge = require(ReplicatedStorage.Shared.Config.Refuge)
+local BakedBuildingColliders = require(script.Parent.BakedBuildingColliders)
 
 type BuildingDef = Refuge.BuildingDef
 
@@ -305,6 +306,7 @@ end
 
 type HollowDoorwaySpec = {
 	kind: "house" | "archway" | "ruined_tower" | "watchtower",
+	bakeKey: string?,
 	wallHeight: number?,
 	doorWidth: number,
 	doorHeight: number,
@@ -418,6 +420,38 @@ local function findPlacedDoorMetrics(clone: Model, baseCf: CFrame): (number?, nu
 	return (minX + maxX) * 0.5, sumZ / count, math.max(4, maxX - minX)
 end
 
+local function computeShellBounds3D(clone: Model, baseCf: CFrame, fallbackSize: Vector3): (Vector3, Vector3)
+	local minX, minY, minZ = math.huge, math.huge, math.huge
+	local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
+	local found = false
+	for _, d in clone:GetDescendants() do
+		if d:IsA("BasePart") then
+			local excluded = hasNameInHierarchy(d, clone, "roof")
+				or hasNameInHierarchy(d, clone, "door")
+				or hasNameInHierarchy(d, clone, "sigil")
+				or hasNameInHierarchy(d, clone, "autodoorwaycolliders")
+			if not excluded then
+				local relCf = baseCf:ToObjectSpace(d.CFrame)
+				local hs = d.Size * 0.5
+				local hx = math.abs(relCf.XVector.X) * hs.X + math.abs(relCf.YVector.X) * hs.Y + math.abs(relCf.ZVector.X) * hs.Z
+				local hy = math.abs(relCf.XVector.Y) * hs.X + math.abs(relCf.YVector.Y) * hs.Y + math.abs(relCf.ZVector.Y) * hs.Z
+				local hz = math.abs(relCf.XVector.Z) * hs.X + math.abs(relCf.YVector.Z) * hs.Y + math.abs(relCf.ZVector.Z) * hs.Z
+				minX = math.min(minX, relCf.Position.X - hx)
+				maxX = math.max(maxX, relCf.Position.X + hx)
+				minY = math.min(minY, relCf.Position.Y - hy)
+				maxY = math.max(maxY, relCf.Position.Y + hy)
+				minZ = math.min(minZ, relCf.Position.Z - hz)
+				maxZ = math.max(maxZ, relCf.Position.Z + hz)
+				found = true
+			end
+		end
+	end
+	if found and (maxX - minX) > 2 and (maxY - minY) > 2 and (maxZ - minZ) > 2 then
+		return Vector3.new(minX, minY, minZ), Vector3.new(maxX, maxY, maxZ)
+	end
+	return Vector3.new(-fallbackSize.X * 0.5, 0, -fallbackSize.Z * 0.5), Vector3.new(fallbackSize.X * 0.5, fallbackSize.Y, fallbackSize.Z * 0.5)
+end
+
 local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDegrees: number, bbSize: Vector3, spec: HollowDoorwaySpec)
 	local colFolder = Instance.new("Folder")
 	colFolder.Name = "AutoDoorwayColliders"
@@ -425,6 +459,28 @@ local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDe
 
 	local rot = CFrame.Angles(0, math.rad(yawDegrees), 0)
 	local baseCf = CFrame.new(bottomPos) * rot
+
+	if spec.bakeKey then
+		local bakedBoxes = BakedBuildingColliders[spec.bakeKey]
+		if bakedBoxes and #bakedBoxes > 0 then
+			local sMin, sMax = computeShellBounds3D(clone, baseCf, bbSize)
+			local sSize = sMax - sMin
+			for idx, box in bakedBoxes do
+				local bx0 = sMin.X + box[1] * sSize.X
+				local by0 = sMin.Y + box[2] * sSize.Y
+				local bz0 = sMin.Z + box[3] * sSize.Z
+				local bx1 = sMin.X + box[4] * sSize.X
+				local by1 = sMin.Y + box[5] * sSize.Y
+				local bz1 = sMin.Z + box[6] * sSize.Z
+				local bSize = Vector3.new(bx1 - bx0, by1 - by0, bz1 - bz0)
+				local bCf = baseCf * CFrame.new((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5)
+				addInvisibleCollider(colFolder, "BakedCol_" .. tostring(idx), bSize, bCf)
+			end
+			print(string.format("[RefugeModelBuilder] Baked colliders '%s' (%d boxes) shell=(%.1f, %.1f, %.1f) yaw=%d", spec.bakeKey, #bakedBoxes, sSize.X, sSize.Y, sSize.Z, yawDegrees))
+			return
+		end
+	end
+
 	local w, d = bbSize.X, bbSize.Z
 	local doorH = spec.doorHeight
 
@@ -720,7 +776,7 @@ end
 -- Modular Building-03 Sub-unit: Watchtower with Ladder & Brazier
 function RefugeModelBuilder.BuildWatchtower(model: Model, centerWorld: Vector3, groundY: number, footprint: Vector3)
 	if RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_C_Watchtower", "Watchtower", "GateTower" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), 0, 40, {
-		hollowDoorway = { kind = "watchtower", doorWidth = 0, doorHeight = 40 },
+		hollowDoorway = { kind = "watchtower", bakeKey = "b03_c", doorWidth = 0, doorHeight = 40 },
 	}) then
 		local lAnchor = Instance.new("Part")
 		lAnchor.Name = "WatchtowerBrazierAnchor"
@@ -814,7 +870,7 @@ function RefugeModelBuilder.BuildPalisadeSegment(model: Model, centerWorld: Vect
 			})
 		end
 		-- Tight collision core strictly along stone base / log fence (no invisible Box protruding in front of catwalk)
-		local wallT = math.min(thickness, 3.8)
+		local wallT = math.min(thickness, 5.4)
 		local coreSize = if alongX
 			then Vector3.new(length, height + 2, wallT)
 			else Vector3.new(wallT, height + 2, length + 2.5)
@@ -855,7 +911,7 @@ function RefugeModelBuilder.BuildGateArchComplex(model: Model, centerWorld: Vect
 	local yawDeg = if outwardZSign < 0 then 180 else 0
 	local placedArch = RefugeModelBuilder.TryPlaceImportedBuilding(model, { "Building03_A_StoneArchway", "GateArchway" }, Vector3.new(centerWorld.X, groundY, centerWorld.Z), yawDeg, 31.6, {
 		disableCollide = false,
-		hollowDoorway = { kind = "archway", doorWidth = gateWidth, doorHeight = 22 },
+		hollowDoorway = { kind = "archway", bakeKey = "b03_a", doorWidth = gateWidth, doorHeight = 22 },
 	})
 	if placedArch then
 		local leafOffset = gateWidth * 0.56
@@ -934,13 +990,10 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 			faceDoorSouth = true,
 			hollowDoorway = {
 				kind = "house",
+				bakeKey = "b01",
 				wallHeight = 16,
 				doorWidth = 9,
 				doorHeight = 11,
-				insetLeftFrac = 0.045,
-				insetRightFrac = 0.065,
-				insetBackFrac = 0.045,
-				insetFrontStuds = 0.4,
 			},
 		}
 	)
@@ -1067,13 +1120,10 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 			faceDoorSouth = true,
 			hollowDoorway = {
 				kind = "house",
+				bakeKey = "b02",
 				wallHeight = 30,
 				doorWidth = 11,
 				doorHeight = 14,
-				insetLeftFrac = 0.04,
-				insetRightFrac = 0.165,
-				insetBackFrac = 0.045,
-				insetFrontStuds = 0.5,
 			},
 		}
 	)
@@ -1151,7 +1201,7 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		0,
 		73.2,
 		{
-			hollowDoorway = { kind = "ruined_tower", doorWidth = math.max(tower.doorWidth, 10.8), doorHeight = 16, centerOffsetX = -1.2 },
+			hollowDoorway = { kind = "ruined_tower", bakeKey = "b04", doorWidth = math.max(tower.doorWidth, 10.8), doorHeight = 16, centerOffsetX = -1.2 },
 		}
 	)
 	if placed then
