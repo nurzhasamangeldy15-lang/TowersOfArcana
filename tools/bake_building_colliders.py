@@ -136,7 +136,9 @@ def bake_shell(path: Path, bands: list[tuple[float, float]], cell: float, add_ca
 
 SPECS = [
     ("b01", ROOT / "assets/models/buildings/Building01_AwakeningHouse/Building01_Shell.glb", [(0.42, 2.75), (2.85, 6.45)], 0.28, True),
+    ("b01_roof", ROOT / "assets/models/buildings/Building01_AwakeningHouse/Building01_Roof.glb", [(3.15, 3.90), (3.90, 4.75), (4.75, 5.65), (5.65, 6.90), (6.90, 8.45)], 0.38, False),
     ("b02", ROOT / "assets/models/buildings/Building02_ArcaneArchive/Building02_Shell.glb", [(0.55, 3.15), (3.50, 4.10), (4.10, 7.60), (7.60, 10.90)], 0.32, True),
+    ("b02_roof", ROOT / "assets/models/buildings/Building02_ArcaneArchive/Building02_Roof.glb", [(7.75, 8.80), (8.80, 9.90), (9.90, 11.10), (11.10, 12.90)], 0.42, False),
     ("b03_a", ROOT / "assets/models/buildings/Building03_MainGate/Building03_A_StoneArchway.glb", [(0.20, 5.65), (5.90, 8.80)], 0.30, False),
     ("b03_c", ROOT / "assets/models/buildings/Building03_MainGate/Building03_C_Watchtower.glb", [(0.20, 6.20), (6.20, 11.15)], 0.32, False),
     ("b04", ROOT / "assets/models/buildings/Building04_RuinedTower/Building04_Tower.glb", [(0.45, 3.55), (4.25, 9.00), (9.00, 20.20)], 0.32, False),

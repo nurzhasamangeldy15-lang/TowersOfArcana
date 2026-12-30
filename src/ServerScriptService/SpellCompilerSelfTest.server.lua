@@ -4146,6 +4146,35 @@ do
 				and (placedCrystal :: BasePart).Material ~= Enum.Material.Neon
 		)
 		houseTestModel:Destroy()
+
+		-- Verify 180-deg Studio Import 3D flip (door at -Z before PivotTo => yaw=180 places door at +Z, colliders stay unflipped!)
+		mockDoor.Position = Vector3.new(0, 1.4, -5.5)
+		local flipTestModel = Instance.new("Model")
+		flipTestModel.Name = "__SelfTestFlippedHouse"
+		local placedFlipped = RefugeModelBuilder.TryPlaceImportedBuilding(flipTestModel, { "Building01_AwakeningHouse_Full", "Building01_Shell" }, Vector3.new(0, 0, 0), 0, 30.3, {
+			openDoors = true,
+			faceDoorSouth = true,
+			hollowDoorway = { kind = "house", bakeKey = "b01", roofBakeKey = "b01_roof", wallHeight = 16, doorWidth = 9, doorHeight = 11 },
+		})
+		local flipCols = if placedFlipped and placedFlipped:FindFirstChild("AutoDoorwayColliders") then placedFlipped:FindFirstChild("AutoDoorwayColliders") :: Folder else nil
+		local flipClear = flipCols ~= nil and #flipCols:GetChildren() >= 20
+		local flipHitsBack = false
+		if flipCols then
+			for _, p in flipCols:GetChildren() do
+				if p:IsA("BasePart") then
+					local minB = p.Position - p.Size * 0.5
+					local maxB = p.Position + p.Size * 0.5
+					if maxB.X > -2.5 and minB.X < 2.5 and maxB.Y > 1.5 and minB.Y < 8.5 and maxB.Z > 6.5 and minB.Z < 12.0 then
+						flipClear = false
+					end
+					if minB.Z < -9.0 and maxB.Y > 3.0 and minB.Y < 7.0 then
+						flipHitsBack = true
+					end
+				end
+			end
+		end
+		check("stage_b_flipped_import_keeps_doorway_clear", flipClear and flipHitsBack)
+		flipTestModel:Destroy()
 		sceneWrap:Destroy()
 	end
 	if createdBBuildings then

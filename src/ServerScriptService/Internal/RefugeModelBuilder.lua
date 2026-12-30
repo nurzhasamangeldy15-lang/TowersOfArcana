@@ -307,6 +307,7 @@ end
 type HollowDoorwaySpec = {
 	kind: "house" | "archway" | "ruined_tower" | "watchtower",
 	bakeKey: string?,
+	roofBakeKey: string?,
 	wallHeight: number?,
 	doorWidth: number,
 	doorHeight: number,
@@ -344,11 +345,12 @@ local function addInvisibleCollider(parent: Instance, name: string, size: Vector
 	p.CanCollide = true
 	p.CanQuery = false
 	p.CanTouch = false
+	p.CastShadow = false
 	p.Transparency = 1
 	p.Parent = parent
 end
 
-local function computeDoorYawAdjustment(clone: Model, bbCenter: Vector3): number
+local function computeDoorYawAdjustment(clone: Model, bbCenter: Vector3): (number, number)
 	local sumX, sumZ, count = 0, 0, 0
 	for _, d in clone:GetDescendants() do
 		if d:IsA("BasePart") and hasNameInHierarchy(d, clone, "door") then
@@ -358,19 +360,21 @@ local function computeDoorYawAdjustment(clone: Model, bbCenter: Vector3): number
 		end
 	end
 	if count == 0 then
-		return 0
+		return 0, 0
 	end
 	local avgX, avgZ = sumX / count, sumZ / count
 	if math.abs(avgZ) >= math.abs(avgX) then
 		if avgZ < 0 then
 			detectedImportFlipYaw = 180
-			return 180
+			return 180, 180
 		end
-		return 0
+		return 0, 0
 	elseif avgX > 0 then
-		return -90
+		detectedImportFlipYaw = 90
+		return -90, -90
 	else
-		return 90
+		detectedImportFlipYaw = -90
+		return 90, 90
 	end
 end
 
@@ -420,17 +424,17 @@ local function findPlacedDoorMetrics(clone: Model, baseCf: CFrame): (number?, nu
 	return (minX + maxX) * 0.5, sumZ / count, math.max(4, maxX - minX)
 end
 
-local function computeShellBounds3D(clone: Model, baseCf: CFrame, fallbackSize: Vector3): (Vector3, Vector3)
+local function computeFilteredBounds3D(clone: Model, baseCf: CFrame, includeRoofOnly: boolean): (Vector3?, Vector3?)
 	local minX, minY, minZ = math.huge, math.huge, math.huge
 	local maxX, maxY, maxZ = -math.huge, -math.huge, -math.huge
 	local found = false
 	for _, d in clone:GetDescendants() do
 		if d:IsA("BasePart") then
-			local excluded = hasNameInHierarchy(d, clone, "roof")
-				or hasNameInHierarchy(d, clone, "door")
-				or hasNameInHierarchy(d, clone, "sigil")
-				or hasNameInHierarchy(d, clone, "autodoorwaycolliders")
-			if not excluded then
+			local isCol = hasNameInHierarchy(d, clone, "autodoorwaycolliders")
+			local isRoof = hasNameInHierarchy(d, clone, "roof")
+			local isDoorOrSigil = hasNameInHierarchy(d, clone, "door") or hasNameInHierarchy(d, clone, "sigil")
+			local keep = if includeRoofOnly then (not isCol and isRoof) else (not isCol and not isRoof and not isDoorOrSigil)
+			if keep then
 				local relCf = baseCf:ToObjectSpace(d.CFrame)
 				local hs = d.Size * 0.5
 				local hx = math.abs(relCf.XVector.X) * hs.X + math.abs(relCf.YVector.X) * hs.Y + math.abs(relCf.ZVector.X) * hs.Z
@@ -446,37 +450,56 @@ local function computeShellBounds3D(clone: Model, baseCf: CFrame, fallbackSize: 
 			end
 		end
 	end
-	if found and (maxX - minX) > 2 and (maxY - minY) > 2 and (maxZ - minZ) > 2 then
+	if found and (maxX - minX) > 1 and (maxY - minY) > 1 and (maxZ - minZ) > 1 then
 		return Vector3.new(minX, minY, minZ), Vector3.new(maxX, maxY, maxZ)
 	end
-	return Vector3.new(-fallbackSize.X * 0.5, 0, -fallbackSize.Z * 0.5), Vector3.new(fallbackSize.X * 0.5, fallbackSize.Y, fallbackSize.Z * 0.5)
+	return nil, nil
 end
 
-local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, yawDegrees: number, bbSize: Vector3, spec: HollowDoorwaySpec)
+local function emitBakedBoxes(colFolder: Folder, prefix: string, bakedBoxes: { { number } }, baseCf: CFrame, sMin: Vector3, sMax: Vector3)
+	local sSize = sMax - sMin
+	for idx, box in bakedBoxes do
+		local bx0 = sMin.X + box[1] * sSize.X
+		local by0 = sMin.Y + box[2] * sSize.Y
+		local bz0 = sMin.Z + box[3] * sSize.Z
+		local bx1 = sMin.X + box[4] * sSize.X
+		local by1 = sMin.Y + box[5] * sSize.Y
+		local bz1 = sMin.Z + box[6] * sSize.Z
+		local bSize = Vector3.new(bx1 - bx0, by1 - by0, bz1 - bz0)
+		local bCf = baseCf * CFrame.new((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5)
+		addInvisibleCollider(colFolder, prefix .. tostring(idx), bSize, bCf)
+	end
+end
+
+local function addHollowDoorwayColliders(clone: Model, bottomPos: Vector3, meshYawDegrees: number, colliderYawDegrees: number, bbSize: Vector3, spec: HollowDoorwaySpec)
 	local colFolder = Instance.new("Folder")
 	colFolder.Name = "AutoDoorwayColliders"
 	colFolder.Parent = clone
 
-	local rot = CFrame.Angles(0, math.rad(yawDegrees), 0)
-	local baseCf = CFrame.new(bottomPos) * rot
+	local baseCf = CFrame.new(bottomPos) * CFrame.Angles(0, math.rad(colliderYawDegrees), 0)
 
 	if spec.bakeKey then
 		local bakedBoxes = BakedBuildingColliders[spec.bakeKey]
 		if bakedBoxes and #bakedBoxes > 0 then
-			local sMin, sMax = computeShellBounds3D(clone, baseCf, bbSize)
-			local sSize = sMax - sMin
-			for idx, box in bakedBoxes do
-				local bx0 = sMin.X + box[1] * sSize.X
-				local by0 = sMin.Y + box[2] * sSize.Y
-				local bz0 = sMin.Z + box[3] * sSize.Z
-				local bx1 = sMin.X + box[4] * sSize.X
-				local by1 = sMin.Y + box[5] * sSize.Y
-				local bz1 = sMin.Z + box[6] * sSize.Z
-				local bSize = Vector3.new(bx1 - bx0, by1 - by0, bz1 - bz0)
-				local bCf = baseCf * CFrame.new((bx0 + bx1) * 0.5, (by0 + by1) * 0.5, (bz0 + bz1) * 0.5)
-				addInvisibleCollider(colFolder, "BakedCol_" .. tostring(idx), bSize, bCf)
+			local sMin, sMax = computeFilteredBounds3D(clone, baseCf, false)
+			if not sMin or not sMax then
+				sMin = Vector3.new(-bbSize.X * 0.5, 0, -bbSize.Z * 0.5)
+				sMax = Vector3.new(bbSize.X * 0.5, bbSize.Y, bbSize.Z * 0.5)
 			end
-			print(string.format("[RefugeModelBuilder] Baked colliders '%s' (%d boxes) shell=(%.1f, %.1f, %.1f) yaw=%d", spec.bakeKey, #bakedBoxes, sSize.X, sSize.Y, sSize.Z, yawDegrees))
+			emitBakedBoxes(colFolder, "BakedCol_", bakedBoxes, baseCf, sMin :: Vector3, sMax :: Vector3)
+			local roofCount = 0
+			if spec.roofBakeKey then
+				local roofBoxes = BakedBuildingColliders[spec.roofBakeKey]
+				if roofBoxes and #roofBoxes > 0 then
+					local rMin, rMax = computeFilteredBounds3D(clone, baseCf, true)
+					if rMin and rMax then
+						emitBakedBoxes(colFolder, "BakedRoof_", roofBoxes, baseCf, rMin, rMax)
+						roofCount = #roofBoxes
+					end
+				end
+			end
+			local sSize = (sMax :: Vector3) - (sMin :: Vector3)
+			print(string.format("[RefugeModelBuilder] Baked colliders '%s' (%d+%d boxes) shell=(%.1f, %.1f, %.1f) meshYaw=%d colYaw=%d", spec.bakeKey, #bakedBoxes, roofCount, sSize.X, sSize.Y, sSize.Z, meshYawDegrees, colliderYawDegrees))
 			return
 		end
 	end
@@ -646,8 +669,11 @@ local function cloneAndNormalizeBuilding(
 
 	local bbCf, finalSize = clone:GetBoundingBox()
 	local effectiveYaw = yawDegrees
+	local modelImportFlip = detectedImportFlipYaw
 	if options and options.faceDoorSouth then
-		effectiveYaw += computeDoorYawAdjustment(clone, bbCf.Position)
+		local adjYaw, flipYaw = computeDoorYawAdjustment(clone, bbCf.Position)
+		effectiveYaw += adjYaw
+		modelImportFlip = flipYaw
 	end
 
 	-- Always replace V-HACD/Box mesh collision on hollow shells/archways/towers with exact doorway colliders
@@ -666,7 +692,8 @@ local function cloneAndNormalizeBuilding(
 
 	if needsDoorwayColliders and options and options.hollowDoorway then
 		local _, postSize = clone:GetBoundingBox()
-		addHollowDoorwayColliders(clone, targetBottomPos, effectiveYaw, postSize, options.hollowDoorway)
+		local colliderYaw = effectiveYaw - modelImportFlip
+		addHollowDoorwayColliders(clone, targetBottomPos, effectiveYaw, colliderYaw, postSize, options.hollowDoorway)
 	end
 
 	if options and options.openDoors then
@@ -991,6 +1018,7 @@ function RefugeModelBuilder.BuildAwakeningHouse(model: Model, def: BuildingDef, 
 			hollowDoorway = {
 				kind = "house",
 				bakeKey = "b01",
+				roofBakeKey = "b01_roof",
 				wallHeight = 16,
 				doorWidth = 9,
 				doorHeight = 11,
@@ -1121,6 +1149,7 @@ function RefugeModelBuilder.BuildArcaneArchive(model: Model, def: BuildingDef, g
 			hollowDoorway = {
 				kind = "house",
 				bakeKey = "b02",
+				roofBakeKey = "b02_roof",
 				wallHeight = 30,
 				doorWidth = 11,
 				doorHeight = 14,
@@ -1198,7 +1227,7 @@ function RefugeModelBuilder.BuildRuinedTower(model: Model, groundY: number)
 		model,
 		{ "RuinedTower", "Building04_RuinedTower_Full", "Building04_Tower", "Building04_RuinedTower" },
 		Vector3.new(c.X, groundY - 0.1, c.Z),
-		0,
+		detectedImportFlipYaw,
 		73.2,
 		{
 			hollowDoorway = { kind = "ruined_tower", bakeKey = "b04", doorWidth = math.max(tower.doorWidth, 10.8), doorHeight = 16, centerOffsetX = -1.2 },
